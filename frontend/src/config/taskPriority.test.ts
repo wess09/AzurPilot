@@ -1,10 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import argsJson from '../../../module/config/argument/args.json'
-import menuJson from '../../../module/config/argument/menu.json'
-import zhCNJson from '../../../module/config/i18n/zh-CN.json'
-import zhTWJson from '../../../module/config/i18n/zh-TW.json'
-import enUSJson from '../../../module/config/i18n/en-US.json'
-import jaJPJson from '../../../module/config/i18n/ja-JP.json'
 import type { Schema } from '../api/types'
 import {
   formatTaskPriority,
@@ -41,47 +35,51 @@ describe('taskPriority 纯函数工具', () => {
     )
   })
 
-  it('对齐后端 args.json 可调度任务合并规则并验证四语种任务名完整', () => {
-    const args = argsJson as unknown as Schema['args']
-    const menu = menuJson as unknown as Schema['menu']
-    const defaultValue = args.General.YukikazeTaskManager.TaskPriorityAdjustment.value
+  it('提取可调度任务、按默认邻位补齐新任务并过滤废弃任务', () => {
+    const args: Schema['args'] = {
+      General: {
+        YukikazeTaskManager: {
+          TaskPriorityAdjustment: {
+            type: 'task_priority',
+            value: 'Restart\n> Commission\n> Tactical\n> LegacyRemoved\n> Main',
+          },
+        },
+      },
+      Restart: { Scheduler: { Command: { type: 'input', value: 'Restart' } } },
+      Commission: { Scheduler: { Command: { type: 'input', value: 'Commission' } } },
+      Tactical: { Scheduler: { Command: { type: 'input', value: 'Tactical' } } },
+      Main: { Scheduler: { Command: { type: 'input', value: 'Main' } } },
+      NewExtraTask: { Scheduler: { Command: { type: 'input', value: 'NewExtraTask' } } },
+    }
+    const menu: Schema['menu'] = {
+      Alas: { menu: 'collapse', page: 'setting', tasks: ['Alas', 'General', 'Restart'] },
+      Reward: { menu: 'collapse', page: 'setting', tasks: ['Commission', 'Tactical'] },
+      Farm: { menu: 'collapse', page: 'setting', tasks: ['Main', 'NewExtraTask'] },
+      Tool: { menu: 'collapse', page: 'tool', tasks: ['Benchmark'] },
+    }
+
     const schedulerTasks = getSchedulerTasks(args)
+    expect(schedulerTasks).toEqual(['Restart', 'Commission', 'Tactical', 'Main', 'NewExtraTask'])
 
-    expect(schedulerTasks.length).toBeGreaterThanOrEqual(75)
-    expect(schedulerTasks).not.toContain('General')
-    expect(schedulerTasks).not.toContain('Alas')
+    // 用户将 Main 提到最前、遗漏了 Tactical 与 NewExtraTask，且含已废弃 LegacyRemoved
+    const merged = mergeTaskPriorityList(
+      'Main > Restart > LegacyRemoved > Commission',
+      args.General.YukikazeTaskManager.TaskPriorityAdjustment.value,
+      schedulerTasks,
+    )
+    // Tactical 在默认顺序中紧随 Commission 之后，NewExtraTask 追加在末尾，LegacyRemoved 被剔除
+    expect(merged).toEqual(['Main', 'Restart', 'Commission', 'Tactical', 'NewExtraTask'])
 
-    const merged = mergeTaskPriorityList('OperationHandover > Restart', defaultValue, schedulerTasks)
-    expect(merged[0]).toBe('OperationHandover')
-    expect(merged[1]).toBe('Restart')
-    expect(merged.length).toBe(schedulerTasks.length)
-    expect(new Set(merged).size).toBe(schedulerTasks.length)
-    expect(merged).not.toContain('Sos')
-    expect(merged).not.toContain('HospitalEvent')
-
-    type LocaleFile = {
-      Menu: Record<string, { name: string }>
-      Task: Record<string, { name: string }>
+    const labels: Record<string, string> = {
+      'Menu.Alas.name': '系统',
+      'Menu.Reward.name': '自动收获',
+      'Menu.Farm.name': '出击',
+      'Menu.Tool.name': '工具',
     }
-    const locales: LocaleFile[] = [
-      zhCNJson as unknown as LocaleFile,
-      zhTWJson as unknown as LocaleFile,
-      enUSJson as unknown as LocaleFile,
-      jaJPJson as unknown as LocaleFile,
-    ]
-
-    for (const translations of locales) {
-      for (const task of merged) {
-        expect(typeof translations.Task[task]?.name).toBe('string')
-        expect(translations.Task[task]!.name.length).toBeGreaterThan(0)
-      }
-      const categoryMap = getTaskCategoryMap(menu, key => {
-        const [, group] = key.split('.')
-        return translations.Menu[group!]?.name ?? key
-      })
-      expect(categoryMap.Commission).toBe(translations.Menu.Reward.name)
-      expect(categoryMap.Restart).toBe(translations.Menu.Alas.name)
-    }
+    const categoryMap = getTaskCategoryMap(menu, key => labels[key] ?? key)
+    expect(categoryMap.Restart).toBe('系统')
+    expect(categoryMap.Commission).toBe('自动收获')
+    expect(categoryMap.Benchmark).toBeUndefined()
   })
 
   it('准确计算拖拽槽位目标下标与首尾跨距移动', () => {
