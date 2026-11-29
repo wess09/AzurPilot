@@ -2189,3 +2189,90 @@ test('舰队科技直达路由刷新保持科技标签', async ({page}) => {
   await page.reload()
   await expect(page.getByRole('tab', {name: '舰队科技', exact: true})).toHaveAttribute('aria-selected', 'true')
 })
+
+test('任务优先级调整支持多语言名称、块状拖拽、末项快速置顶与持久化保存', async ({page}) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('azurpilot.theme', 'light')
+  })
+  await page.evaluate(() => localStorage.setItem('azurpilot.language', 'zh-CN')).catch(() => {})
+  await page.goto('/#/i/demo-main/task/General')
+  const editor = page.locator('#General\\.YukikazeTaskManager\\.TaskPriorityAdjustment')
+  await editor.scrollIntoViewIfNeeded()
+  await expect(editor).toBeVisible()
+
+  const items = editor.locator('li[data-task]')
+  const totalCount = await items.count()
+  expect(totalCount).toBeGreaterThanOrEqual(75)
+
+  // 验证简体中文显示对应专属任务名（而非英文代码）
+  await expect(items.first().locator('.task-priority-name')).toHaveText('重启设置')
+  const lastTaskId = await items.last().getAttribute('data-task')
+  expect(lastTaskId).toBeTruthy()
+
+  // 将最后一个任务滚入视口，并直接拖动到顶部「置顶」投放区，验证长列表从最后一个拖到第一个简便顺畅
+  await editor.getByRole('button', {name: '滚到底部', exact: true}).click()
+  const lastItem = editor.locator(`li[data-task="${lastTaskId}"]`)
+  await expect(lastItem).toBeVisible()
+  const handleBox = (await lastItem.locator('.task-priority-handle').boundingBox())!
+  await page.mouse.move(handleBox.x + handleBox.width / 2, handleBox.y + handleBox.height / 2)
+  await page.mouse.down()
+  const topDropZone = editor.locator('[data-quick-drop="top"]')
+  await expect(topDropZone).toBeVisible()
+  const dropBox = (await topDropZone.boundingBox())!
+  await page.mouse.move(dropBox.x + dropBox.width / 2, dropBox.y + dropBox.height / 2, {steps: 6})
+  await expect(topDropZone).toHaveClass(/is-active/)
+  await page.mouse.up()
+
+  await expect(items.first()).toHaveAttribute('data-task', lastTaskId!)
+  await expect.poll(() => items.nth(1).evaluate(el => el.getAnimations().length)).toBe(0)
+
+  // 再测试相邻块状拖动：将当前第 2 项拖到第 1 项上方
+  const secondTaskId = await items.nth(1).getAttribute('data-task')
+  const secondBox = (await items.nth(1).locator('.task-priority-handle').boundingBox())!
+  const firstBox = (await items.nth(0).boundingBox())!
+  await page.mouse.move(secondBox.x + secondBox.width / 2, secondBox.y + secondBox.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(firstBox.x + 60, firstBox.y + 4, {steps: 6})
+  await page.mouse.up()
+  await expect(items.first()).toHaveAttribute('data-task', secondTaskId!)
+  await editor.screenshot({path: test.info().outputPath('task-priority-desktop-light.png'), animations: 'disabled'})
+
+  // 刷新页面验证配置已通过 config.patch 持久化保存
+  await page.reload()
+  await expect(editor).toBeVisible()
+  await expect(items.first()).toHaveAttribute('data-task', secondTaskId!)
+  await expect(items.nth(1)).toHaveAttribute('data-task', lastTaskId!)
+
+  // 切换界面语言到英语和日语，验证任务名称切换为对应语言的专属名称
+  await page.goto('/#/interface')
+  const langSelect = page.getByRole('combobox', {name: '界面语言', exact: true})
+  await langSelect.click()
+  await page.getByRole('option', {name: 'English', exact: true}).click()
+  await page.goto('/#/i/demo-main/task/General')
+  await expect(editor.locator('li[data-task="Commission"] .task-priority-name')).toHaveText('Commission')
+
+  await page.goto('/#/interface')
+  await page.getByRole('combobox', {name: 'Interface language', exact: true}).click()
+  await page.getByRole('option', {name: '日本語', exact: true}).click()
+  await page.goto('/#/i/demo-main/task/General')
+  await expect(editor.locator('li[data-task="Restart"] .task-priority-name')).toHaveText('再起動設定')
+
+  await page.goto('/#/interface')
+  await page.getByRole('combobox', {name: '表示言語', exact: true}).click()
+  await page.getByRole('option', {name: '简体中文', exact: true}).click()
+  await page.goto('/#/i/demo-main/task/General')
+
+  // 深色主题截图检查
+  await page.evaluate(() => {document.documentElement.dataset.theme = 'dark'})
+  await editor.screenshot({path: test.info().outputPath('task-priority-desktop-dark.png'), animations: 'disabled'})
+  await page.evaluate(() => {document.documentElement.dataset.theme = 'light'})
+
+  // 恢复默认并验证移动端窄屏无横向溢出
+  await editor.getByRole('button', {name: '恢复默认', exact: true}).click()
+  await expect(items.first()).toHaveAttribute('data-task', 'Restart')
+
+  await page.setViewportSize({width: 390, height: 844})
+  await editor.scrollIntoViewIfNeeded()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  await editor.screenshot({path: test.info().outputPath('task-priority-mobile.png'), animations: 'disabled'})
+})
