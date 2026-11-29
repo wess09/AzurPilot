@@ -56,8 +56,8 @@ POST_LIST_VISIBLE_BOTTOM = 640
 POST_EDGE_NUDGE_MARGIN = 120
 POST_EDGE_NUDGE_LIMIT = 3
 
-# 规则里 `switch`（切换到啾咖啡餐厅）的等待上限：点击按钮后等对话关闭、场景切换完成
-ISLAND_SWITCH_TIMEOUT = 12
+# `switch` 的总等待上限包含云机加载餐厅场景的时间。
+ISLAND_SWITCH_TIMEOUT = 25
 
 # 种子/鱼苗商店只列出账号已解锁的商品，未解锁的商品不占格子，后面的商品会整体前移，
 # 各账号、各服务器的格子顺序都可能不同（如国际服未解锁洋葱时，草莓格子上是棉花）。
@@ -1524,32 +1524,14 @@ class Island(SelectCharacter):
                 if direction not in ISLAND_WALK_ACTIONS]
 
     def island_walk_switch_restaurant(self):
-        """规则里 `switch` 步骤：点击按钮切换到啾咖啡餐厅并等待切换完成。
-
-        不能用 `ISLAND_CHECK` 单独判断“已经切过去”：它就是岛屿页面的标记
-        （page_island = Page(ISLAND_CHECK)），切换前后都会出现，先判断它会导致
-        还没点按钮就被当成切换完成。所以这里是「先点按钮，再等按钮消失」：
-        按钮消失说明对话关闭、场景已切换，此时再确认岛屿页面标记在场。
-
-        Pages:
-            page_island
-        """
-        from module.island_daily_interact.assets import ROUTE_TWO_OPTION_COMPLETE
-
-        # 按钮可能在对话关闭后短暂残留，所以先点一次，只有它还在（且隔了一段间隔）
-        # 才补点，避免连点触发画面上的其它交互。
-        click_timer = Timer(3).start()
-        clicked = False
+        """点击「进入啾咖啡」，看到店内「前往港口」后才继续走位。"""
+        self.interval_clear(ISLAND_ENTER_JUU_COFFEE)
         for _ in self.loop(timeout=ISLAND_SWITCH_TIMEOUT, skip_first=False):
-            if self.appear(ROUTE_TWO_OPTION_COMPLETE):
-                if not clicked or click_timer.reached():
-                    logger.info('[岛屿-走位] switch: 点击切换餐厅按钮')
-                    self.device.click(ROUTE_TWO_OPTION_COMPLETE)
-                    clicked = True
-                    click_timer.reset()
-                continue
-            if clicked and self.appear(ISLAND_CHECK):
+            if self.appear(ISLAND_JUU_COFFEE_GOTO_PORT, offset=(20, 20), similarity=0.9):
+                logger.info('[岛屿-走位] switch: 已进入啾咖啡餐厅')
                 return
+            if self.appear_then_click(ISLAND_ENTER_JUU_COFFEE, offset=(20, 20), similarity=0.9, interval=3):
+                logger.info('[岛屿-走位] switch: 点击进入啾咖啡')
         raise GameStuckError('切换啾咖啡餐厅超时，停止后续岛屿走位')
 
     def island_walk_action(self, action):
