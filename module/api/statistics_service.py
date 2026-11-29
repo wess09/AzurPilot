@@ -268,13 +268,16 @@ def _report(configs, instance: str, category: str, month: str, days: int, period
         catalog = StorageCatalog()
         database = getattr(configs, 'database', None) or get_database(Path(configs.path(instance)).parent)
         snapshot = latest_snapshot(instance, database=database)
-        icons = {item['id']: 'storage:' + item['templates'][0].removeprefix('assets/stats/').removesuffix('.png')
-                 for item in catalog.items}
+        if catalog.full:
+            icons = {item['id']: 'storage:templates/' + item['warehouse_template'] for item in catalog.items}
+        else:
+            icons = {item['id']: 'storage:' + item['templates'][0].removeprefix('assets/stats/').removesuffix('.png')
+                     for item in catalog.items}
         if snapshot is None:
             result['notes'].append('尚未运行仓库统计任务。运行并完成完整扫描后才会更新物品数量。')
             items = [dict(item, amount=None) for item in catalog.items]
         else:
-            items = snapshot['items']
+            items = catalog.merge_items(snapshot['items'])
             result['notes'].append(f"最近完整扫描：{snapshot['finished_at']}；服务器：{snapshot['server']}；复核 {snapshot['pages']} 页。")
             if snapshot['catalog_version'] != catalog.version:
                 result['notes'].append('模板目录已更新，当前显示上次扫描结果，请重新运行仓库统计任务。')
@@ -288,11 +291,14 @@ def _report(configs, instance: str, category: str, month: str, days: int, period
             start, end = _trend_window(selected, now, period, days)
             rows = (get_storage_timeline(instance, since=start.isoformat(sep=' '), until=end.isoformat(sep=' '),
                                          through_id=snapshot['id'], database=database) if snapshot else [])
+            rows = catalog.merge_timeline(rows)
             if len(rows) > 50000:
                 rows = rows[-50000:]
                 result['notes'].append('记录超过 50,000 条，当前展示最近 50,000 条，请缩短时间范围查看细节。')
-            result['series'] = [dict(series(rows, item['id'], item['name']), icon=icons[item['id']])
-                                for item in catalog.items]
+            series_items = items if catalog.full and snapshot is not None else catalog.items
+            result['series'] = [dict(series(rows, item['id'], item['name']), icon=icons.get(item['id'], ''))
+                                for item in series_items if not catalog.full or item['id'] in catalog.tracked_ids
+                                or item.get('amount') is not None]
             result['notes'].append('趋势与原始记录只包含成功扫描中已确认的数量；未发现的物品不补为零。')
         return result
 

@@ -82,6 +82,31 @@ class Screenshot(AzurPilotAndroid, Adb, WSA, DroidCast, AScreenCap, Scrcpy, Nemu
         """
         return ''
 
+    @property
+    def screenshot_backend(self):
+        """返回当前截图和连续扫描共用的截图方式名称。"""
+        method = self.screenshot_method_override or self.config.Emulator_ScreenshotMethod
+        if method not in self.screenshot_methods:
+            raise ScriptError(f'截图方式 {method} 尚未初始化或未注册')
+        return method
+
+    def capture_frame(self):
+        """按当前配置抓取一帧画面，并统一转为游戏识别所需的 1280×720 横屏图像。"""
+        image = self.screenshot_methods[self.screenshot_backend]()
+        width, height = image_size(image)
+        set_template_match_non_native_720p(width != 1280 or height != 720, resolution=(width, height))
+        if width < height:
+            self.get_orientation()
+            image = self._handle_orientated_image(image)
+            width, height = image_size(image)
+        if width >= height and (width != 1280 or height != 720):
+            image = self.resize_screenshot_to_720p(image)
+        elif width < height:
+            self._screen_size_checked = False
+        if self.config.Emulator_ScreenshotDedithering:
+            cv2.fastNlMeansDenoising(image, image, h=17, templateWindowSize=1, searchWindowSize=2)
+        return image
+
     def screenshot(self):
         """截取屏幕截图。
 
@@ -92,30 +117,7 @@ class Screenshot(AzurPilotAndroid, Adb, WSA, DroidCast, AScreenCap, Scrcpy, Nemu
         self._screenshot_interval.reset()
 
         for _ in range(2):
-            if self.screenshot_method_override:
-                method = self.screenshot_method_override
-            else:
-                method = self.config.Emulator_ScreenshotMethod
-            method = self.screenshot_methods.get(method, self.screenshot_adb)
-
-            self.image = method()
-
-            width, height = image_size(self.image)
-            set_template_match_non_native_720p(width != 1280 or height != 720, resolution=(width, height))
-            # 先用原始纵图纠正方向；后端已输出横图时不再旋转。
-            if width < height:
-                self.get_orientation()
-                self.image = self._handle_orientated_image(self.image)
-                width, height = image_size(self.image)
-            if width >= height and (width != 1280 or height != 720):
-                self.image = self.resize_screenshot_to_720p(self.image)
-            elif width < height:
-                # 启动页或方向未知时保留纵图，不能拉伸后缓存为尺寸正常。
-                self._screen_size_checked = False
-
-            if self.config.Emulator_ScreenshotDedithering:
-                # 此操作大约需要 40-60ms
-                cv2.fastNlMeansDenoising(self.image, self.image, h=17, templateWindowSize=1, searchWindowSize=2)
+            self.image = self.capture_frame()
 
             if self.config.Error_SaveError:
                 self.screenshot_deque.append({'time': current_time(), 'image': self.image})

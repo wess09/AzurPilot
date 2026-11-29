@@ -1,6 +1,6 @@
 # 科技扫描身份回归原图
 
-- `fleet_tech_kaga.png`、`fleet_tech_amagi.png`、`fleet_tech_york.png`、`fleet_tech_crescent.png` 来自用户提供的原生 1280×720 船坞截图，分别核对同名不同舰种、改造与小型舰、同名同舰种及明确改造后缀。
+- `fleet_tech_kaga.png`、`fleet_tech_amagi.png`、`fleet_tech_york.png`、`fleet_tech_crescent.png` 为原生 1280×720 船坞离线夹具，分别核对同名不同舰种、改造与小型舰、同名同舰种及明确改造后缀。
 - `fleet_tech_mu.png` 来自已有扫描核对原帧，其中有加斯科涅 μ 兵装及一个未确认读数；只把明确身份作为正例。
 
 全部保留原生卡片像素，不缩放字形；顶部栏置黑，去除容量、搜索状态等个人界面信息。这些识别夹具不用于证明真实船坞筛选状态或遍历完整性。

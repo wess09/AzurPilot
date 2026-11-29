@@ -177,7 +177,8 @@ def catalog():
              for key, label in LABELS.items()}
     data = json.loads((ROOT / 'assets/stats/storage_items/catalog.json').read_text(encoding='utf-8'))
     for item in data['items']:
-        items[item['id']] = {'key': item['id'], 'label': item['name'], 'group': item['group']}
+        if item.get('templates'):
+            items[item['id']] = {'key': item['id'], 'label': item['name'], 'group': item['group']}
     return items
 
 

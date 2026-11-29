@@ -240,5 +240,3 @@ class ScrcpyCore(Connection):
             except Exception as e:
                 logger.error(f'_scrcpy_stream_loop_thread exception: {repr(e)}')
                 raise
-
-        raise ScrcpyError('_scrcpy_stream_loop stopped')

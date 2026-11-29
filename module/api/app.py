@@ -288,6 +288,9 @@ def create_app(*, root: Path = ROOT, password=None, manage_runtime=True, mount_m
     if any(directory.is_dir() for directory in opsi_templates):
         routes.append(Mount('/opsi-items', ItemTemplateFiles(opsi_templates)))
     storage_items = root / 'assets' / 'stats'
+    storage_templates = root / 'assets' / 'cn' / 'storage_item'
+    if storage_templates.is_dir():
+        routes.append(Mount('/storage-items/templates', StaticFiles(directory=storage_templates)))
     if storage_items.is_dir():
         routes.append(Mount('/storage-items', StaticFiles(directory=storage_items)))
     if mount_mcp:

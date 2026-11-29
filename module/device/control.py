@@ -77,6 +77,7 @@ class Control(Hermit, Minitouch, Scrcpy, MaaTouch, NemuIpc):
         return {
             'azurpilot_android': self.click_azurpilot_android,
             'ADB': self.click_adb,
+            'scrcpy': self.click_scrcpy,
             'uiautomator2': self.click_uiautomator2,
             'minitouch': self.click_minitouch,
             'Hermit': self.click_hermit,
@@ -100,11 +101,7 @@ class Control(Hermit, Minitouch, Scrcpy, MaaTouch, NemuIpc):
         logger.info(
             '[设备-控制] 点击 %s @ %s' % (point2str(x, y), button)
         )
-        method = self.click_methods.get(
-            self.config.Emulator_ControlMethod,
-            self.click_adb
-        )
-        method(x, y)
+        self.click_methods[self.config.Emulator_ControlMethod](x, y)
 
     def multi_click(self, button, n, interval=(0.1, 0.2)):
         """对按钮执行多次连续点击。
@@ -152,8 +149,10 @@ class Control(Hermit, Minitouch, Scrcpy, MaaTouch, NemuIpc):
             self.long_click_maatouch(x, y, duration)
         elif method == 'nemu_ipc':
             self.long_click_nemu_ipc(x, y, duration)
-        else:
+        elif method == 'ADB':
             self.swipe_adb((x, y), (x, y), duration)
+        else:
+            raise RequestHumanTakeover(f'{method} 未提供长按接口')
 
     def swipe(self, p1, p2, duration=(0.1, 0.2), name='SWIPE', distance_check=True):
         """在两点之间执行滑动操作。
@@ -201,8 +200,10 @@ class Control(Hermit, Minitouch, Scrcpy, MaaTouch, NemuIpc):
             self.swipe_maatouch(p1, p2)
         elif method == 'nemu_ipc':
             self.swipe_nemu_ipc(p1, p2)
-        else:
+        elif method == 'ADB':
             self.swipe_adb(p1, p2, duration=duration)
+        else:
+            raise RequestHumanTakeover(f'{method} 未提供滑动接口')
 
     def swipe_vector(self, vector, box=(123, 159, 1175, 628), random_range=(0, 0, 0, 0), padding=15,
                      duration=(0.1, 0.2), whitelist_area=None, blacklist_area=None, name='SWIPE', distance_check=True):
@@ -269,7 +270,7 @@ class Control(Hermit, Minitouch, Scrcpy, MaaTouch, NemuIpc):
             self.drag_maatouch(p1, p2, point_random=point_random, hold_duration=hold_duration)
         elif method == 'nemu_ipc':
             self.drag_nemu_ipc(p1, p2, point_random=point_random, hold_duration=hold_duration)
-        else:
+        elif method == 'ADB':
             logger.warning(f'[设备-控制] 控制方式 {method} 不支持拖拽，'
                            f'回退到 ADB 滑动可能导致意外行为')
             self.swipe_adb(p1, p2, duration=ensure_time(swipe_duration * 2))
@@ -278,8 +279,11 @@ class Control(Hermit, Minitouch, Scrcpy, MaaTouch, NemuIpc):
                 self.sleep(hold_duration)
             self.click(Button(area=(), color=(), button=area_offset(point_random, p2), name=name), False)
 
+        else:
+            raise RequestHumanTakeover(f'{method} 未提供拖拽接口')
+
     def live_drag(self, name='LIVE_DRAG'):
-        """创建可穿插截图的按住/移动/释放会话；不支持的后端明确报错。"""
+        """创建可边拖动边截图的实时触控会话；若当前控制方式不支持则直接报错。"""
         from module.device.live_drag import LiveDrag
         return LiveDrag(self, name)
 

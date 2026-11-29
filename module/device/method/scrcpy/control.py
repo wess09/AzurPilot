@@ -90,7 +90,8 @@ class ControlSender:
 
     @inject(const.TYPE_INJECT_TOUCH_EVENT)
     def touch(
-            self, x: int, y: int, action: int = const.ACTION_DOWN, touch_id: int = -1
+            self, x: int, y: int, action: int = const.ACTION_DOWN, touch_id: int = -1,
+            *, allow_outside: bool = False,
     ) -> bytes:
         """向设备发送屏幕触摸事件。
 
@@ -99,11 +100,13 @@ class ControlSender:
             y (int): 纵坐标像素值。
             action (int): 触摸动作类型，ACTION_DOWN、ACTION_UP 或 ACTION_MOVE。
             touch_id (int): 触控点 ID，默认虚拟 ID -1，可用于模拟多指触控。
+            allow_outside (bool): 允许持续拖动的触点移出屏幕边缘。
 
         Returns:
             bytes: 打包的二进制控制包。
         """
-        x, y = max(x, 0), max(y, 0)
+        if not allow_outside:
+            x, y = max(x, 0), max(y, 0)
         return struct.pack(
             ">BqiiHHHi",
             action,

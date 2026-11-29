@@ -84,7 +84,7 @@ class Dock(Equipment):
                 self.device.screenshot()
                 new_result = scanner.scan(self.device.image)
 
-            if self.appear(DOCK_EMPTY):
+            if self.appear(DOCK_EMPTY, offset=(20, 20)):
                 logger.info('船坞为空')
                 break
             if timeout.reached():
