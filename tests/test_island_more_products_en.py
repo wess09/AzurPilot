@@ -3,7 +3,8 @@
 Fixtures are crops of live EN 1280x720 screenshots (28/11/2026), pasted back onto a black frame:
 - list_*.png: the Select Product list (166, 68, 478, 652): Industrial and Lumber scrolled to the end,
   Forest at the top (Raw Timber, Workable, Premium, Elegant), Grill scrolled to the end;
-- selected_*.png: the right-hand panel (700, 200, 890, 360) with that product selected.
+- selected_*.png: the right-hand panel (700, 200, 890, 360) with that product selected;
+- post_*.png: the product icon (580, 290, 710, 390) of an opened Mine / Forest slot while it is producing (29/11/2026).
 """
 import inspect
 import unittest
@@ -28,8 +29,11 @@ import module.island_mine_forest.assets as forest_assets
 from module.island_planner import settings_map
 from module.island_planner.data import DIC_ISLAND_ITEM
 
+# post_plant_check order (inventory_config items)
+MINE_ITEMS = [{'name': n} for n in ('Copper', 'Aluminium', 'Iron', 'Sulphur', 'Silver', 'Coal')]
+FOREST_ITEMS = [{'name': n} for n in ('Elegant', 'Practical', 'Selected', 'Raw')]
 FIXTURES = Path(__file__).parent / 'fixtures' / 'island_more_products_en'
-LIST, PANEL = (166, 68, 478, 652), (700, 200, 890, 360)
+LIST, PANEL, POST = (166, 68, 478, 652), (700, 200, 890, 360), (580, 290, 710, 390)
 
 # picture name -> (assets module, list fixture, panel fixture)
 NEW = {
@@ -118,6 +122,37 @@ class PicturesTest(unittest.TestCase):
             for _, (_, _, panel) in NEW.items():
                 with self.subTest(picture=name, panel=panel):
                     self.assertEqual(bool(selected(module, name, panel)), NEW[name][2] == panel)
+
+
+class ProducingSlotTest(unittest.TestCase):
+    """A slot producing Coal / Raw Timber is recognised, and the older pictures don't take it."""
+    # fixture -> (category, product the slot is making)
+    SLOTS = {
+        'post_coal': ('mine', 'Coal'),
+        'post_silver': ('mine', 'Silver'),
+        'post_raw_timber': ('forest', 'Raw'),
+        'post_elegant': ('forest', 'Elegant'),
+    }
+
+    def setUp(self):
+        self._server = server.server
+        server.server = 'en'
+
+    def tearDown(self):
+        server.server = self._server
+
+    def test_post_check_finds_the_producing_product(self):
+        for name, (category, product) in self.SLOTS.items():
+            obj = island(frame(name, POST))
+            found = None
+            items = [item['name'] for item in (FOREST_ITEMS if category == 'forest' else MINE_ITEMS)]
+            for item in items:
+                post_check = IslandMineForest.PRODUCT_CONFIGS[item][2]
+                if post_check is not None and obj.appear(fresh(post_check)):
+                    found = item
+                    break
+            with self.subTest(slot=name):
+                self.assertEqual(found, product)
 
 
 class WiringTest(unittest.TestCase):

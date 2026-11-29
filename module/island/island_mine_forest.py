@@ -59,13 +59,11 @@ class IslandMineForest(Island,LoginHandler):
         "Iron": (SELECT_IRON, SELECT_IRON_CHECK, POST_IRON),
         "Sulphur": (SELECT_SULPHUR, SELECT_SULPHUR_CHECK, POST_SULPHUR),
         "Silver": (SELECT_SILVER, SELECT_SILVER_CHECK, POST_SILVER),
-        # 煤炭暂无岗位「生产中」图：生产中的煤炭岗位记为未知产物，不计入生产中数量
-        "Coal": (SELECT_COAL, SELECT_COAL_CHECK, None),
+        "Coal": (SELECT_COAL, SELECT_COAL_CHECK, POST_COAL),
         "Elegant": (SELECT_ELEGANT, SELECT_ELEGANT_CHECK, POST_ELEGANT),
         "Practical": (SELECT_PRACTICAL, SELECT_PRACTICAL_CHECK, POST_PRACTICAL),
         "Selected": (SELECT_SELECTED, SELECT_SELECTED_CHECK, POST_SELECTED),
-        # 自然之木暂无岗位「生产中」图，同煤炭
-        "Raw": (SELECT_RAW_TIMBER, SELECT_RAW_TIMBER_CHECK, None),
+        "Raw": (SELECT_RAW_TIMBER, SELECT_RAW_TIMBER_CHECK, POST_RAW_TIMBER),
     }
 
     # 每岗产 4 个
