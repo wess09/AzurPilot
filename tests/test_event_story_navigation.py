@@ -1,7 +1,7 @@
 """用现有按钮资源和内存设备回放活动页到剧情入口的导航。"""
 
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, call, patch
 
 import numpy as np
 
@@ -13,9 +13,14 @@ from module.campaign.assets import (
     SWITCH_20241219_STORY,
 )
 from module.config.config import AzurLaneConfig
-from module.eventstory.assets import STORY_FINISHED, STORY_FIRST
+from module.eventstory.assets import (
+    STORY_FINISHED, STORY_FIRST, TEMPLATE_VERITAS_BATTLE, TEMPLATE_VERITAS_FINAL,
+    TEMPLATE_VERITAS_STORY_MIDDLE, VERITAS_FINISHED,
+)
 from module.eventstory.eventstory import EventStory
-from module.ui.page import Page, page_campaign, page_event, page_sp
+from module.eventstory.eventstory_20261124 import EventStory20261124
+from module.eventstory.eventstory_base import EventStoryBase
+from module.ui.page import Page, page_campaign, page_coalition_veritas, page_event, page_sp
 
 
 class NavigationConfig(AzurLaneConfig):
@@ -111,6 +116,78 @@ class EventStoryNavigationTests(unittest.TestCase):
                 runner = make_runner(event, page=page, mode='story', finished=True)
                 self.assertEqual(runner.ui_goto_event_story(), 'finish')
                 runner.device.click.assert_not_called()
+
+
+class VeritasStoryTests(unittest.TestCase):
+    event = 'coalition_20261124'
+
+    def make_story(self):
+        return EventStory20261124(config=NavigationConfig('template'), device=Mock())
+
+    def test_tool_dispatches_by_coalition_setting_and_server(self):
+        for server, event in [('cn', self.event), ('en', self.event), ('jp', self.event),
+                              ('tw', self.event), ('cn', 'coalition_20260723')]:
+            with self.subTest(server=server, event=event):
+                config = NavigationConfig('template')
+                config.override(SERVER=server)
+                config.data['Coalition'] = {'Campaign': {'Event': event}}
+                runner = EventStory(config=config, device=Mock())
+                with patch.object(EventStory20261124, 'run') as run_veritas, \
+                        patch.object(EventStoryBase, 'run') as run_regular:
+                    runner.run()
+                if server != 'tw' and event == self.event:
+                    run_veritas.assert_called_once_with()
+                    run_regular.assert_not_called()
+                else:
+                    run_regular.assert_called_once_with()
+                    run_veritas.assert_not_called()
+
+    def test_navigation_resets_scrolled_story_page(self):
+        runner = self.make_story()
+        runner.ui_ensure = Mock()
+        runner.coalition_ensure_mode = Mock()
+        runner._wait_event_story_state = Mock(side_effect=['unknown', 'story'])
+        self.assertEqual(runner.ui_goto_event_story(), 'story')
+        runner.ui_ensure.assert_called_once_with(page_coalition_veritas)
+        self.assertEqual(runner.coalition_ensure_mode.call_args_list, [
+            call(event=self.event, mode='story'),
+            call(event=self.event, mode='battle'),
+            call(event=self.event, mode='story'),
+        ])
+
+    def test_story_targets_and_completion_use_new_assets(self):
+        runner = self.make_story()
+        image = np.zeros((720, 1280, 3), dtype=np.uint8)
+        runner.device.image = image
+        self.assertEqual(runner.get_event_story_state(), 'unknown')
+        targets = [
+            (TEMPLATE_VERITAS_FINAL, 600, 310),
+            (TEMPLATE_VERITAS_BATTLE, 420, 290),
+            (TEMPLATE_VERITAS_STORY_MIDDLE, 380, 265),
+            (TEMPLATE_VERITAS_STORY_MIDDLE, 305, 240),
+        ]
+        for template, x, y in targets:
+            height, width = template.image.shape[:2]
+            image[y:y + height, x:x + width] = template.image
+            self.assertEqual(runner.get_event_story_state(), 'story')
+            self.assertEqual(runner.get_event_story_button().area[:2], (x, y))
+
+        runner.device.image = load_image(VERITAS_FINISHED.file)
+        self.assertEqual(runner.get_event_story_state(), 'finish')
+        self.assertEqual(runner.event_story(), 'finish')
+        runner.device.click.assert_not_called()
+
+    def test_veritas_story_battle_executes_and_settles_without_restarting(self):
+        runner = self.make_story()
+        runner.ui_goto_event_story = Mock(side_effect=['story', 'finish'])
+        runner.event_story = Mock(return_value='battle')
+        steps = Mock()
+        runner.combat_execute = steps.execute
+        runner.combat_status = steps.status
+        runner.app_stop = steps.app_stop
+        runner.app_start = steps.app_start
+        runner.run_event_story()
+        self.assertEqual(steps.mock_calls, [call.execute(), call.status(expected_end=runner.combat_expected_end)])
 
 
 if __name__ == '__main__':
