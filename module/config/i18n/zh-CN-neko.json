@@ -4878,11 +4878,16 @@
       "Aluminium": "铝矿喵~",
       "Iron": "铁矿喵~",
       "Sulphur": "硫矿呢喵~ (=^-ω-^=)",
-      "Silver": "银矿的说喵~ (*^▽^*)"
+      "Silver": "银矿的说喵~ (*^▽^*)",
+      "Coal": "煤炭的说喵~ (*^▽^*)"
     },
     "WorkerFilter": {
       "name": "矿山使用角色哒喵！(ﾉ>ω<)ﾉ",
       "help": "以>连接，例如肇和 新泽西 小天城：ChaoHo > NewJersey > Amagi_chan的说喵~ (*^▽^*)\n小加加：Saratoga > 明石：Akashi > 塔什干：Tashkent > 应瑞：YingSwei哒喵！(ﾉ>ω<)ﾉ\n恶毒：LeMalin > 独角兽：Unicorn > 岛风：Shimakaze > 柴郡：Cheshire喵~ (ฅ'ω'ฅ)\n镇海：ChenHai > 威廉D波特：WilliamDPorter呢喵~ (=^-ω-^=)\n海伦娜：Helena > 大帝：Friedrich > 愛宕：Atago喵~ (=・ω・=)\n逸仙：Yixian > 奥古斯特：August > 欧根亲王：Eugen > 胡德：Hood > 标枪：Javelin > 拉菲：Laffey > 探索者：Explorer > 领航员：Navigator > 领洋者：OceanCrosser > 飞云：FeiYun > 高雄：Takao > 安克雷奇：Anchorage > 贝尔法斯特：Belfast > 长风：ChangFeng > 莫加多尔：Mogador > 皇家财富号：RoyalFortune > 达芬奇：DaVinci > 大凤：Taihou > 长门：Nagato > 埃吉尔：Agir > 华甲：HwahJah > 百眼巨人：Argus > 火力：Ognevoy的说喵~ (*^▽^*)\n仅识别默认排序前两排；指定舰娘不可用时回退 WorkerJuu哒喵！(•̀ω•́)"
+    },
+    "MinCoal": {
+      "name": "煤炭最低库存的说喵~ (*^▽^*)",
+      "help": "仓库中煤炭数量低于此值时，矿山岗位才会生产，每次生产 8 个的说喵~ (*^▽^*)"
     },
     "MinCopper": {
       "name": "铜矿最低库存哒喵！(ﾉ>ω<)ﾉ",
@@ -4932,7 +4937,8 @@
       "help": "所有木材达到底线后，空余林场岗位生产的木材（岗位数见上一项）喵~ (oﾟ▽ﾟ)o",
       "Practical": "实用之木呢喵~ (=^-ω-^=)",
       "Selected": "精选之木呢喵~ (=^-ω-^=)",
-      "Elegant": "典雅之木的说喵~ (*^▽^*)"
+      "Elegant": "典雅之木的说喵~ (*^▽^*)",
+      "Raw": "自然之木的说喵~ (*^▽^*)"
     },
     "WorkerFilter": {
       "name": "林场使用角色喵~ (ฅ'ω'ฅ)",
@@ -4949,6 +4955,10 @@
     "MinSelected": {
       "name": "精选木材最低库存的说喵~ (*^▽^*)",
       "help": "仓库中精选木材数量低于此值时，林场岗位才会生产的说喵~ (*^▽^*)"
+    },
+    "MinRaw": {
+      "name": "自然之木最低库存的说喵~ (*^▽^*)",
+      "help": "仓库中自然之木数量低于此值时，林场岗位才会生产，每次生产 8 个的说喵~ (*^▽^*)"
     }
   },
   "IslandDailyGather": {

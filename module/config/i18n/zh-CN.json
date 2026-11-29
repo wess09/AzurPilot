@@ -4937,7 +4937,8 @@
       "help": "所有木材达到底线后，空余林场岗位生产的木材（岗位数见上一项）。",
       "Practical": "实用之木",
       "Selected": "精选之木",
-      "Elegant": "典雅之木"
+      "Elegant": "典雅之木",
+      "Raw": "自然之木"
     },
     "WorkerFilter": {
       "name": "林场使用角色",
@@ -4954,6 +4955,10 @@
     "MinSelected": {
       "name": "精选木材最低库存",
       "help": "仓库中精选木材数量低于此值时，林场岗位才会生产"
+    },
+    "MinRaw": {
+      "name": "自然之木最低库存",
+      "help": "仓库中自然之木数量低于此值时，林场岗位才会生产。每次生产 8 个"
     }
   },
   "IslandDailyGather": {
@@ -6000,7 +6005,7 @@
     },
     "Products": {
       "name": "生产顺序",
-      "help": "按顺序生产的产品，用「>」分隔（如「paper > notebook」），材料不足时尝试下一个。留空使用内置规则。岛屿生产规划器会写入。可选产品：file_cabinet, paper, notebook, chair_desk, choice_wooden_barrel"
+      "help": "按顺序生产的产品，用「>」分隔（如「paper > notebook」），材料不足时尝试下一个。留空使用内置规则。岛屿生产规划器会写入。可选产品：file_cabinet, paper, notebook, chair_desk, choice_wooden_barrel, ornamental_painting"
     }
   },
   "ElectronicProcessing": {
@@ -6034,7 +6039,7 @@
     },
     "Products": {
       "name": "生产顺序",
-      "help": "按顺序生产的产品，用「>」分隔（如「paper > notebook」），材料不足时尝试下一个。留空使用内置规则。岛屿生产规划器会写入。可选产品：iron_nail, cutlery, charcoal_brush, cable, chemicals"
+      "help": "按顺序生产的产品，用「>」分隔（如「paper > notebook」），材料不足时尝试下一个。留空使用内置规则。岛屿生产规划器会写入。可选产品：iron_nail, cutlery, charcoal_brush, cable, chemicals, gunpowder"
     }
   },
   "Handmade": {

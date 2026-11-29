@@ -18977,7 +18977,8 @@
         "option": [
           "Practical",
           "Selected",
-          "Elegant"
+          "Elegant",
+          "Raw"
         ]
       },
       "WorkerFilter": {
@@ -18995,6 +18996,10 @@
       "MinSelected": {
         "type": "input",
         "value": 50
+      },
+      "MinRaw": {
+        "type": "input",
+        "value": 0
       }
     },
     "Storage": {

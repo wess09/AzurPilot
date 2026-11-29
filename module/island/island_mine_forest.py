@@ -46,6 +46,8 @@ class IslandMineForest(Island,LoginHandler):
                     {'name': 'Elegant', 'template': TEMPLATE_ELEGANT, 'selection': SELECT_ELEGANT, 'selection_check': SELECT_ELEGANT_CHECK},
                     {'name': 'Practical', 'template': TEMPLATE_PRACTICAL, 'selection': SELECT_PRACTICAL, 'selection_check': SELECT_PRACTICAL_CHECK},
                     {'name': 'Selected', 'template': TEMPLATE_SELECTED, 'selection': SELECT_SELECTED, 'selection_check': SELECT_SELECTED_CHECK},
+                    # 自然之木仓库按文字识别，不需要仓库模板
+                    {'name': 'Raw', 'template': None, 'selection': SELECT_RAW_TIMBER, 'selection_check': SELECT_RAW_TIMBER_CHECK},
                 ]
             }
         }
@@ -62,19 +64,21 @@ class IslandMineForest(Island,LoginHandler):
         "Elegant": (SELECT_ELEGANT, SELECT_ELEGANT_CHECK, POST_ELEGANT),
         "Practical": (SELECT_PRACTICAL, SELECT_PRACTICAL_CHECK, POST_PRACTICAL),
         "Selected": (SELECT_SELECTED, SELECT_SELECTED_CHECK, POST_SELECTED),
+        # 自然之木暂无岗位「生产中」图，同煤炭
+        "Raw": (SELECT_RAW_TIMBER, SELECT_RAW_TIMBER_CHECK, None),
     }
 
     # 每岗产 4 个
     UNITS_PER_RUN = 4
     # 每次产量不是 4 个的产物（煤炭每次 8 个，见游戏数据 401001）
-    PRODUCT_UNITS = {'Coal': 8}
+    PRODUCT_UNITS = {'Coal': 8, 'Raw': 8}
     # 各产物的最大生产次数（实用之木9次，铜矿12次，铁矿8次，其他5次）
     PRODUCT_MAX_RUNS = {
         # 矿山
         'Copper': 12, 'Aluminium': 5, 'Iron': 8,
         'Sulphur': 5, 'Silver': 5, 'Coal': 12,
         # 林场
-        'Elegant': 5, 'Practical': 9, 'Selected': 5,
+        'Elegant': 5, 'Practical': 9, 'Selected': 5, 'Raw': 12,
     }
 
 
@@ -91,7 +95,7 @@ class IslandMineForest(Island,LoginHandler):
     def _get_threshold(self, product_name):
         """获取指定产品的最低库存阈值"""
         mine_products = ['Copper', 'Aluminium', 'Iron', 'Sulphur', 'Silver', 'Coal']
-        forest_products = ['Elegant', 'Practical', 'Selected']
+        forest_products = ['Elegant', 'Practical', 'Selected', 'Raw']
         if product_name in mine_products:
             return getattr(self.config, f'IslandMine_Min{product_name}', 0)
         elif product_name in forest_products:
@@ -121,6 +125,7 @@ class IslandMineForest(Island,LoginHandler):
         'Practical': ['实用之木', '实用之本', 'Workable'],
         'Selected': ['精选之木', '精选之本', 'Premium'],
         'Elegant': ['典雅之木', '典雅之本', 'Elegant'],
+        'Raw': ['自然之木', 'Timber'],
     }
 
     def warehouse_inventory(self, category):
@@ -593,7 +598,7 @@ class IslandMineForest(Island,LoginHandler):
             else:
                 default_count = min(self.config.IslandForest_CutElegant, remaining)
                 default_product = self.config.IslandForest_DefaultWood
-                if default_product not in ('Practical', 'Selected', 'Elegant'):
+                if default_product not in ('Practical', 'Selected', 'Elegant', 'Raw'):
                     default_product = 'Elegant'
             for _ in range(default_count):
                 all_to_plant[category].append((default_product, None))

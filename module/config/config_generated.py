@@ -985,11 +985,12 @@ class GeneratedConfig:
     # 配置组 `IslandForest`
     IslandForest_Positions = 1  # 1, 2, 3, 4
     IslandForest_CutElegant = 1  # 0, 1, 2, 3, 4
-    IslandForest_DefaultWood = 'Elegant'  # Practical, Selected, Elegant
+    IslandForest_DefaultWood = 'Elegant'  # Practical, Selected, Elegant, Raw
     IslandForest_WorkerFilter = 'WorkerJuu'
     IslandForest_MinElegant = 50
     IslandForest_MinPractical = 50
     IslandForest_MinSelected = 50
+    IslandForest_MinRaw = 0
 
     # 配置组 `IslandDailyGather`
     IslandDailyGather_WorkerFilter = ''

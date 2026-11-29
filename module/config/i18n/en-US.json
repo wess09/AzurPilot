@@ -4937,7 +4937,8 @@
       "help": "What spare forest posts produce once every wood has reached its minimum (number of posts is the previous setting).",
       "Practical": "Workable Wood",
       "Selected": "Premium Wood",
-      "Elegant": "Elegant Wood"
+      "Elegant": "Elegant Wood",
+      "Raw": "Raw Timber"
     },
     "WorkerFilter": {
       "name": "Forest worker filter",
@@ -4954,6 +4955,10 @@
     "MinSelected": {
       "name": "Premium Wood min stock",
       "help": "Forest positions only produce when selected wood in warehouse falls below this value."
+    },
+    "MinRaw": {
+      "name": "Raw Timber min stock",
+      "help": "Forest positions only produce when Raw Timber in warehouse falls below this value. Raw Timber yields 8 per run."
     }
   },
   "IslandDailyGather": {
@@ -6000,7 +6005,7 @@
     },
     "Products": {
       "name": "Production order",
-      "help": "Products to make, in order, separated by \">\" (e.g. \"paper > notebook\"); the next one is tried when materials run short. Empty: the built-in rule. The Island Production Planner writes it. Products: file_cabinet, paper, notebook, chair_desk, choice_wooden_barrel"
+      "help": "Products to make, in order, separated by \">\" (e.g. \"paper > notebook\"); the next one is tried when materials run short. Empty: the built-in rule. The Island Production Planner writes it. Products: file_cabinet, paper, notebook, chair_desk, choice_wooden_barrel, ornamental_painting"
     }
   },
   "ElectronicProcessing": {
@@ -6034,7 +6039,7 @@
     },
     "Products": {
       "name": "Production order",
-      "help": "Products to make, in order, separated by \">\" (e.g. \"paper > notebook\"); the next one is tried when materials run short. Empty: the built-in rule. The Island Production Planner writes it. Products: iron_nail, cutlery, charcoal_brush, cable, chemicals"
+      "help": "Products to make, in order, separated by \">\" (e.g. \"paper > notebook\"); the next one is tried when materials run short. Empty: the built-in rule. The Island Production Planner writes it. Products: iron_nail, cutlery, charcoal_brush, cable, chemicals, gunpowder"
     }
   },
   "Handmade": {

@@ -4937,7 +4937,8 @@
       "help": "すべての木材が下限に達した後、空いた林場ポストで生産する木材（ポスト数は前の設定）。",
       "Practical": "実用の木材",
       "Selected": "プレミアム木材",
-      "Elegant": "エレガント木材"
+      "Elegant": "エレガント木材",
+      "Raw": "自然の木"
     },
     "WorkerFilter": {
       "name": "林場作業員フィルター",
@@ -4954,6 +4955,10 @@
     "MinSelected": {
       "name": "セレクテッド木材最低在庫",
       "help": "倉庫のセレクテッド木材がこの値を下回った場合のみ林場ポジションが生産します。"
+    },
+    "MinRaw": {
+      "name": "自然の木最低在庫",
+      "help": "倉庫の自然の木がこの値を下回った場合のみ林場ポジションが生産します。1回で8個生産します。"
     }
   },
   "IslandDailyGather": {
@@ -6000,7 +6005,7 @@
     },
     "Products": {
       "name": "生産順序",
-      "help": "生産する品目を順番に「>」で区切って指定します（例「paper > notebook」）。材料が足りないときは次の品目を試します。空欄は既定のルール。島生産プランナーが書き込みます。品目：file_cabinet, paper, notebook, chair_desk, choice_wooden_barrel"
+      "help": "生産する品目を順番に「>」で区切って指定します（例「paper > notebook」）。材料が足りないときは次の品目を試します。空欄は既定のルール。島生産プランナーが書き込みます。品目：file_cabinet, paper, notebook, chair_desk, choice_wooden_barrel, ornamental_painting"
     }
   },
   "ElectronicProcessing": {
@@ -6034,7 +6039,7 @@
     },
     "Products": {
       "name": "生産順序",
-      "help": "生産する品目を順番に「>」で区切って指定します（例「paper > notebook」）。材料が足りないときは次の品目を試します。空欄は既定のルール。島生産プランナーが書き込みます。品目：iron_nail, cutlery, charcoal_brush, cable, chemicals"
+      "help": "生産する品目を順番に「>」で区切って指定します（例「paper > notebook」）。材料が足りないときは次の品目を試します。空欄は既定のルール。島生産プランナーが書き込みます。品目：iron_nail, cutlery, charcoal_brush, cable, chemicals, gunpowder"
     }
   },
   "Handmade": {

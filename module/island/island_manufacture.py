@@ -122,6 +122,7 @@ class IslandManufacture(IslandShopBase):
                     _product('notebook', SELECT_NOTEBOOK, SELECT_NOTEBOOK_CHECK),
                     _product('chair_desk', SELECT_CHAIR_DESK, SELECT_CHAIR_DESK_CHECK),
                     _product('choice_wooden_barrel', SELECT_CHOICE_WOODEN_BARREL, SELECT_CHOICE_WOODEN_BARREL_CHECK),
+                    _product('ornamental_painting', SELECT_ORNAMENTAL_PAINTING, SELECT_ORNAMENTAL_PAINTING_CHECK),
                 ]
             },
             #TEMPLATE_FILTER_ELEMENT 未添加
@@ -145,6 +146,7 @@ class IslandManufacture(IslandShopBase):
                     _product('charcoal_brush', SELECT_CHARCOAL_BRUSH, SELECT_CHARCOAL_BRUSH_CHECK),
                     _product('cable', SELECT_CABLE, SELECT_CABLE_CHECK),
                     _product('chemicals', SELECT_CHEMICALS, SELECT_CHEMICALS_CHECK),
+                    _product('gunpowder', SELECT_GUNPOWDER, SELECT_GUNPOWDER_CHECK),
                 ]
             },
             'handmade': {

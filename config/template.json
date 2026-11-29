@@ -3534,7 +3534,8 @@
       "WorkerFilter": "WorkerJuu",
       "MinElegant": 50,
       "MinPractical": 50,
-      "MinSelected": 50
+      "MinSelected": 50,
+      "MinRaw": 0
     },
     "Storage": {
       "Storage": {}
