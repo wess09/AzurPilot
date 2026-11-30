@@ -26,6 +26,11 @@ def scrollbar(image):
     return np.flatnonzero(similarity.max(axis=1) > DOCK_SCROLL.color_threshold)
 
 
+def at_bottom(image):
+    thumb = scrollbar(image)
+    return bool(len(thumb) and thumb[-1] >= DOCK_SCROLL.total - 3)
+
+
 def dock_top(swipe, read_frame):
     image = read_frame()
     if not DOCK_CHECK.match(image, offset=(20, 20)):
@@ -89,8 +94,9 @@ def capture(swipe, *, read_frame, touch, check_stop, speed=350):
         return offset, False
 
     last, offset, frames, elapsed = capture_scroll(
-        first, read_frame, touch, check_stop, name='船坞', region=(85, 100, 1225, 620),
+        first, read_frame, touch, check_stop, name='船坞', region=VIEWPORT,
         touch_point=TOUCH_POINT, speed=speed, observe=observe,
+        at_bottom=at_bottom,
     )
     # 松手后列表会从底部弹性回弹，用回弹稳定后的最后一屏对齐回之前拼接的长图。
     tail = []

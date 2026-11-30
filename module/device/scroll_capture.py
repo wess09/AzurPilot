@@ -82,7 +82,8 @@ def _movement(previous, current, *, dragging):
     return peak - y if scores[peak] >= .72 else None
 
 
-def capture_scroll(first, read_frame, touch, check_stop, *, name, region, touch_point, speed, observe, finish=None):
+def capture_scroll(first, read_frame, touch, check_stop, *, name, region, touch_point, speed, observe, finish=None,
+                   at_bottom=None):
     """在后台持续向下拖动列表的同时连续截图，直到滑到底部并等待画面稳定。"""
     x1, y1, x2, y2 = region
 
@@ -119,6 +120,9 @@ def capture_scroll(first, read_frame, touch, check_stop, *, name, region, touch_
                         moved_at = now
                     if released_at is None:
                         offset, at_end = observe(frame, offset)
+                if released_at is None and at_bottom is not None and at_bottom(frame):
+                    # 滑块到达轨道末端是独立的正向证据；回弹时画面匹配可能暂时失效。
+                    at_end = True
                 if released_at is None:
                     # 视频流或远程取帧可能有几帧延迟；检测到滑到底部时先松手，等回弹稳定后再取末屏。
                     if at_end or (moved is not None and now - moved_at >= 2.):
