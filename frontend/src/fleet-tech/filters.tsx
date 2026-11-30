@@ -4,6 +4,7 @@
 
 import type {Dispatch, SetStateAction} from 'react'
 import {Button} from '../components/ui/button'
+import './filters.css'
 
 /** 舰队科技与心智计算共用的舰种类型 ID，顺序即筛选 chip 的展示顺序。 */
 export const fleetShipTypes: readonly number[] = [1, 2, 3, 18, 4, 5, 7, 6, 13, 12, 10, 8, 17, 19, 22]

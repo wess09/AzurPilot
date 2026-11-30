@@ -26,6 +26,7 @@ afterAll(() => {
 beforeEach(() => {
   sessionStorage.clear()
   localStorage.clear()
+  localStorage.setItem('azurpilot.fleet-view.v1.test.ledger.view', JSON.stringify('table'))
   // 默认让 api.request 挂起：未显式 mock 的用例页面应停在加载态，防止跑进后续分支。
   vi.mocked(api.request).mockReset().mockReturnValue(new Promise(() => {}))
 })

@@ -12,6 +12,8 @@ import type {DockReport} from '../src/api/types'
 test.beforeEach(async ({page}) => {
   await page.addInitScript(() => {
     localStorage.setItem('azurpilot.theme', 'light')
+    const instance = location.hash.match(/#\/i\/([^/]+)\//)?.[1]
+    if (instance) localStorage.setItem(`azurpilot.fleet-view.v1.${decodeURIComponent(instance)}.ledger.view`, JSON.stringify('table'))
     localStorage.setItem('azurpilot.material', 'plain')
     localStorage.setItem('azurpilot.language', 'zh-CN')
   })

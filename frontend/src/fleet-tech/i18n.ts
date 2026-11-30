@@ -11,6 +11,21 @@ export const fleetFactionOrder: readonly number[] = [
 ]
 
 const messages = {
+  progressTitle: ["科技进度", "科技進度", "Technology progress", "技術の進捗", "科技进度喵"],
+  remainingPoints: ["尚可获得", "尚可獲得", "Remaining", "未獲得", "尚可获得喵"],
+  earnedPoints: ["已获 / 上限", "已獲 / 上限", "Earned / Max", "獲得済 / 最大", "已获 / 上限喵"],
+  guide: ["这些数字怎么看", "這些數字怎麼看", "How to read this page", "数値の見方", "这些数字怎么看喵"],
+  pointsHelp: ["每艘舰船在获得、满星和120级时分别贡献科技点。勾号表示该阶段已计入；横线表示尚未记录完成。", "每艘艦船在獲得、滿星和120級時分別貢獻科技點。勾號表示該階段已計入；橫線表示尚未記錄完成。", "Each ship contributes points when obtained, at max stars and at Lv.120. A check means the stage is counted; a dash means it is not recorded as complete.", "入手・最大突破・Lv.120の各段階で技術ポイントを獲得します。チェックは集計済み、横線は達成記録がない段階です。", "每艘舰船在获得、满星和120级时分别贡献科技点，勾号是已计入，横线是尚未记录完成喵。"],
+  bonusHelp: ["获得和120级还会提供属性加成。这里按已完成记录分别汇总舰船加成和阵营等级加成，与科技点数分开统计。", "獲得和120級還會提供屬性加成。這裡按已完成紀錄分別彙總艦船加成和陣營等級加成，與科技點數分開統計。", "Obtaining a ship and reaching Lv.120 also provide stat bonuses. Ship milestones and recorded faction levels contribute separately from point totals.", "入手とLv.120ではステータス補正も得られます。艦船の達成記録と入力済みの陣営レベルから、ポイントとは別に集計します。", "获得和120级还会提供属性加成，舰船与阵营等级的加成和科技点分开统计喵。"],
+  efficiencyHelp: ["120级科技点 ÷ 100→120级觉醒所需心智单元 × 1000。只比较心智消耗效率，不包含练级时间、油耗和战斗强度。", "120級科技點 ÷ 100→120級覺醒所需心智單元 × 1000。只比較心智消耗效率，不包含練級時間、油耗和戰鬥強度。", "Lv.120 points ÷ cognitive chips needed for awakenings from Lv.100 to 120 × 1000. This compares chip efficiency only; it excludes training time, oil and combat strength.", "Lv.120の技術ポイント ÷ Lv.100→120の認識覚醒に必要なメンタルユニット × 1000。育成時間・燃料・戦闘力は含みません。", "120级科技点除以100到120级觉醒心智消耗再乘1000，只比较心智效率喵。"],
+  nextSteps: ["优先查看", "優先查看", "Focus on", "優先して確認", "优先查看喵"],
+  todo120: ["已获得待120级", "已獲得待120級", "Obtained, below Lv.120", "入手済・Lv.120未達", "已获得待120级喵"],
+  ownedMissingStar: ["已获得待满星", "已獲得待滿星", "Obtained, missing max stars", "入手済・最大突破未達", "已获得待满星喵"],
+  filterControls: ["筛选条件", "篩選條件", "Filters", "絞り込み", "筛选条件喵"],
+  showDetails: ["完整明细", "完整明細", "Detailed columns", "詳細列", "完整明细喵"],
+  detailsTitle: ["舰船科技明细", "艦船科技明細", "Ship technology records", "艦船の技術記録", "舰船科技明细喵"],
+  pointsLegend: ["数字为阶段可得点数；✓ 已计入 · — 未记录完成", "數字為階段可得點數；✓ 已計入 · — 未記錄完成", "Numbers are points available at each stage; ✓ counted · — not recorded complete", "数値は各段階の獲得ポイント；✓ 集計済み · — 達成記録なし", "数字是阶段可得点数；✓ 已计入 · — 未记录完成喵"],
+
   notTrained120: ['未练满级', '未練滿級', 'Training unfinished', '育成未完了', '未练满级喵'],
   efficiency: ['每千心智科技点', '每千心智科技點', 'Tech points per 1,000 chips', 'メンタルユニット1,000個あたり技術Pt', '每千心智科技点喵'],
   efficiencyHint: ['120级奖励科技点 ÷ 100→120级完整心智单元费用 × 1000；越高越划算', '120級獎勵科技點 ÷ 100→120級完整心智單元費用 × 1000；越高越划算', 'Lv.120 tech points ÷ full Lv.100–120 cognitive chip cost × 1,000; higher is better', 'Lv.120技術Pt ÷ Lv.100→120のメンタルユニット総費用 × 1,000。高いほど効率的', '120级奖励科技点 ÷ 100→120级完整心智单元费用 × 1000；越高越划算喵'],
@@ -58,7 +73,7 @@ const messages = {
   historicalEvidence: ['历史确认依据', '歷史確認依據', 'Historical confirmation', '過去の確認記録', '历史确认依据喵'],
   historicalRecord: ['历史记录', '歷史紀錄', 'Historical record', '過去の記録', '历史记录喵'],
   title: ['舰队科技列表', '艦隊科技列表', 'Fleet technology', '艦隊技術一覧', '舰队科技列表喵'],
-  max: ['当前最高科技点', '目前最高科技點', 'Maximum tech points', '最大技術ポイント', '当前最高科技点喵'],
+  max: ['图鉴科技点上限', '圖鑑科技點上限', 'Catalog point limit', '図鑑の最大技術ポイント', '图鉴科技点上限喵'],
   confirmed: ['已确认科技点', '已確認科技點', 'Confirmed tech points', '確認済み技術ポイント', '已确认科技点喵'],
   four: ['四大阵营最高科技点', '四大陣營最高科技點', 'Major faction maximums', '主要陣営の最大ポイント', '四大阵营最高科技点喵'],
   count: ['科技舰船 Lv.120', '科技艦船 Lv.120', 'Tech ships at Lv.120', '技術艦船 Lv.120', '科技舰船 Lv.120 喵'],
