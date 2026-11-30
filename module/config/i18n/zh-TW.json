@@ -4530,6 +4530,20 @@
       "winter": "冬"
     }
   },
+  "IslandDirectProduction": {
+    "_info": {
+      "name": "排產模式",
+      "help": "預設按庫存缺口排產。"
+    },
+    "Enable": {
+      "name": "開啟直接排產",
+      "help": "開啟後跳過成品庫存掃描，仍會檢查種苗、飼料及可用原料。正數庫存目標用於啟用品種，餐品數量作為本輪生產上限。經營改按販售頁面是否有貨選擇季節備用商品。直接排產可能造成庫存積壓。"
+    },
+    "Cursors": {
+      "name": "輪替紀錄",
+      "help": "儲存上次嘗試的生產項目。"
+    }
+  },
   "IslandFarm": {
     "_info": {
       "name": "農田",
@@ -4921,7 +4935,8 @@
       "help": "所有木材達到底線後，空餘林場崗位生產的木材（崗位數見上一項）。",
       "Practical": "實用之木",
       "Selected": "精選之木",
-      "Elegant": "典雅之木"
+      "Elegant": "典雅之木",
+      "Raw": "自然之木"
     },
     "WorkerFilter": {
       "name": "林場使用角色",
@@ -4938,6 +4953,10 @@
     "MinSelected": {
       "name": "精選木材最低庫存",
       "help": "倉庫中精選木材數量低於此值時，林場崗位才會生產"
+    },
+    "MinRaw": {
+      "name": "自然之木最低庫存",
+      "help": "低於此值時補採自然之木。直接排產模式中，正數啟用輪採。"
     }
   },
   "IslandDailyGather": {
@@ -6001,7 +6020,7 @@
     },
     "Products": {
       "name": "生產順序",
-      "help": "按順序生產的產品，用「>」分隔（如「paper > notebook」），材料不足時嘗試下一個。留空使用內建規則。島嶼生產規劃器會寫入。可選產品：filter_element, ink_cartridge"
+      "help": "按順序生產的產品，用「>」分隔（如「paper > notebook」），材料不足時嘗試下一個。留空使用內建規則。島嶼生產規劃器會寫入。可選產品：filter_element, ink_cartridge, battery"
     }
   },
   "Industrial": {
@@ -6018,7 +6037,7 @@
     },
     "Products": {
       "name": "生產順序",
-      "help": "按順序生產的產品，用「>」分隔（如「paper > notebook」），材料不足時嘗試下一個。留空使用內建規則。島嶼生產規劃器會寫入。可選產品：iron_nail, cutlery, charcoal_brush, cable"
+      "help": "按順序生產的產品，用「>」分隔（如「paper > notebook」），材料不足時嘗試下一個。留空使用內建規則。島嶼生產規劃器會寫入。可選產品：iron_nail, cutlery, charcoal_brush, cable, chemicals, gunpowder"
     }
   },
   "Handmade": {

@@ -35,6 +35,7 @@ class IslandFarmLockedPostTests(unittest.TestCase):
         farm.orchard_positions = 0
         farm.nursery_positions = 2
         farm.inventory_counts = {'farm': {}, 'orchard': {}, 'nursery': {}}
+        farm.INVENTORY_CONFIG = {'nursery': {'items': [{'name': 'lavender'}]}}
         farm._inv_cn = Mock(return_value='')
         farm.ui_ensure = Mock()
         farm.check_inventory_and_prepare_lists = Mock()

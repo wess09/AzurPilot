@@ -4530,6 +4530,20 @@
       "winter": "冬季"
     }
   },
+  "IslandDirectProduction": {
+    "_info": {
+      "name": "排产模式",
+      "help": "默认按库存缺口排产。"
+    },
+    "Enable": {
+      "name": "开启直接排产",
+      "help": "开启后跳过成品库存扫描，仍检查种苗、饲料和可用原料。正数库存目标用于启用品种，餐品数量作为本轮生产上限。经营改按销售页是否有货选择季节备选商品。直接排产可能造成库存积压。"
+    },
+    "Cursors": {
+      "name": "轮换记录",
+      "help": "保存上次尝试的生产项目。"
+    }
+  },
   "IslandFarm": {
     "_info": {
       "name": "农田",
@@ -4921,7 +4935,8 @@
       "help": "所有木材达到底线后，空余林场岗位生产的木材（岗位数见上一项）。",
       "Practical": "实用之木",
       "Selected": "精选之木",
-      "Elegant": "典雅之木"
+      "Elegant": "典雅之木",
+      "Raw": "自然之木"
     },
     "WorkerFilter": {
       "name": "林场使用角色",
@@ -4938,6 +4953,10 @@
     "MinSelected": {
       "name": "精选木材最低库存",
       "help": "仓库中精选木材数量低于此值时，林场岗位才会生产"
+    },
+    "MinRaw": {
+      "name": "自然之木最低库存",
+      "help": "低于此值时补采自然之木。直产模式中，正数启用轮采。"
     }
   },
   "IslandDailyGather": {
@@ -6001,7 +6020,7 @@
     },
     "Products": {
       "name": "生产顺序",
-      "help": "按顺序生产的产品，用「>」分隔（如「paper > notebook」），材料不足时尝试下一个。留空使用内置规则。岛屿生产规划器会写入。可选产品：filter_element, ink_cartridge"
+      "help": "按顺序生产的产品，用「>」分隔（如「paper > notebook」），材料不足时尝试下一个。留空使用内置规则。岛屿生产规划器会写入。可选产品：filter_element, ink_cartridge, battery"
     }
   },
   "Industrial": {
@@ -6018,7 +6037,7 @@
     },
     "Products": {
       "name": "生产顺序",
-      "help": "按顺序生产的产品，用「>」分隔（如「paper > notebook」），材料不足时尝试下一个。留空使用内置规则。岛屿生产规划器会写入。可选产品：iron_nail, cutlery, charcoal_brush, cable"
+      "help": "按顺序生产的产品，用「>」分隔（如「paper > notebook」），材料不足时尝试下一个。留空使用内置规则。岛屿生产规划器会写入。可选产品：iron_nail, cutlery, charcoal_brush, cable, chemicals, gunpowder"
     }
   },
   "Handmade": {

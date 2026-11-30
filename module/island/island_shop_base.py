@@ -76,6 +76,7 @@ class IslandShopBase(Island, WarehouseOCR):
 
         # 本轮因无可用角色而跳过生产的餐品（避免严格模式重复尝试）
         self.chef_unavailable_products = set()
+        self.direct_material_shortages = set()
 
         # 套餐组成（子类可覆盖）
         self.meal_compositions = {}
@@ -244,8 +245,12 @@ class IslandShopBase(Island, WarehouseOCR):
             time_var_name (str): 存储该岗位完成时间的属性名。
         """
         post_button = self.posts[post_id]['button']
+        if self.direct_production:
+            self.posts[post_id]['status'] = 'none'
         self.post_close()
-        self.post_open(post_button)
+        opened = self.post_open(post_button)
+        if self.direct_production and not opened:
+            return
         self.device.sleep(0.5)
         image = self.device.screenshot()
         ocr_post_number = Digit(OCR_POST_NUMBER, letter=(57, 58, 60), threshold=100,
@@ -269,7 +274,10 @@ class IslandShopBase(Island, WarehouseOCR):
         elif self.appear(ISLAND_POST_SELECT):
             self.posts[post_id]['status'] = 'idle'
             setattr(self, time_var_name, None)
-        self.post_get_and_close()
+        closed = self.post_get_and_close()
+        if self.direct_production and not closed:
+            self.posts[post_id]['status'] = 'none'
+            self.recover_production_dispatch(post_id)
         self.device.sleep(0.5)
 
     def post_product_check(self):
@@ -392,7 +400,13 @@ class IslandShopBase(Island, WarehouseOCR):
         """
         post_button = self.posts[post_id]['button']
         self.post_close()
-        self.post_open(post_button)
+        opened = self.post_open(post_button)
+        if self.direct_production:
+            self.device.screenshot()
+            if not opened or not self.direct_post_is_idle():
+                self.posts[post_id]['status'] = 'none'
+                self.post_close()
+                return 0
         self.device.sleep(0.5)
         time_work = Duration(ISLAND_WORKING_TIME)
         selection = self.name_to_config[product]['selection']
@@ -421,6 +435,8 @@ class IslandShopBase(Island, WarehouseOCR):
                 continue
             if self.appear(ISLAND_SELECT_PRODUCT_CHECK, offset=1):
                 if self.select_product(selection, selection_check):
+                    if self.direct_production:
+                        return self._produce_direct_meal(post_id, product, number, time_var_name)
                     self.device.sleep(0.5)
                     if self.produce_check():
                         logger.warning(f"[岛屿] 原料不足，无法生产 {self._item_cn(product)}")
@@ -467,6 +483,9 @@ class IslandShopBase(Island, WarehouseOCR):
                         self.device.sleep(0.5)
                         break
                 else:
+                    if self.direct_production:
+                        self.recover_production_dispatch(product)
+                        return 0
                     failed_count = self.increase_product_selection_failure(
                         product_select_failures, product
                     )
@@ -497,6 +516,32 @@ class IslandShopBase(Island, WarehouseOCR):
         self.post_close()
         # 返回实际生产数量
         return actual_number
+
+    def _produce_direct_meal(self, post_id, product, number, time_var_name):
+        """Use the selected recipe's live confirmation button and record a verified order."""
+        if self.produce_check():
+            logger.info(f"[岛屿] {self._item_cn(product)} 原料不足，跳过")
+            self.direct_material_shortages.add(product)
+            self.recover_production_dispatch(product)
+            return 0
+        if not self.appear(POST_ADD_ORDER):
+            self.recover_production_dispatch(product)
+            return 0
+        self.post_add_one(number - 1, interval=0.1)
+        if not self.confirm_production_dispatch(product):
+            self.recover_production_dispatch(product)
+            return 0
+
+        post = self.posts[post_id]
+        self.open_confirmed_working_post(post['button'], product)
+        ocr_number = Digit(OCR_POST_NUMBER, letter=(57, 58, 60), threshold=100, alphabet='0123456789')
+        actual = ocr_number.ocr(self.device.image)
+        duration = Duration(ISLAND_WORKING_TIME).ocr(self.device.image)
+        setattr(self, time_var_name, current_time() + duration)
+        post['status'] = 'working'
+        self.post_close()
+        # 工作中已确认，OCR 读不到数量时按已申请数量记账，避免重复提交。
+        return actual or number
 
     def deduct_materials(self, product, number):
         """扣除前置材料（包括套餐原材料）。
@@ -664,7 +709,9 @@ class IslandShopBase(Island, WarehouseOCR):
         # 获取空闲岗位
         idle_posts = self.get_idle_posts()
 
-        if idle_posts:
+        if idle_posts and self.direct_production:
+            self._schedule_direct_meals(idle_posts)
+        elif idle_posts:
             self.get_warehouse_counts()
             self.goto_postmanage()
             self.post_manage_mode(POST_MANAGE_PRODUCTION)
@@ -862,6 +909,61 @@ class IslandShopBase(Island, WarehouseOCR):
         if self.island_error:
             from module.exception import GameBugError
             raise GameBugError("检测到岛屿ERROR1，需要重启")
+
+    def _schedule_direct_meals(self, idle_posts):
+        logger.info(f"[岛屿] {self.shop_type} 直产模式：按本轮生产上限排产，在派遣页检查原料")
+        self.direct_material_shortages.clear()
+        caps = {}
+        for product, number in self.post_products:
+            if product in self.name_to_config and number > 0:
+                caps[product] = max(number, caps.get(product, 0))
+        self.to_post_products = caps.copy()
+        priority = {
+            product: number for product, number in self.get_priority_production().items()
+            if product in self.name_to_config and number > 0
+        }
+        remaining = {
+            product: max(caps.get(product, 0), priority.get(product, 0)) - self.post_check_meal.get(product, 0)
+            for product in caps | priority
+        }
+        base = [product for product in caps if product not in priority and remaining[product] > 0]
+        base = self.direct_product_order(self.shop_type, base, 1)
+        special = self.special_food if self.FILL_SPECIAL_FOOD else None
+        away = getattr(self.config, self.config_away_cook, None)
+        fallback = [product for product in (special, away) if product in self.name_to_config and product not in remaining]
+
+        failed = set()
+        for post_id in idle_posts:
+            candidates = list(dict.fromkeys([*priority, *base, *fallback]))
+            for product in candidates:
+                if product in failed:
+                    continue
+                number = min(self.POST_PRODUCE_LIMIT, remaining.get(product, self.POST_PRODUCE_LIMIT))
+                if number <= 0:
+                    continue
+                actual = self.post_produce(post_id, product, number, f'{self.time_prefix}{post_id[-1]}')
+                self.raise_if_island_error()
+                if self.posts[post_id]['status'] != 'idle' or actual:
+                    if product in remaining:
+                        remaining[product] -= actual
+                    if actual and product in base:
+                        base.remove(product)
+                        base.append(product)
+                    break
+                failed.add(product)
+                # 只有当前套餐明确缺料时才尝试补做其基础餐品，每种最多一批。
+                if product in self.direct_material_shortages:
+                    composition = self.meal_compositions.get(product, {})
+                    for material in composition.get('required', []):
+                        if material not in self.name_to_config or material in remaining:
+                            continue
+                        remaining[material] = max(
+                            0, min(self.POST_PRODUCE_LIMIT, number * composition.get('quantity_per', 1))
+                            - self.post_check_meal.get(material, 0),
+                        )
+                        base.append(material)
+                        if material not in candidates:
+                            candidates.append(material)
 
     def process_meal_requirements(self, source_products):
         """分解套餐并计算考虑原材料补充后的完整生产需求计划。

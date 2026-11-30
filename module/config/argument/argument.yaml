@@ -1848,6 +1848,13 @@ IslandPlan:
   Season:
     value: spring
     option: [ spring, summer, autumn, winter ]
+IslandDirectProduction:
+  Enable: false
+  Cursors:
+    type: stored
+    value: {}
+    display: hide
+
 IslandFarm:
   Positions:
     value: 3
@@ -1973,7 +1980,7 @@ IslandForest:
     option: [ 0, 1, 2, 3, 4 ]
   DefaultWood:
     value: Elegant
-    option: [ Practical, Selected, Elegant ]
+    option: [ Practical, Selected, Elegant, Raw ]
   WorkerFilter: |-
     WorkerJuu
   MinElegant:
@@ -1982,6 +1989,8 @@ IslandForest:
     value: 50
   MinSelected:
     value: 50
+  MinRaw:
+    value: 0
 IslandDailyGather:
   WorkerFilter:
     value: ""

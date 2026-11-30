@@ -18,7 +18,7 @@ from module.island.island_select_character import *
 from module.island.warehouse import *
 from module.handler.login import LoginHandler
 from module.ui.ui import *
-from module.exception import GameStuckError, ScriptError
+from module.exception import GameBugError, GameStuckError, ScriptError
 from module.logger import logger
 from module.base.runtime_params import (
     ISLAND_CHARACTER_CONFIRM_RETRY_WAIT,
@@ -224,12 +224,88 @@ ISLAND_ITEM_CN_NAMES = {
     'cutlery': '刀叉餐具', 'leather': '皮革', 'boot': '靴子', 'peanut_oil': '花生油',
     'paper': '纸张', 'notebook': '记事本', 'chair_desk': '桌椅', 'ink_cartridge': '墨盒',
     'charcoal_brush': '炭笔', 'cable': '电缆', 'cloth': '布料', 'rope': '绳索',
+    'battery': '蓄电池', 'chemicals': '硫酸', 'gunpowder': '火药', 'Raw': '自然之木',
     'shepherd_purse': '荠菜干', 'spring_bouquet': '春季花束', 'summer_bouquet': '夏季花束',
     'autumn_bouquet': '秋季花束', 'jasmine_oil': '茉莉精油',
     'plum_blossom_sachet': '梅花香包', 'winter_bouquet': '冬季花束',
 }
 
 class Island(SelectCharacter):
+    @property
+    def direct_production(self):
+        config = getattr(self, 'config', None)
+        return getattr(config, 'IslandDirectProduction_Enable', False) is True
+
+    def direct_product_order(self, group, products, slots):
+        """Rotate configured products across task runs, advancing past planned attempts."""
+        products = list(dict.fromkeys(products))
+        if len(products) < 2 or not slots:
+            return products
+        cursors = getattr(self.config, 'IslandDirectProduction_Cursors', {})
+        if not isinstance(cursors, dict):
+            cursors = {}
+        last = cursors.get(group)
+        start = (products.index(last) + 1) % len(products) if last in products else 0
+        ordered = products[start:] + products[:start]
+        self.config.IslandDirectProduction_Cursors = {**cursors, group: ordered[min(slots, len(ordered)) - 1]}
+        return ordered
+
+    def direct_slot_plan(self, group, products, slots, default, default_count):
+        """Plan one job per enabled product, then fill spare slots with the configured default."""
+        planned = self.direct_product_order(group, products, slots)[:slots]
+        spare = slots - len(planned)
+        return planned + [default] * min(spare, max(0, default_count - planned.count(default)))
+
+    def direct_post_is_idle(self):
+        return (
+            self.appear(ISLAND_POST_SELECT, offset=1)
+            and not self.appear(ISLAND_WORKING)
+            and not self.appear(ISLAND_WORK_COMPLETE, offset=1)
+        )
+
+    def recover_production_dispatch(self, context):
+        """Return to the job list before a caller tries a different product or post."""
+        self.raise_if_island_error()
+        if not self.back_to_postmanage_from_dispatch():
+            raise GameStuckError(f"{context}: 无法返回岗位管理页")
+
+    def raise_if_island_error(self):
+        if self.island_error:
+            raise GameBugError("检测到岛屿ERROR1，需要重启")
+
+    def confirm_production_dispatch(self, context):
+        """Submit the selected quantity once, then confirm the transition to the job list."""
+        clicked = False
+        for _ in self.loop(timeout=10, skip_first=False):
+            if self.appear(ERROR1, offset=30):
+                self.island_error = True
+                self.raise_if_island_error()
+            if self.appear(ISLAND_SELECT_PRODUCT_CHECK, offset=1):
+                if not clicked and self.appear(POST_ADD_ORDER):
+                    self.device.click(POST_ADD_ORDER)
+                    clicked = True
+                continue
+            if clicked and self.ui_page_appear(page_island_postmanage):
+                return True
+        if clicked:
+            raise GameStuckError(f"{context}: 生产确认后未返回岗位管理页")
+        logger.warning(f"[岛屿] {context}: 生产确认按钮不可用，跳过")
+        return False
+
+    def open_confirmed_working_post(self, post, context):
+        """Reopen the same post and verify actual production before recording it."""
+        if not self.post_close():
+            self.recover_production_dispatch(context)
+        if self.post_open(post):
+            for _ in self.loop(timeout=6, skip_first=False):
+                if self.appear(ISLAND_WORKING):
+                    return
+                if self.appear(ERROR1, offset=30):
+                    self.island_error = True
+                    self.raise_if_island_error()
+        self.post_close()
+        raise GameStuckError(f"{context}: 未识别到已派遣岗位的生产状态")
+
     def __init__(self, *args, **kwargs):
         # 调用两个父类的初始化
         UI.__init__(self, *args, **kwargs)

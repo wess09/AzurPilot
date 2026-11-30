@@ -406,6 +406,7 @@ Island:
       - IslandWalk
     IslandBusiness:
       - Scheduler
+      - IslandDirectProduction
       - IslandBusiness
       - IslandBusinessShop1
       - IslandBusinessShop2
@@ -414,39 +415,48 @@ Island:
       - IslandBusinessShop5
     IslandFarm:
       - Scheduler
+      - IslandDirectProduction
       - IslandFarm
       - IslandOrchard
       - IslandNursery
     IslandRancher:
       - Scheduler
+      - IslandDirectProduction
       - IslandRancher
       - IslandFishery
     IslandMineForest:
       - Scheduler
+      - IslandDirectProduction
       - IslandMine
       - IslandForest
     IslandRestaurant:
       - Scheduler
+      - IslandDirectProduction
       - IslandRestaurant
       - IslandRestaurantNextTask
     IslandTeahouse:
       - Scheduler
+      - IslandDirectProduction
       - IslandTeahouse
       - IslandTeahouseNextTask
     IslandGrill:
       - Scheduler
+      - IslandDirectProduction
       - IslandGrill
       - IslandGrillNextTask
     IslandJuuEatery:
       - Scheduler
+      - IslandDirectProduction
       - IslandJuuEatery
       - IslandJuuEateryNextTask
     IslandJuuCoffee:
       - Scheduler
+      - IslandDirectProduction
       - IslandJuuCoffee
       - IslandJuuCoffeeNextTask
     IslandManufacture:
       - Scheduler
+      - IslandDirectProduction
       - WoodProcessing
       - ElectronicProcessing
       - Industrial

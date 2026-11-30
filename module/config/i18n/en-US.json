@@ -4530,6 +4530,20 @@
       "winter": "Winter"
     }
   },
+  "IslandDirectProduction": {
+    "_info": {
+      "name": "Production mode",
+      "help": "By default, production fills stock shortages."
+    },
+    "Enable": {
+      "name": "Enable direct production",
+      "help": "Skip finished-stock scans while checking seeds, fry, feed, and available ingredients. Positive stock targets enable products, and dish quantities cap production for the run. Business uses the configured seasonal fallback when the seasonal item is unavailable on the sales screen. Direct production can build up excess inventory."
+    },
+    "Cursors": {
+      "name": "Rotation history",
+      "help": "Records the last product attempted."
+    }
+  },
   "IslandFarm": {
     "_info": {
       "name": "Farmland",
@@ -4921,7 +4935,8 @@
       "help": "What spare forest posts produce once every wood has reached its minimum (number of posts is the previous setting).",
       "Practical": "Workable Wood",
       "Selected": "Premium Wood",
-      "Elegant": "Elegant Wood"
+      "Elegant": "Elegant Wood",
+      "Raw": "Raw Timber"
     },
     "WorkerFilter": {
       "name": "Forest worker filter",
@@ -4938,6 +4953,10 @@
     "MinSelected": {
       "name": "Premium Wood min stock",
       "help": "Forest positions only produce when selected wood in warehouse falls below this value."
+    },
+    "MinRaw": {
+      "name": "Minimum Raw Timber stock",
+      "help": "Restock Raw Timber below this value. In direct mode, a positive value includes Raw Timber in the rotation."
     }
   },
   "IslandDailyGather": {
@@ -6001,7 +6020,7 @@
     },
     "Products": {
       "name": "Production order",
-      "help": "Products to make, in order, separated by \">\" (e.g. \"paper > notebook\"); the next one is tried when materials run short. Empty: the built-in rule. The Island Production Planner writes it. Products: filter_element, ink_cartridge"
+      "help": "Products to make, in order, separated by \">\" (e.g. \"paper > notebook\"); the next one is tried when materials run short. Empty: the built-in rule. The Island Production Planner writes it. Products: filter_element, ink_cartridge, battery"
     }
   },
   "Industrial": {
@@ -6018,7 +6037,7 @@
     },
     "Products": {
       "name": "Production order",
-      "help": "Products to make, in order, separated by \">\" (e.g. \"paper > notebook\"); the next one is tried when materials run short. Empty: the built-in rule. The Island Production Planner writes it. Products: iron_nail, cutlery, charcoal_brush, cable"
+      "help": "Products to make, in order, separated by \">\" (e.g. \"paper > notebook\"); the next one is tried when materials run short. Empty: the built-in rule. The Island Production Planner writes it. Products: iron_nail, cutlery, charcoal_brush, cable, chemicals, gunpowder"
     }
   },
   "Handmade": {

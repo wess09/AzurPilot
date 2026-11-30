@@ -906,6 +906,10 @@ class GeneratedConfig:
     # 配置组 `IslandPlan`
     IslandPlan_Season = 'spring'  # spring, summer, autumn, winter
 
+    # 配置组 `IslandDirectProduction`
+    IslandDirectProduction_Enable = False
+    IslandDirectProduction_Cursors = {}
+
     # 配置组 `IslandFarm`
     IslandFarm_Positions = 3  # 1, 2, 3, 4
     IslandFarm_WorkerFilter = 'WorkerJuu'
@@ -981,11 +985,12 @@ class GeneratedConfig:
     # 配置组 `IslandForest`
     IslandForest_Positions = 1  # 1, 2, 3, 4
     IslandForest_CutElegant = 1  # 0, 1, 2, 3, 4
-    IslandForest_DefaultWood = 'Elegant'  # Practical, Selected, Elegant
+    IslandForest_DefaultWood = 'Elegant'  # Practical, Selected, Elegant, Raw
     IslandForest_WorkerFilter = 'WorkerJuu'
     IslandForest_MinElegant = 50
     IslandForest_MinPractical = 50
     IslandForest_MinSelected = 50
+    IslandForest_MinRaw = 0
 
     # 配置组 `IslandDailyGather`
     IslandDailyGather_WorkerFilter = ''

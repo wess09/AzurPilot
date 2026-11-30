@@ -110,6 +110,7 @@ THRESHOLD_GROUPS = {
         2705: 'IslandMineForest.IslandMine.MinSilver',
     },
     'wood': {
+        2800: 'IslandMineForest.IslandForest.MinRaw',
         2801: 'IslandMineForest.IslandForest.MinPractical',
         2802: 'IslandMineForest.IslandForest.MinSelected',
         2803: 'IslandMineForest.IslandForest.MinElegant',
@@ -137,7 +138,7 @@ THRESHOLD_GROUPS = {
 # 矿山/林场/渔场的 AzurPilot 产品名 -> 物品 ID，与 DefaultOre/DefaultWood/DefaultFish、UnlockedFish 的选项一致
 PRODUCT_ITEM_IDS = {
     'mine': {'Copper': 2701, 'Aluminium': 2702, 'Iron': 2703, 'Sulphur': 2704, 'Silver': 2705},
-    'wood': {'Practical': 2801, 'Selected': 2802, 'Elegant': 2803},
+    'wood': {'Practical': 2801, 'Selected': 2802, 'Elegant': 2803, 'Raw': 2800},
     'fishery': {
         'shell': 5001, 'catfish': 5002, 'koi_carp': 5003, 'common_carp': 5004, 'shrimp': 5005,
         'crayfish': 5006, 'bass': 5007, 'crab': 5008, 'squid': 5101, 'mackerel': 5102, 'tuna': 5103,
@@ -172,11 +173,12 @@ MANUFACTURE_PRODUCTS = {
     },
     'manufacturing_electronic': {
         'line': 'IslandManufacture.ElectronicProcessing',
-        'products': {'filter_element': 3056, 'ink_cartridge': 3053},
+        'products': {'filter_element': 3056, 'ink_cartridge': 3053, 'battery': 3055},
     },
     'manufacturing_machinery': {
         'line': 'IslandManufacture.Industrial',
-        'products': {'iron_nail': 3044, 'cutlery': 3047, 'charcoal_brush': 3042, 'cable': 3043},
+        'products': {'iron_nail': 3044, 'cutlery': 3047, 'charcoal_brush': 3042, 'cable': 3043,
+                     'chemicals': 3045, 'gunpowder': 3046},
     },
     'manufacturing_crafts': {
         'line': 'IslandManufacture.Handmade',
