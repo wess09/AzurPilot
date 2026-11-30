@@ -10,7 +10,8 @@ import {FleetLedger} from './FleetLedger'
 import {ScanUpdate, safeScanChanges} from './ScanUpdate'
 
 vi.mock('../api/client', () => ({api: {request: vi.fn()}}))
-vi.mock('../app/context', () => ({useConnection: () => 'ready', useApp: () => ({language: 'zh-CN', ui: (key: Parameters<typeof translateUi>[1]) => translateUi('zh-CN', key), instances: [], notify: vi.fn()})}))
+const app = vi.hoisted(() => ({language: 'zh-CN'}))
+vi.mock('../app/context', () => ({useConnection: () => 'ready', useApp: () => ({language: app.language, ui: (key: Parameters<typeof translateUi>[1]) => translateUi('zh-CN', key), instances: [], notify: vi.fn()})}))
 const report: DockReport = {instance: 'test', revision: 'r1', updated_at: null, min_level: 1, max_level: 125, complete: false, review_count: 0, source: 'manual', pending_revision: 'p1', pending_changes: [], ships: [1, 2].map(id => ({id, name: '重复舰船', group_type: 100, level: 120, rarity: 'SSR', base_rarity: 'SSR', extra_exp: null, review: false, source: 'manual'}))}
 const catalog: MindCatalog = {updated_at: '', ships: [{name: '重复舰船', group_type: 100, rarity: 'SSR', base_rarity: 'SSR', base_name: '重复舰船', group: '', type: '驱逐', nationality: 1}]}
 function ledger(value: DockReport | undefined, entry = '?tab=data') {
@@ -24,6 +25,7 @@ afterAll(() => {
   delete (Element.prototype as {scrollIntoView?: Element['scrollIntoView']}).scrollIntoView
 })
 beforeEach(() => {
+  app.language = 'zh-CN'
   sessionStorage.clear()
   localStorage.clear()
   // 默认让 api.request 挂起：未显式 mock 的用例页面应停在加载态，防止跑进后续分支。
@@ -169,5 +171,39 @@ describe('current ships and scan separation', () => {
     const target = await screen.findByRole('spinbutton', {name: '等级 · 重复舰船 #2'})
     expect(target.closest('tr')?.classList.contains('ledger-highlight')).toBe(true)
     expect(screen.getByRole<HTMLInputElement>('searchbox').value).toBe('其他舰船')
+  })
+})
+
+describe('ship names in the interface language', () => {
+  const ship = {id: 1, name: '贝尔法斯特', group_type: 20212, level: 120, rarity: 'SSR', base_rarity: 'SSR', extra_exp: null, review: false, source: 'scan'}
+  const local: DockReport = {...report, pending_revision: null, ships: [ship]}
+  const named: MindCatalog = {updated_at: '', ships: [
+    {name: '贝尔法斯特', group_type: 20212, rarity: 'SSR', base_rarity: 'SSR', base_name: '贝尔法斯特', group: '', type: '轻巡', nationality: 2, names: {cn: '贝尔法斯特', en: 'Belfast'}},
+    {name: '标枪', group_type: 20121, rarity: 'SR', base_rarity: 'SR', base_name: '标枪', group: '', type: '驱逐', nationality: 2, names: {cn: '标枪', en: 'Javelin'}},
+  ]}
+
+  it('shows EN names and saves the catalog name when renamed by an EN name', async () => {
+    app.language = 'en-US'
+    const onReport = vi.fn()
+    vi.mocked(api.request).mockResolvedValueOnce(named).mockResolvedValueOnce(local)
+    render(<MemoryRouter><FleetLedger instance="test" report={local} onReport={onReport} onBusy={vi.fn()}/></MemoryRouter>)
+    const name = await screen.findByRole<HTMLInputElement>('combobox', {name: '舰名 · Belfast #1'})
+    expect(name.value).toBe('Belfast')
+    fireEvent.change(name, {target: {value: 'Javelin'}})
+    expect(screen.getByRole<HTMLInputElement>('combobox', {name: '舰名 · Javelin #1'}).value).toBe('Javelin')
+    fireEvent.click(screen.getByRole('button', {name: translateUi('zh-CN', 'analysis.save')}))
+    await waitFor(() => expect(onReport).toHaveBeenCalledOnce())
+    expect(api.request).toHaveBeenLastCalledWith('dock.patch', expect.objectContaining({changes: [expect.objectContaining({
+      id: 1, name: '标枪', group_type: 20121, review: false,
+    })]}))
+  })
+
+  it('finds ships by their EN name', async () => {
+    app.language = 'en-US'
+    vi.mocked(api.request).mockResolvedValueOnce(named)
+    render(<MemoryRouter><FleetLedger instance="test" report={local} onReport={vi.fn()} onBusy={vi.fn()}/></MemoryRouter>)
+    await screen.findByRole('combobox', {name: '舰名 · Belfast #1'})
+    fireEvent.change(screen.getByRole('searchbox'), {target: {value: 'belf'}})
+    expect(screen.getByRole('combobox', {name: '舰名 · Belfast #1'})).toBeTruthy()
   })
 })

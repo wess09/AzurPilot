@@ -1,10 +1,14 @@
-"""EN dock scan: English ship names map to the same identities, and fleet badges 5/6 are told apart.
+"""EN dock scan: English ship names map to the same identities, fleet badges 5/6 are told apart,
+the WebUI receives every ship's names per language, and EN dock screenshots can be uploaded.
 
 Names below are the exact text read from a live EN dock (29/11/2026): about 11 characters fit on a card,
 then the game shows "..". Fleet fixtures are the badge area (x, y+117, x+35, y+162) of real EN dock cards.
 """
+import json
+import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 
@@ -102,6 +106,92 @@ class EnFleetBadgeTest(unittest.TestCase):
         server.server = 'cn'
         region = np.ascontiguousarray(load_image(str(FIXTURES / 'fleet5_1.png')))
         self.assertEqual(_fleet_badge_5_or_6(region), -1)
+
+
+
+class DisplayNamesTest(unittest.TestCase):
+    def test_local_names_for_catalog_names(self):
+        from module.runtime.mind_calculator import local_names
+        self.assertEqual(local_names('贝尔法斯特', 20212)['en'], 'Belfast')
+        self.assertEqual(local_names('贝尔法斯特·改', 20212)['en'], 'Belfast (Retrofit)')
+        # retrofits that only have a CN "改" name in ship_data use the EN list's "(Retrofit)" name
+        self.assertEqual(local_names('飞龙.改', 30704)['en'], 'Hiryuu (Retrofit)')
+        # trailing spaces in the game data are not shown
+        self.assertEqual(local_names('海伦娜·META', 970201)['en'], 'Helena META')
+        self.assertEqual(local_names('贝尔法斯特', 20212)['cn'], '贝尔法斯特')
+        self.assertIsNone(local_names('待核对舰船', None))
+        self.assertIsNone(local_names('贝尔法斯特', 99999))
+
+    def test_dock_report_carries_names_for_ships_and_pending_changes(self):
+        from module.api.config_service import ConfigService
+        from module.api.dock_service import DockService
+        from tests.test_api import fixture
+        with tempfile.TemporaryDirectory() as temp:
+            dock = DockService(ConfigService(fixture(temp)))
+            revision = dock.report('testpilot')['revision']
+            report = dock.stage_import('testpilot', revision, [
+                dict(name='贝尔法斯特·改', level=125, rarity='UR', base_rarity='SSR', group_type=20212, form='retrofit'),
+                dict(name='Unread card', level=100, review=True)])
+            changes = {item['name']: item for item in report['pending_changes']}
+            self.assertEqual(changes['贝尔法斯特·改']['names']['en'], 'Belfast (Retrofit)')
+            self.assertEqual(changes['贝尔法斯特·改']['after']['names']['en'], 'Belfast (Retrofit)')
+            self.assertIsNone(changes['Unread card']['names'])
+            json.dumps(report, ensure_ascii=False)
+
+
+class ScreenshotUploadTest(unittest.TestCase):
+    def service(self, package):
+        from types import SimpleNamespace
+        from module.api.mind_calculator_service import MindCalculatorService
+        service = object.__new__(MindCalculatorService)
+        data = {'Alas': {'Emulator': {'PackageName': package}}}
+        service.configs = SimpleNamespace(path=lambda instance: None, read=lambda instance: (data, None))
+        return service
+
+    def test_en_upload_uses_en_names_and_assets_then_restores_server(self):
+        from module.runtime.fleet_tech_identity import FleetTechIdentity
+        seen = {}
+
+        def recognize(image, filename, identity=None):
+            seen.update(server=server.server, identity=identity)
+            return [dict(name='贝尔法斯特', level=120, rarity='SSR', base_rarity='SSR', review=False, source='x',
+                         group_type=20212, type=2, candidates=[], identity_ambiguous=False)]
+
+        previous = server.server
+        with patch('module.runtime.mind_calculator.recognize', side_effect=recognize):
+            ships = self.service('com.YoStarEN.AzurLane')._recognize('test', None, 'dock.png')
+        self.assertEqual(seen['server'], 'en')
+        self.assertIsInstance(seen['identity'], FleetTechIdentity)
+        self.assertEqual(seen['identity'].language, 'en')
+        self.assertEqual(server.server, previous)
+        # only fields accepted by dock.stageImport are passed on
+        self.assertEqual(set(ships[0]), {'name', 'level', 'rarity', 'base_rarity', 'review', 'source', 'group_type'})
+
+    def test_cn_upload_unchanged(self):
+        seen = {}
+
+        def recognize(image, filename, **kwargs):
+            seen.update(kwargs)
+            return []
+
+        with patch('module.runtime.mind_calculator.recognize', side_effect=recognize):
+            self.service('com.bilibili.azurlane')._recognize('test', None, 'dock.png')
+        self.assertEqual(seen, {})
+
+    def test_en_dock_header_picture_matches_the_live_header(self):
+        from module.base.button import Button
+        from module.retire.assets import DOCK_CHECK
+        previous = server.server
+        server.server = 'en'
+        try:
+            button = Button(area=DOCK_CHECK.raw_area, color=DOCK_CHECK.raw_color, button=DOCK_CHECK.raw_button,
+                            file=DOCK_CHECK.raw_file, name=DOCK_CHECK.raw_name)
+            # header crop from a live EN dock (29/11/2026), pasted at its real position
+            image = np.zeros((720, 1280, 3), dtype=np.uint8)
+            image[10:46, 100:200] = load_image(str(FIXTURES / 'dock_header.png'))
+            self.assertTrue(button.match(image, offset=(0, 0)))
+        finally:
+            server.server = previous
 
 
 if __name__ == '__main__':

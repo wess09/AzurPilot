@@ -21,6 +21,7 @@ import {usePageRead} from '../app/usePageRead'
 import {localeForLanguage, type UiKey} from '../i18n'
 import {fleetFactionOrder, translateFleetTech} from '../fleet-tech/i18n'
 import {useFleetPreference} from '../fleet-tech/preferences'
+import {shipName} from '../fleet-tech/shipNames'
 import '../fleet-tech/style.css'
 import './fleet-ledger.css'
 
@@ -101,6 +102,8 @@ export function FleetLedger({instance, report, reportError, retryReport, onRepor
     }
     return {exact, base}
   }, [catalog])
+  // 底账仍保存国服目录名；只有与目录完全一致的名称才换成界面语言的显示名
+  const displayName = (row: Pick<DockCard, 'name' | 'group_type'>) => shipName({name: row.name, names: catalogIndex.exact.get(`${row.group_type}:${row.name}`)?.names}, language)
   const infoFor = (row: Pick<DockCard, 'name' | 'group_type'>) => catalogIndex.exact.get(`${row.group_type}:${row.name}`)
     ?? (row.group_type == null ? undefined : catalogIndex.base.get(row.group_type))
   const nationName = (value: string) => {
@@ -134,7 +137,7 @@ export function FleetLedger({instance, report, reportError, retryReport, onRepor
         const selected = (filters[key] ?? []).filter(value => key !== 'records' || value !== 'unique')
         return !selected.length || selected.some(value => values.includes(value))
       }
-      return String(row.id) === shipFilter || (!groupFilter || row.group_type === Number(groupFilter)) && (row.name.toLocaleLowerCase().includes(query.toLocaleLowerCase()) || String(row.id) === query)
+      return String(row.id) === shipFilter || (!groupFilter || row.group_type === Number(groupFilter)) && (row.name.toLocaleLowerCase().includes(query.toLocaleLowerCase()) || displayName(row).toLocaleLowerCase().includes(query.toLocaleLowerCase()) || String(row.id) === query)
         && (!minimum || row.level >= Number(minimum)) && (!maximum || row.level <= Number(maximum))
         && matches('nation', [nationValue(ship)]) && matches('type', [ship?.type ?? ''])
         && matches('rarity', [row.rarity]) && matches('status', statuses) && matches('records', records)
@@ -154,7 +157,7 @@ export function FleetLedger({instance, report, reportError, retryReport, onRepor
       const ship = shipInfo.get(row.id)
       switch (sort.column) {
         case 'code': return ship?.code ?? null
-        case 'name': return row.name
+        case 'name': return displayName(row)
         case 'level': return row.level || null
         case 'breakthrough': return row.full_star == null ? null : Number(row.full_star)
         case 'type': return ship?.type ? shipTypes.indexOf(ship.type) : null
@@ -171,7 +174,7 @@ export function FleetLedger({instance, report, reportError, retryReport, onRepor
         : typeof left === 'string' && typeof right === 'string' ? collator.compare(left, right) : 0
       ) || (sort.column === 'nation' ? collator.compare(nationName(nationValue(shipInfo.get(a.id))), nationName(nationValue(shipInfo.get(b.id)))) : 0)
       return difference * (sort.direction === 'ascending' ? 1 : -1)
-        || collator.compare(a.name, b.name) || a.id - b.id
+        || collator.compare(displayName(a), displayName(b)) || a.id - b.id
     })
   }, [report?.ships, catalogIndex, query, minimum, maximum, filters, sort, groupFilter, shipFilter, language])
   const additions = Object.values(draft?.ships ?? {}).filter(row => row.id < 0)
@@ -204,14 +207,16 @@ export function FleetLedger({instance, report, reportError, retryReport, onRepor
     })
   }
   function rename(row: DraftCard, name: string) {
-    const matches = catalog?.ships.filter(info => info.name === name) ?? []
+    // 输入可以是国服目录名或当前语言的显示名；唯一命中时保存目录名
+    const matches = catalog?.ships.filter(info => info.name === name || shipName(info, language) === name) ?? []
     const info = matches.length === 1 ? matches[0] : undefined
-    change(row, {name, group_type: info?.group_type ?? null, rarity: info?.rarity ?? row.rarity,
+    change(row, {name: info?.name ?? name, group_type: info?.group_type ?? null, rarity: info?.rarity ?? row.rarity,
       base_rarity: info?.base_rarity ?? row.base_rarity, form: info ? info.group === '改造' ? 'retrofit' : 'base' : null, review: !info})
   }
   function identityCandidates(row: DraftCard) {
     const name = normalizedName(row.name)
-    return (catalog?.ships ?? []).filter(ship => normalizedName(ship.name) === name || normalizedName(ship.raw_name ?? ship.name) === name)
+    return (catalog?.ships ?? []).filter(ship => normalizedName(ship.name) === name || normalizedName(ship.raw_name ?? ship.name) === name
+      || normalizedName(shipName(ship, language)) === name)
   }
   function identify(row: DraftCard, info: CatalogShip) {
     setError('')
@@ -277,7 +282,7 @@ export function FleetLedger({instance, report, reportError, retryReport, onRepor
     {catalogRead.error && <ErrorBox message={catalogRead.error} retry={catalogRead.reload}/>}
     {error && <ErrorBox message={error}/>}
     <div className="ft-toolbar ledger-summary" role="status"><strong>{ui('analysis.confirmedCount')}: {report?.ships.length ?? 0}</strong><span>{ui('analysis.species')}: {counts.size}</span><span>{ui('analysis.needsReview')}: {report?.ships.filter(row => row.review || !row.group_type).length ?? 0}</span><span>{ui('analysis.time')}: {report?.updated_at || '—'}</span></div>
-    {groupFilter && <p>{ui('analysis.filter')}: {report?.ships.find(row => row.group_type === Number(groupFilter))?.name || groupFilter} <Button variant="outline" onClick={() => {const next = new URLSearchParams(params); next.delete('group'); setParams(next, {replace: true})}}>{ui('analysis.all')}</Button></p>}
+    {groupFilter && <p>{ui('analysis.filter')}: {(() => {const row = report?.ships.find(item => item.group_type === Number(groupFilter)); return row ? displayName(row) : groupFilter})()} <Button variant="outline" onClick={() => {const next = new URLSearchParams(params); next.delete('group'); setParams(next, {replace: true})}}>{ui('analysis.all')}</Button></p>}
     <details className="ledger-filters" open={showFilters}>
       <summary onClick={event => {event.preventDefault(); setFiltersOpen(!showFilters)}}>
         {ui('analysis.filter')}{activeFilters > 0 && ` (${activeFilters})`}
@@ -306,16 +311,16 @@ export function FleetLedger({instance, report, reportError, retryReport, onRepor
       {batch && <Button type="button" size="sm" variant="outline" disabled={disabled || !selected.length} onClick={() => {for (const id of selected) {const row = draft?.ships[id] ?? report?.ships.find(row => row.id === id); if (row && !draft?.deleted.includes(id)) change(row, {review: true})}}}>{ui('analysis.batchReview')} ({selected.length})</Button>}</div>
     </div>
     <p className="ledger-hint">{ui('analysis.inlineHint')} {ui('analysis.fullStarRule')}</p>
-    <datalist id={list}>{catalog?.ships.map(info => <option key={`${info.group_type}:${info.name}`} value={info.name}/>)}</datalist>
+    <datalist id={list}>{[...new Set(catalog?.ships.map(info => shipName(info, language)))].map(value => <option key={value} value={value}/>)}</datalist>
     <div className="ft-table-wrap ledger-table-wrap" ref={element => {table.current = element?.querySelector<HTMLDivElement>('[data-slot="table-container"]') ?? null}}><Table scrollLabel={ui('analysis.data')} className="min-w-[1000px] whitespace-nowrap"><TableHeader className="sticky top-0 z-10"><TableRow>{batch && <TableHead scope="col" className="text-center">{ui('analysis.batch')}</TableHead>}{sortColumns.map(column => <TableHead key={column} scope="col" className="text-center" aria-sort={sort.column === column ? sort.direction : 'none'}><Button type="button" variant="ghost" size="sm" onClick={() => sortBy(column)}>{ui(sortLabels[column])}<span aria-hidden="true">{sort.column === column ? sort.direction === 'ascending' ? '↑' : '↓' : '↕'}</span></Button></TableHead>)}<TableHead scope="col" className="text-center">{ui('analysis.delete')}</TableHead></TableRow></TableHeader><TableBody>{displayRows.map(original => {
       const row = draft?.ships[original.id] ?? original, deleted = draft?.deleted.includes(row.id), info = infoFor(row)
       const candidates = row.group_type == null ? identityCandidates(row) : []
-      const label = (key: UiKey) => `${ui(key)} · ${row.name || ui('analysis.new')} #${row.id}`
+      const label = (key: UiKey) => `${ui(key)} · ${(row.name && displayName(row)) || ui('analysis.new')} #${row.id}`
       return <TableRow key={row.id} id={`ledger-ship-${row.id}`} data-state={shipFilter === String(row.id) ? 'selected' : undefined} className={[deleted ? 'ledger-deleted' : '', draft?.ships[row.id] ? 'ledger-modified' : '', shipFilter === String(row.id) ? 'ledger-highlight' : ''].filter(Boolean).join(' ')}>
         {batch && <TableCell className="text-center"><CheckboxControl disabled={disabled || deleted} aria-label={label('analysis.batch')} checked={selected.includes(row.id)} onCheckedChange={next => setSelected(next ? [...selected, row.id] : selected.filter(id => id !== row.id))}/></TableCell>}
         <TableCell className="text-center tabular-nums">{info?.code == null ? '—' : String(info.code).padStart(3, '0')}</TableCell>
-        <TableCell className={`ft-name ft-rarity-${row.rarity}`}><Input list={list} aria-label={label('analysis.name')} maxLength={100} value={row.name} disabled={disabled || deleted || !catalog} onChange={e => rename(row, e.target.value)}/>{row.id > 0 && (counts.get(String(row.group_type ?? row.name)) ?? 0) > 1 && <small> · #{row.id}</small>}{row.id < 0 && <small> · {ui('analysis.new')}</small>}
-          {candidates.length > 0 && <Select value="__choose__" disabled={disabled || deleted} onValueChange={value => {const info = candidates.find(ship => `${ship.group_type}:${ship.name}` === value); if (info) identify(row, info)}}><SelectTrigger aria-label={label('analysis.confirmIdentity')}><SelectValue/></SelectTrigger><SelectContent><SelectItem value="__choose__">{ui('analysis.confirmIdentity')}</SelectItem>{candidates.map(ship => <SelectItem key={`${ship.group_type}:${ship.name}`} value={`${ship.group_type}:${ship.name}`}>{ship.raw_name ?? ship.name} · {nationName(nationValue(ship))} · {typeName(ship.type)} · {ship.code ?? ship.group_type}</SelectItem>)}</SelectContent></Select>}
+        <TableCell className={`ft-name ft-rarity-${row.rarity}`}><Input list={list} aria-label={label('analysis.name')} maxLength={100} value={displayName(row)} disabled={disabled || deleted || !catalog} onChange={e => rename(row, e.target.value)}/>{row.id > 0 && (counts.get(String(row.group_type ?? row.name)) ?? 0) > 1 && <small> · #{row.id}</small>}{row.id < 0 && <small> · {ui('analysis.new')}</small>}
+          {candidates.length > 0 && <Select value="__choose__" disabled={disabled || deleted} onValueChange={value => {const info = candidates.find(ship => `${ship.group_type}:${ship.name}` === value); if (info) identify(row, info)}}><SelectTrigger aria-label={label('analysis.confirmIdentity')}><SelectValue/></SelectTrigger><SelectContent><SelectItem value="__choose__">{ui('analysis.confirmIdentity')}</SelectItem>{candidates.map(ship => <SelectItem key={`${ship.group_type}:${ship.name}`} value={`${ship.group_type}:${ship.name}`}>{shipName({name: ship.raw_name ?? ship.name, names: ship.names}, language)} · {nationName(nationValue(ship))} · {typeName(ship.type)} · {ship.code ?? ship.group_type}</SelectItem>)}</SelectContent></Select>}
         </TableCell>
         <TableCell><Input type="number" min={0} max={125} step={1} aria-label={label('analysis.level')} value={row.level} disabled={disabled || deleted} onChange={e => change(row, {level: e.target.value === '' ? '' : Number(e.target.value)})}/></TableCell>
         <TableCell><Select value={row.full_star == null ? '__unknown__' : String(row.full_star)} disabled={disabled || deleted} onValueChange={value => change(row, {full_star: value === '__unknown__' ? null : value === 'true'})}><SelectTrigger aria-label={label('analysis.breakthrough')}><SelectValue/></SelectTrigger><SelectContent><SelectItem value="__unknown__">{ui('analysis.unknownValue')}</SelectItem><SelectItem value="false">{ui('analysis.fullStarNo')}</SelectItem><SelectItem value="true">{ui('analysis.fullStarYes')}</SelectItem></SelectContent></Select></TableCell>

@@ -21,6 +21,7 @@ import {Button} from '../components/ui/button'
 import {Table, TableBody, TableCell, TableHead, TableHeader, TableRow} from '../components/ui/table'
 import {Input} from '../components/official-ui/input'
 import {automaticCandidates, readPlan, technologyEfficiency, type CultivationPlan, type CultivationReport} from '../mind/cultivation'
+import {shipName} from '../fleet-tech/shipNames'
 import '../fleet-tech/style.css'
 import '../mind/cultivation.css'
 
@@ -122,7 +123,7 @@ export function MindCalculator({report: dock, reportError, onRefresh, reloadRef}
     const collator = new Intl.Collator(localeForLanguage(language), {numeric: true})
     const valueFor = (card: DockReport['ships'][number]): string | number | null => {
       switch (sort.column) {
-        case 'name': return card.name
+        case 'name': return shipName(card, language)
         case 'level': return card.level || null
         case 'mind': return estimates.get(card.id)?.mind ?? null
         case 'gold': return estimates.get(card.id)?.gold ?? null
@@ -133,7 +134,7 @@ export function MindCalculator({report: dock, reportError, onRefresh, reloadRef}
       const technology = card.group_type == null ? undefined : technologyRows.get(card.group_type)
       const search = query.trim()
       return technology && matches(technology, filters, '')
-        && (!search || card.name.toLocaleLowerCase().includes(search.toLocaleLowerCase()) || matches(technology, {}, search))
+        && (!search || card.name.toLocaleLowerCase().includes(search.toLocaleLowerCase()) || shipName(card, language).toLocaleLowerCase().includes(search.toLocaleLowerCase()) || matches(technology, {}, search))
         && (!includedOnly || included.has(card.id))
     }).sort((a, b) => {
       const left = valueFor(a), right = valueFor(b)
@@ -141,7 +142,7 @@ export function MindCalculator({report: dock, reportError, onRefresh, reloadRef}
       if (right === null && left !== null) return -1
       const difference = typeof left === 'number' && typeof right === 'number' ? left - right
         : typeof left === 'string' && typeof right === 'string' ? collator.compare(left, right) : 0
-      return difference * (sort.direction === 'ascending' ? 1 : -1) || collator.compare(a.name, b.name) || a.id - b.id
+      return difference * (sort.direction === 'ascending' ? 1 : -1) || collator.compare(shipName(a, language), shipName(b, language)) || a.id - b.id
     })
   }, [candidates, query, includedOnly, included, sort, estimates, efficiencies, language, filters, technologyRows])
   function sortBy(column: Column) {
@@ -210,11 +211,11 @@ export function MindCalculator({report: dock, reportError, onRefresh, reloadRef}
         const groupType = card.group_type
         const row = estimates.get(card.id), participating = included.has(card.id), efficiency = efficiencies.get(card.id), awakeningPending = groupType != null && technologyRows.get(groupType)?.awakening_pending === true
         return <TableRow key={card.id} className={participating ? '' : 'cultivation-excluded'}>
-          <TableCell>{groupType != null && <CheckboxControl aria-label={ui('mind.participatingShip', {name: card.name})} checked={participating} onCheckedChange={next => exclude(groupType, !next)}/>}</TableCell>
-          <TableCell className="ft-name"><Link to={`?tab=data&ship=${card.id}`}>{card.name}</Link>{participating && row?.status === 'unknown' && <small className="cultivation-warning">{ui('mind.unknownCost')} · <Link to={`?tab=data&ship=${card.id}`}>{ui('mind.check')}</Link></small>}</TableCell>
+          <TableCell>{groupType != null && <CheckboxControl aria-label={ui('mind.participatingShip', {name: shipName(card, language)})} checked={participating} onCheckedChange={next => exclude(groupType, !next)}/>}</TableCell>
+          <TableCell className="ft-name"><Link to={`?tab=data&ship=${card.id}`}>{shipName(card, language)}</Link>{participating && row?.status === 'unknown' && <small className="cultivation-warning">{ui('mind.unknownCost')} · <Link to={`?tab=data&ship=${card.id}`}>{ui('mind.check')}</Link></small>}</TableCell>
           <TableCell className="text-center">{card.level || ui('mind.unknown')}</TableCell><TableCell className="text-right tabular-nums">{amount(row?.mind)}</TableCell><TableCell className="text-right tabular-nums">{amount(row?.gold)}</TableCell>
           <TableCell className="text-right tabular-nums" title={efficiency?.value == null || efficiency.points == null ? undefined : ui('mind.efficiencyDetail', {points: efficiency.points, mind: amount(efficiency.mind)})}>{efficiency?.value == null ? '—' : efficiency.value.toLocaleString(localeForLanguage(language), {minimumFractionDigits: 2, maximumFractionDigits: 2})}</TableCell>
-          <TableCell className={`text-center ${awakeningPending ? 'ft-awakening-pending' : ''}`} title={ui('mind.awakeningHint')}><span className="ft-mark" aria-label={`${card.name} · ${tr('awakening_pending')} · ${tr(awakeningPending ? 'marked' : 'notMarked')}`}>{awakeningPending ? '✓' : '—'}</span></TableCell>
+          <TableCell className={`text-center ${awakeningPending ? 'ft-awakening-pending' : ''}`} title={ui('mind.awakeningHint')}><span className="ft-mark" aria-label={`${shipName(card, language)} · ${tr('awakening_pending')} · ${tr(awakeningPending ? 'marked' : 'notMarked')}`}>{awakeningPending ? '✓' : '—'}</span></TableCell>
         </TableRow>
       })}
     </TableBody></Table></div>

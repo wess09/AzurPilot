@@ -4,6 +4,7 @@ import binascii
 import csv
 import io
 import json
+import threading
 import zipfile
 from pathlib import Path
 from xml.etree.ElementTree import ParseError
@@ -15,11 +16,14 @@ from module.runtime import dock_data
 from module.runtime.fleet_database import FleetDatabase
 from module.runtime.mind_calculator import RARITY_NAMES, catalog
 
+# 截图识别需要切换全局服务器以加载对应资源图像，同一时刻只允许一次切换
+_SERVER_LOCK = threading.Lock()
+
 
 def input_ship(ship):
-    """规范化用户输入的舰船字段并校验类型；底账内部序号不作为导入身份。"""
+    """规范化用户输入的舰船字段并校验类型；底账内部序号与界面显示名（names）不作为导入身份。"""
     if isinstance(ship, dict):
-        ship = {key: value for key, value in ship.items() if key != 'id'}
+        ship = {key: value for key, value in ship.items() if key not in ('id', 'names')}
     return MindShip.model_validate(ship).model_dump()
 
 
@@ -149,11 +153,35 @@ class MindCalculatorService:
         self.configs.path(instance)
         return {'ships': import_ships(filename, content)}
 
+    def _region(self, instance):
+        """实例的游戏地区；自动包名无法确定时按国服处理。"""
+        from module.config.server import to_server
+        data, _ = self.configs.read(instance)
+        package = data.get('Alas', {}).get('Emulator', {}).get('PackageName', 'auto')
+        return to_server(package) if package and package != 'auto' else 'cn'
+
+    def _recognize(self, instance, image, filename):
+        """国际服截图在 EN 资源与本服舰名下识别；国服保持原有目录匹配。"""
+        from module.runtime.mind_calculator import recognize
+        if self._region(instance) != 'en':
+            return recognize(image, filename)
+        import module.config.server as server
+        from module.runtime.fleet_tech_identity import FleetTechIdentity
+        fields = set(MindShip.model_fields)
+        # 船坞标识、编队编号等资源按全局服务器加载；set_server 会释放已缓存的图像，切回后国服资源重新加载
+        with _SERVER_LOCK:
+            previous = server.server
+            server.set_server('en')
+            try:
+                ships = recognize(image, filename, identity=FleetTechIdentity('en'))
+            finally:
+                server.set_server(previous)
+        return [{key: value for key, value in ship.items() if key in fields} for ship in ships]
+
     def recognize(self, instance, filename, content):
         """识别上传截图中的舰船卡片和等级。"""
         self.configs.path(instance)
         from PIL import Image, UnidentifiedImageError
-        from module.runtime.mind_calculator import recognize
         try:
             raw = decode(content)
             if len(raw) > 5_500_000:
@@ -161,7 +189,7 @@ class MindCalculatorService:
             with Image.open(io.BytesIO(raw)) as image:
                 if image.format not in ('PNG', 'JPEG', 'WEBP'):
                     raise ValueError('图片格式不支持，请上传 PNG、JPEG 或 WebP')
-                ships = recognize(image, Path(filename.replace('\\', '/')).name)
+                ships = self._recognize(instance, image, Path(filename.replace('\\', '/')).name)
         except (ValueError, OSError, UnidentifiedImageError, Image.DecompressionBombError) as exc:
             raise ApiError('INVALID_PARAMS', f'截图识别失败：{exc}') from None
         except RuntimeError as exc:

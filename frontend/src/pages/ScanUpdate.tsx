@@ -15,6 +15,7 @@ import {Input} from '../components/official-ui/input'
 import type {MindShip} from '../mind/types'
 import type {UiKey} from '../i18n'
 import {useFleetPreference} from '../fleet-tech/preferences'
+import {shipName, type ShipNames} from '../fleet-tech/shipNames'
 
 const operationLabels = {
   add: 'analysis.operationAdd', update: 'analysis.operationUpdate',
@@ -46,7 +47,7 @@ export function ScanUpdate({instance, report, locked, onReport, onBusy}: {instan
   const importInput = useRef<HTMLInputElement>(null), screenshotInput = useRef<HTMLInputElement>(null)
   useEffect(() => {alive.current = true; return () => {alive.current = false}}, [])
   const publish = (value: DockReport) => {if (alive.current) onReport(value)}
-  const {ui, instances, notify} = useApp(), connection = useConnection()
+  const {ui, language, instances, notify} = useApp(), connection = useConnection()
   const [min, setMin] = useFleetPreference<string>(instance, 'scan.min', '1'), [max, setMax] = useFleetPreference<string>(instance, 'scan.max', '125'), [error, setError] = useState(''), [progress, setProgress] = useState('')
   const [targets, setTargets] = useState<Record<string, string>>({}), [removal, setRemoval] = useState('')
   // 新一轮待确认差异到达后，旧的目标卡片选择与移除确认全部作废。
@@ -78,7 +79,9 @@ export function ScanUpdate({instance, report, locked, onReport, onBusy}: {instan
       if (!alive.current) return
       publish(latest)
       const exportedAt = new Date().toISOString()
-      const blob = new Blob([JSON.stringify({version: 1, exported_at: exportedAt, ...latest}, null, 2) + '\n'], {type: 'application/json;charset=utf-8'})
+      // names 只是界面显示名，导出文件仍只含底账字段
+      const ships = latest.ships.map(({names: _names, ...ship}) => ship)
+      const blob = new Blob([JSON.stringify({version: 1, exported_at: exportedAt, ...latest, ships}, null, 2) + '\n'], {type: 'application/json;charset=utf-8'})
       const url = URL.createObjectURL(blob), link = document.createElement('a')
       link.href = url
       link.download = `${instance}-ships-${exportedAt.replace(/[:.]/g, '-')}.json`
@@ -125,7 +128,7 @@ export function ScanUpdate({instance, report, locked, onReport, onBusy}: {instan
   function text(value: Record<string, unknown> | null): string {
     if (!value) return '—'
     return Object.entries(value).flatMap(([key, item]) => isDisplayField(key)
-      ? [`${ui(fieldLabels[key])}: ${fieldValue(key, item)}`] : []).join(' / ')
+      ? [`${ui(fieldLabels[key])}: ${key === 'name' && typeof item === 'string' ? shipName({name: item, names: value.names as ShipNames | undefined}, language) : fieldValue(key, item)}`] : []).join(' / ')
   }
   return <div className="fleet-ledger">
     {error && <ErrorBox message={error}/>}{!report && <LoadBoundary ready={false}/>}
@@ -141,8 +144,8 @@ export function ScanUpdate({instance, report, locked, onReport, onBusy}: {instan
       <p>{Object.entries(operationLabels).map(([operation, label]) => `${ui(label)}: ${pending.filter(item => item.operation === operation).length}`).join(' · ')}</p>
       <div className="mind-toolbar"><Button disabled={disabled || !safe.length} onClick={() => void review(true, safe)}>{ui('analysis.safeAccept')} ({safe.length})</Button><Button variant="outline" disabled={disabled || !pending.length} onClick={() => void review(false, pending)}>{ui('analysis.rejectAll')}</Button></div>
       {!pending.length && <p>{ui('analysis.noPending')}</p>}
-      {pending.map(item => <article className="ledger-difference" key={item.id}><h3>{item.name || ui(item.kind === 'technology' ? 'analysis.technologyKind' : item.kind === 'nation' ? 'analysis.nationKind' : 'analysis.shipKind')} · {ui(operationLabels[item.operation])}</h3><p>{ui('analysis.before')}: {text(item.before)}</p><p>{ui('analysis.after')}: {text(item.after)}</p>
-        {item.operation === 'resolve' && <label>{ui('analysis.target')}<Select disabled={disabled} value={targets[item.id] || '__choose__'} onValueChange={value => setTargets({...targets, [item.id]: value === '__choose__' ? '' : value})}><SelectTrigger aria-label={`${ui('analysis.target')} ${item.id}`}><SelectValue/></SelectTrigger><SelectContent><SelectItem value="__choose__">{ui('analysis.chooseTarget')}</SelectItem><SelectItem value="new">{ui('analysis.addAsNew')}</SelectItem>{item.candidates.map(candidate => <SelectItem key={candidate.id} value={String(candidate.id)}>{candidate.name} #{candidate.id} · Lv.{candidate.level}</SelectItem>)}</SelectContent></Select></label>}
+      {pending.map(item => <article className="ledger-difference" key={item.id}><h3>{(item.name && shipName(item, language)) || ui(item.kind === 'technology' ? 'analysis.technologyKind' : item.kind === 'nation' ? 'analysis.nationKind' : 'analysis.shipKind')} · {ui(operationLabels[item.operation])}</h3><p>{ui('analysis.before')}: {text(item.before)}</p><p>{ui('analysis.after')}: {text(item.after)}</p>
+        {item.operation === 'resolve' && <label>{ui('analysis.target')}<Select disabled={disabled} value={targets[item.id] || '__choose__'} onValueChange={value => setTargets({...targets, [item.id]: value === '__choose__' ? '' : value})}><SelectTrigger aria-label={`${ui('analysis.target')} ${item.id}`}><SelectValue/></SelectTrigger><SelectContent><SelectItem value="__choose__">{ui('analysis.chooseTarget')}</SelectItem><SelectItem value="new">{ui('analysis.addAsNew')}</SelectItem>{item.candidates.map(candidate => <SelectItem key={candidate.id} value={String(candidate.id)}>{shipName(candidate, language)} #{candidate.id} · Lv.{candidate.level}</SelectItem>)}</SelectContent></Select></label>}
         {item.operation === 'remove' && <p>{ui('analysis.retireHint')}</p>}
         <Button disabled={disabled || item.operation === 'resolve' && !targets[item.id]} aria-label={`${ui('analysis.accept')} ${item.id}`} onClick={() => {if (item.operation === 'remove' && removal !== item.id) setRemoval(item.id); else void review(true, [item])}}>{ui(item.operation === 'remove' && removal === item.id ? 'analysis.retireConfirm' : 'analysis.accept')}</Button>{' '}<Button variant="outline" disabled={disabled} onClick={() => void review(false, [item])}>{ui('analysis.reject')}</Button>
       </article>)}
