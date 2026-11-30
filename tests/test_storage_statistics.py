@@ -250,8 +250,10 @@ class RecognitionTests(unittest.TestCase):
 
 class SnapshotTests(unittest.TestCase):
     def setUp(self):
+        from module.persistence.database import close_all
         self.temp = self.enterContext(tempfile.TemporaryDirectory())
         self.path = Path(self.temp) / 'config/azurpilot.db'
+        self.addCleanup(close_all, self.path.parent)
         self.items = [dict(id='chips', name='心智单元', group='材料', amount=13393),
                       dict(id='absent', name='未发现物品', group='材料', amount=None)]
 
@@ -288,6 +290,11 @@ class SnapshotTests(unittest.TestCase):
         self.assertEqual([row['chips'] for row in bounded], [13393, 14])
         self.assertEqual(get_storage_timeline('alpha', limit=1, database=self.path)[0]['chips'], 13393)
         self.assertEqual(get_storage_timeline('gamma', database=self.path), [])
+        selected = get_storage_timeline('alpha', item_ids=['chips'], database=self.path)
+        self.assertEqual([row['chips'] for row in selected], [13393, 14, 13393])
+        self.assertTrue(all('absent' not in row for row in selected))
+        unknown = get_storage_timeline('alpha', item_ids=['absent'], database=self.path)
+        self.assertTrue(all(row['absent'] is None and 'chips' not in row for row in unknown))
         self.assertEqual(before, self.path.read_bytes())
 
     def test_history_until_drops_scans_after_window(self):
@@ -321,6 +328,23 @@ class SnapshotTests(unittest.TestCase):
         compressed = compact_axis([chips])
         self.assertEqual(compressed['series'][0]['icon'], chips['icon'])
         self.assertEqual(before, self.path.read_bytes())
+
+    def test_item_history_distinguishes_same_name_gifts_and_keeps_past_unknown_stock(self):
+        from module.api.statistics_service import report
+        catalog = StorageCatalog()
+        gifts = [item for item in catalog.items if item['name'] == '情人节礼物'][:2]
+        items = [dict(id=item['id'], name=item['name'], group=item['group'], amount=index + 1)
+                 for index, item in enumerate(gifts)]
+        self.save(items=items)
+        self.save(items=[dict(items[0], amount=None), dict(items[1], amount=99)])
+        configs = SimpleNamespace(directory=self.path.parent, path=Mock(return_value=self.path.parent / 'alpha.json'))
+        icon = 'storage:templates/' + gifts[0]['warehouse_template']
+        with patch('module.storage.statistics_recognition.StorageCatalog', return_value=catalog):
+            result = report(configs, 'alpha', 'storage', None, 7, 'month', storage_item=icon)
+        self.assertEqual([item['key'] for item in result['series']], [gifts[0]['id']])
+        self.assertEqual([point['v'] for point in result['series'][0]['points']], [1])
+        self.assertEqual(len(result['tables'][0]['rows']), 1)
+        self.assertIsNone(result['tables'][0]['rows'][0][3])
 
     def test_storage_report_month_window_excludes_scans_after_the_month(self):
         """仓库趋势按选定月份取窗口：月内的扫描全在，月外的不带。"""

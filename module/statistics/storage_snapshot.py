@@ -62,21 +62,25 @@ def latest_snapshot(instance, *, database=None):
         return result
 
 
-def get_storage_timeline(instance, *, since=None, until=None, through_id=None, limit=50001, database=None):
+def get_storage_timeline(instance, *, since=None, until=None, through_id=None, limit=50001, item_ids=None, database=None):
     """只读成功扫描的历史，按完成时间排序；未发现的数量继续保留 None。"""
     store = _database(database)
     if not _available(store):
         return []
+    if item_ids is not None and not item_ids:
+        return []
+    item_filter = f" AND items.item_id IN ({','.join('?' for _ in item_ids)})" if item_ids is not None else ''
     with store.transaction(write=False) as connection:
         # 一条查询取得扫描和物品，避免并发提交时两次查询读到不同的扫描集合。
-        records = connection.execute('''SELECT scans.id, scans.finished_at, scans.server,
+        records = connection.execute(f'''SELECT scans.id, scans.finished_at, scans.server,
                 items.item_id, items.amount FROM (
             SELECT id, finished_at, server FROM storage_scans
                 WHERE instance=? AND (? IS NULL OR finished_at>=?) AND (? IS NULL OR finished_at<=?)
                     AND (? IS NULL OR id<=?)
                 ORDER BY finished_at DESC, id DESC LIMIT ?
-            ) AS scans LEFT JOIN storage_items AS items ON items.scan_id=scans.id
-            ORDER BY scans.finished_at, scans.id''', (instance, since, since, until, until, through_id, through_id, limit))
+            ) AS scans LEFT JOIN storage_items AS items ON items.scan_id=scans.id{item_filter}
+            ORDER BY scans.finished_at, scans.id''', (instance, since, since, until, until, through_id, through_id, limit,
+                                                    *(item_ids or [])))
         rows = {}
         for record in records:
             row = rows.setdefault(record['id'], {'ts': record['finished_at'],
