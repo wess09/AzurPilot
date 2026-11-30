@@ -79,8 +79,8 @@ class DockScan(Dock):
         from module.ocr.al_ocr import AlOcr
         from module.retire.enhancement import OCR_DOCK_AMOUNT
 
-        if server.server != 'cn':
-            raise MindCalculatorScanError('共享船坞自动扫描当前仅支持国服')
+        if server.server not in ('cn', 'en'):
+            raise MindCalculatorScanError('共享船坞自动扫描当前仅支持国服与国际服')
         logger.hr('共享船坞扫描', level=0)
         try:
             self._policy = ScanPolicy(self.config.Dock_MinLevel, self.config.Dock_MaxLevel, sorted_desc=True)

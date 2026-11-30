@@ -312,7 +312,7 @@ export const zhCNNeko: Record<UiKey, string> = {
   "mind.scanInProgress": "猫眼正逐个扫描船坞中，扫完会自动端上结果；戳「停止扫描」随时能喊停喵~ (ง •_•)ง",
   "mind.scanRunning": "自动扫描先等等喵：当前猫窝有其他小猫在甲板上跑任务，请先踩刹车停下任务喵！(•̀_•́)",
   "mind.scanUpdating": "自动扫描先等等喵：猫猫正在换新衣服更新中，等换好毛再扫喵~ (*^▽^*)",
-  "mind.scanUnsupported": "自动扫描先歇歇喵：这只猫窝的游戏大区暂时还不支持，目前国服母港识别最灵敏喵~ (=^-ω-^=)",
+  "mind.scanUnsupported": "自动扫描先歇歇喵：这只猫窝的游戏大区暂时还不支持，目前只认得国服和国际服的母港喵~ (=^-ω-^=)",
   "mind.import": "导入舰船清单喵~",
   "mind.screenshots": "导入船坞截图喵~",
   "mind.reload": "重新载入喵",

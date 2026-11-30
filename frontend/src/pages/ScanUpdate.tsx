@@ -55,7 +55,7 @@ export function ScanUpdate({instance, report, locked, onReport, onBusy}: {instan
   const pending = report?.pending_changes ?? [], safe = safeScanChanges(pending)
   const reading = report?.pending_read
   const disabled = locked || connection !== 'ready' || !report
-  const startReason = pending.length ? ui('analysis.pendingBlock') : !current || current.status === 'running' || current.status === 'updating' ? ui('mind.scanRunning') : current.region && current.region !== 'cn' ? ui('mind.scanUnsupported') : ''
+  const startReason = pending.length ? ui('analysis.pendingBlock') : !current || current.status === 'running' || current.status === 'updating' ? ui('mind.scanRunning') : current.region && !['cn', 'en'].includes(current.region) ? ui('mind.scanUnsupported') : ''
   async function action(work: () => Promise<void>) {
     if (disabled) return
     onBusy(true); setError('')

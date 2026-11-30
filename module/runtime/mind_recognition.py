@@ -195,24 +195,50 @@ def _fleet_label():
     return np.array(Image.open(Path(__file__).parents[2] / 'assets/ship/dock_fleet_label.png').convert('L'))
 
 
-def _fleet_number(binary, reader):
+def _fleet_number(binary, reader, region=None):
     """比较全部编号模板；拒绝相近候选，避免首个过线模板抢先返回。"""
     scores = sorted((cv2.minMaxLoc(cv2.matchTemplate(binary, template.image, cv2.TM_CCOEFF_NORMED))[1], fleet)
                     for template, fleet in reader.templates.items())
     best, fleet = scores[-1]
     if best <= reader.TEMPLATE_SIMILARITY:
         return 0
-    return fleet if best - scores[-2][0] >= .05 else -1
+    if best - scores[-2][0] >= .05:
+        return fleet
+    if region is not None and {fleet, scores[-2][1]} == {5, 6}:
+        return _fleet_badge_5_or_6(region)
+    return -1
+
+
+def _fleet_badge_5_or_6(region):
+    """国际服 5/6 号数字字形过近，仅在二者相持时用徽章底色区分。
+
+    实机 EN 船坞：5 号为橙色徽章（HSV 色相 12–13），6 号为红色徽章（色相 2–3）。
+    国服保持原有的拒绝逻辑；色相不集中时仍返回 -1 待核对。
+    """
+    import module.config.server as server
+    if server.server == 'cn':
+        return -1
+    hsv = cv2.cvtColor(region, cv2.COLOR_RGB2HSV)
+    hue = hsv[..., 0][(hsv[..., 1] > 90) & (hsv[..., 2] > 120)]
+    if hue.size < 300:
+        return -1
+    orange = np.count_nonzero((hue >= 8) & (hue <= 18)) / hue.size
+    red = np.count_nonzero((hue <= 6) | (hue >= 175)) / hue.size
+    if orange >= .6 and red < .2:
+        return 5
+    if red >= .6 and orange < .2:
+        return 6
+    return -1
 
 
 def fleet_status(region, reader):
     """复用编号与文字模板；冲突保留未知，不凭卡框颜色判断。"""
     binary = reader.pre_process(region)
-    fleet = _fleet_number(binary, reader)
+    fleet = _fleet_number(binary, reader, region)
     # 透明蓝色徽标叠在立绘上时，绿通道会把背景连进数字；补读白字，
     # 仍使用原编号模板与相似度，不把蓝色背景或排序关系当作编队证据。
     white = cv2.threshold(region.min(axis=2), 205, 255, cv2.THRESH_BINARY)[1]
-    white_fleet = _fleet_number(cv2.merge([white, white, white]), reader)
+    white_fleet = _fleet_number(cv2.merge([white, white, white]), reader, region)
     if fleet < 0 or white_fleet < 0 or fleet > 0 and white_fleet > 0 and fleet != white_fleet:
         return -1
     if fleet or white_fleet:
