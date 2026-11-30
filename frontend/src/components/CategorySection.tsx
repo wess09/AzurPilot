@@ -34,17 +34,22 @@ export function CategorySection({params, revision, onState}: {
   onState: (page: StatisticsCategory, data?: StatisticsReport, error?: string) => void
 }) {
   const {instance, category, days, month, period, researchSeries, lootTask, includeSeries} = params
+  // 当前库存与历史时间窗口无关；弹窗切换日期时保留库存和已打开的物品。
+  const inventoryOnly = category === 'storage' && !includeSeries
+  const queryDays = inventoryOnly ? 7 : days
+  const queryMonth = inventoryOnly ? '' : month
+  const queryPeriod = inventoryOnly ? 'day' : period
   const researchScope = researchSeries === 'consumable' ? researchSeries : 'series'
   const connection = useConnection()
   const {language} = useApp()
   const request = useCallback(async () => normalizeReport(await api.request('statistics.report', {
-    instance, category, days, month, period,
+    instance, category, days: queryDays, month: queryMonth || null, period: queryPeriod,
     series: researchScope === 'series' ? Number(researchSeries) : 0,
     scope: researchScope,
     task: lootTask || null,
     include_series: includeSeries,
-  })), [instance, category, days, month, period, researchScope, researchSeries, lootTask, includeSeries])
-  const identity = JSON.stringify([instance, category, days, month, period, researchSeries, lootTask, includeSeries])
+  })), [instance, category, queryDays, queryMonth, queryPeriod, researchScope, researchSeries, lootTask, includeSeries])
+  const identity = JSON.stringify([instance, category, queryDays, queryMonth, queryPeriod, researchSeries, lootTask, includeSeries])
   const {data, error, reload} = usePageRead(identity, connection === 'ready', request)
   const lastRead = useRef({identity, revision})
   useEffect(() => {

@@ -66,18 +66,12 @@ export function buildChartControls({ui, mode, setMode, bucket, setBucket, axisMo
 
     <label>
       {ui('stats.startTime')}
-      <div className="date-input-wrap">
-        <Input type="datetime-local" aria-label={ui('stats.startTime')} value={from} onChange={event => setFrom(event.target.value)}/>
-        {!from && <span className="date-input-placeholder" aria-hidden="true">---- / -- / --</span>}
-      </div>
+      <Input type="datetime-local" aria-label={ui('stats.startTime')} value={from} onChange={event => setFrom(event.target.value)}/>
     </label>
 
     <label>
       {ui('stats.endTime')}
-      <div className="date-input-wrap">
-        <Input type="datetime-local" aria-label={ui('stats.endTime')} value={to} onChange={event => setTo(event.target.value)}/>
-        {!to && <span className="date-input-placeholder" aria-hidden="true">---- / -- / --</span>}
-      </div>
+      <Input type="datetime-local" aria-label={ui('stats.endTime')} value={to} onChange={event => setTo(event.target.value)}/>
     </label>
 
     <Button variant="ghost" onClick={() => {setFrom(''); setTo('')}}>{ui('stats.allTime')}</Button>

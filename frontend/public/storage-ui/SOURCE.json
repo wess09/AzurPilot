@@ -1,0 +1,18 @@
+{
+  "source": "Azur Lane CN client",
+  "version": "9.7.456",
+  "bundle": "weaponframes",
+  "bundle_md5": "bdabf578aa857a6e21eaa21228882734",
+  "files": [
+    {
+      "file": "valentine-frame.png",
+      "sprite": "frame8",
+      "sha256": "b48133d77c9da287455d255a647176995317947be1f6bd6ff05e593a3e66e0fd"
+    },
+    {
+      "file": "valentine-background.png",
+      "sprite": "bg8",
+      "sha256": "d2aeead23099df089fe5b9be6cbd4b7562630e396fe03d4c05141255285b7dd4"
+    }
+  ]
+}
