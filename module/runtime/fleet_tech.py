@@ -96,6 +96,10 @@ def fixed_full_star_state(ship):
 
 def full_star_state(ship):
     """Apply fixed game constraints when writing current ship data."""
+    stars, maximum = ship.get('stars'), ship.get('max_stars')
+    if type(stars) is int and type(maximum) is int and 0 < stars <= maximum:
+        status = ship.get('full_star')
+        return stars == maximum if status is None else status
     forced = fixed_full_star_state(ship)
     if forced is not None:
         return forced

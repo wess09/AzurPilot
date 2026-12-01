@@ -499,6 +499,16 @@
             "minimum": 1,
             "title": "Max Level",
             "type": "integer"
+          },
+          "scan_attributes": {
+            "default": null,
+            "title": "Scan Attributes",
+            "type": "boolean"
+          },
+          "scan_skills": {
+            "default": null,
+            "title": "Scan Skills",
+            "type": "boolean"
           }
         },
         "required": [

@@ -139,6 +139,8 @@ class DockConfigureParams(InstanceParams):
     """共享扫描范围；跨字段校验由服务在事务内执行。"""
     min_level: int = Field(ge=1, le=125, strict=True)
     max_level: int = Field(ge=1, le=125, strict=True)
+    scan_attributes: StrictBool = None
+    scan_skills: StrictBool = None
 
 
 NonNegativeInt = Annotated[StrictInt, Field(ge=0)]

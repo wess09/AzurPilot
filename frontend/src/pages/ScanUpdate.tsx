@@ -12,6 +12,7 @@ import {ErrorBox, Panel, PanelBody, PanelHeading} from '../components/ui'
 import {LoadBoundary} from '../components/ui/load-boundary'
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from '../components/official-ui/select'
 import {Input} from '../components/official-ui/input'
+import {Checkbox} from '../components/official-ui/checkbox'
 import type {MindShip} from '../mind/types'
 import type {UiKey} from '../i18n'
 import {useFleetPreference} from '../fleet-tech/preferences'
@@ -51,6 +52,7 @@ export function ScanUpdate({instance, report, locked, onReport, onBusy}: {instan
   const publish = (value: DockReport) => {if (alive.current) onReport(value)}
   const {ui, instances, notify} = useApp(), connection = useConnection()
   const [min, setMin] = useFleetPreference<string>(instance, 'scan.min', '1'), [max, setMax] = useFleetPreference<string>(instance, 'scan.max', '125'), [error, setError] = useState(''), [progress, setProgress] = useState('')
+  const [passes, setPasses] = useState<Pick<DockReport, 'scan_attributes' | 'scan_skills'>>({})
   const [targets, setTargets] = useState<Record<string, string>>({}), [removal, setRemoval] = useState('')
   // 新一轮待确认差异到达后，旧的目标卡片选择与移除确认全部作废。
   useEffect(() => {setTargets({}); setRemoval('')}, [report?.pending_revision])
@@ -69,8 +71,9 @@ export function ScanUpdate({instance, report, locked, onReport, onBusy}: {instan
     await action(async () => {
       const low = Number(min), high = Number(max)
       if (!min.trim() || !max.trim() || !Number.isInteger(low) || !Number.isInteger(high) || low < 1 || high > 125 || low > high) throw new Error(ui('mind.invalidRange'))
-      publish(await api.request('dock.configure', {instance, min_level: low, max_level: high}))
+      publish(await api.request('dock.configure', {instance, min_level: low, max_level: high, ...passes}))
       if (!alive.current) return
+      setPasses({})
       await api.request('tasks.run', {instance, task: 'DockScan'}); notify(ui('mind.scanStarted'))
     })
   }
@@ -139,6 +142,11 @@ export function ScanUpdate({instance, report, locked, onReport, onBusy}: {instan
     {error && <ErrorBox message={error}/>}{!report && <LoadBoundary ready={false}/>}
     <Panel><PanelHeading title={`1. ${ui('analysis.startRead')}`}/><PanelBody className="scan-panel-body"><p>{ui('analysis.readFields')}</p><p>{ui('analysis.scanHint')}</p>
       <div className="mind-toolbar"><label>{ui('mind.minLevel')}<Input type="number" min={1} max={125} value={min} disabled={disabled || !!startReason} onChange={e => setMin(e.target.value)}/></label><label>{ui('mind.maxLevel')}<Input type="number" min={1} max={125} value={max} disabled={disabled || !!startReason} onChange={e => setMax(e.target.value)}/></label><Button disabled={disabled || !!startReason} title={startReason} onClick={() => void run()}>{ui('analysis.scan')}</Button>{scanning && <Button variant="outline" disabled={disabled} onClick={() => void action(async () => {await api.request('scheduler.stop', {instance})})}>{ui('mind.stop')}</Button>}</div>
+      <div className="flex flex-wrap gap-x-6 gap-y-2">
+        {([['scan_attributes', 'analysis.scanAttributes'], ['scan_skills', 'analysis.scanSkills']] as const).map(([key, label]) =>
+          <label className="flex items-center gap-2" key={key}><Checkbox checked={passes[key] ?? report?.[key] ?? true} disabled={disabled || !!startReason}
+            onCheckedChange={checked => setPasses(previous => ({...previous, [key]: checked === true}))}/>{ui(label)}</label>)}
+      </div>
       <div className="mind-toolbar"><Button type="button" variant="outline" disabled={disabled || !!pending.length} onClick={() => importInput.current?.click()}>{ui('mind.import')}</Button><input ref={importInput} type="file" accept=".json,.csv,.xlsx" multiple hidden disabled={disabled || !!pending.length} onChange={event => void upload(event, false)}/><Button type="button" variant="outline" disabled={disabled || !!pending.length} onClick={() => screenshotInput.current?.click()}>{ui('mind.screenshots')}</Button><input ref={screenshotInput} type="file" accept="image/*" multiple hidden disabled={disabled || !!pending.length} onChange={event => void upload(event, true)}/><Button variant="outline" disabled={disabled} title={ui('analysis.exportHint')} onClick={() => void exportShips()}>{ui('analysis.exportJson')}</Button></div>
       <p>{ui('analysis.exportHint')}</p>
       {!!pending.length && <p role="status">{ui('analysis.pendingBlock')}</p>}

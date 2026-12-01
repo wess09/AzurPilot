@@ -11,6 +11,7 @@ export const statLabels = {
 
 export function hasShipDetails(ship: DockDetails) {
   return ship.affinity != null || ship.oil != null || ship.power != null
+    || (ship.stars != null && ship.max_stars != null)
     || !!ship.skills?.length || !!(ship.base_stats && Object.keys(ship.base_stats).length)
 }
 
@@ -22,18 +23,21 @@ export function skillLevelLabel(level: number | null) {
 // Use the existing modal, spacing scale and muted text token for the reading time.
 export function FleetShipDetails({ship, onClose}: {ship: DockDetails & {name: string}; onClose: () => void}) {
   const {ui, language} = useApp()
-  const facts = Object.entries(metrics).flatMap(([field, label]) => {
+  const facts: {label: UiKey; value: number | string}[] = Object.entries(metrics).flatMap(([field, label]) => {
     const value = ship[field as keyof typeof metrics]
     return value == null ? [] : [{label, value}]
   })
+  if (ship.stars != null && ship.max_stars != null) {
+    facts.unshift({label: 'analysis.stars', value: `${ship.stars} / ${ship.max_stars}`})
+  }
   const stats = Object.entries(statLabels).flatMap(([field, label]) => {
     const value = ship.base_stats?.[field as keyof typeof statLabels]
     return value == null ? [] : [{label, value}]
   })
   const number = new Intl.NumberFormat(localeForLanguage(language))
   const timestamp = ship.detail_updated_at ? new Date(ship.detail_updated_at) : undefined
-  const cells = (items: {label: UiKey; value: number}[], className = 'ledger-detail-numbers') => <dl className={className}>{items.map(({label, value}) =>
-    <div key={label}><dt>{ui(label)}</dt><dd>{number.format(value)}</dd></div>)}</dl>
+  const cells = (items: typeof facts, className = 'ledger-detail-numbers') => <dl className={className}>{items.map(({label, value}) =>
+    <div key={label}><dt>{ui(label)}</dt><dd>{typeof value === 'number' ? number.format(value) : value}</dd></div>)}</dl>
 
   return <Modal className="ledger-detail-modal" title={`${ui('analysis.shipDetails')} · ${ship.name}`} onClose={onClose}>
     {!!facts.length && cells(facts, 'ledger-detail-numbers ledger-detail-metrics')}

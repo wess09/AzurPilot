@@ -25,15 +25,20 @@ class DockService:
                     pending_revision=state.get('pending_revision'), pending_changes=state.get('pending_changes', []),
                     pending_read=state.get('pending_read'),
                     scan_range=dict(min_level=report['min_level'], max_level=report['max_level']),
-                    min_level=fields.get('MinLevel', 1), max_level=fields.get('MaxLevel', 125))
+                    min_level=fields.get('MinLevel', 1), max_level=fields.get('MaxLevel', 125),
+                    scan_attributes=fields.get('ScanAttributes', True), scan_skills=fields.get('ScanSkills', True))
 
-    def configure(self, instance, min_level, max_level):
+    def configure(self, instance, min_level, max_level, *, scan_attributes=None, scan_skills=None):
         if not 1 <= min_level <= max_level <= 125:
             raise ApiError('INVALID_PARAMS', '扫描等级范围必须满足 1 ≤ 最低等级 ≤ 最高等级 ≤ 125')
         with self.configs.lock, config_transaction(self.configs.path(instance)):
             data, _ = self.configs.read(instance)
             fields = data.setdefault('DockScan', {}).setdefault('Dock', {})
             fields.update(MinLevel=min_level, MaxLevel=max_level)
+            if scan_attributes is not None:
+                fields['ScanAttributes'] = scan_attributes
+            if scan_skills is not None:
+                fields['ScanSkills'] = scan_skills
             atomic_write(str(self.configs.path(instance)), json.dumps(data, ensure_ascii=False, indent=2))
             return self.report(instance)
 

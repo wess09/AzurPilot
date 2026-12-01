@@ -7043,6 +7043,14 @@
     "MaxLevel": {
       "name": "Maximum scan level",
       "help": "Read dock cards into shared data for Cognitive Chips and fleet-technology analysis; does not upgrade or swap ships."
+    },
+    "ScanAttributes": {
+      "name": "Scan base stats",
+      "help": "Read both stat views. Turning this off keeps the saved stats."
+    },
+    "ScanSkills": {
+      "name": "Scan skill levels",
+      "help": "Turning this off keeps the saved skill levels."
     }
   },
   "FleetRotation": {

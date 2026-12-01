@@ -144,6 +144,19 @@ class SharedAnalysisTests(unittest.TestCase):
         self.assertEqual(FleetDatabase(self.configs.path('testpilot')).path.read_bytes(), before)
         runtime.start.assert_not_called()
 
+    def test_configuring_scan_passes_keeps_omitted_preferences(self):
+        router = Router(self.configs, Mock())
+        original = self.dock.report('testpilot')
+        self.assertTrue(original['scan_attributes'] and original['scan_skills'])
+        params = dict(instance='testpilot', min_level=1, max_level=125)
+        with self.assertRaises(ValidationError):
+            router.dispatch('dock.configure', dict(params, scan_skills='false'))
+        router.dispatch('dock.configure', dict(params, scan_attributes=False))
+        saved = router.dispatch('dock.configure', dict(params, scan_skills=False))
+        self.assertFalse(saved['scan_attributes'] or saved['scan_skills'])
+        reopened = self.dock.report('testpilot')
+        self.assertFalse(reopened['scan_attributes'] or reopened['scan_skills'])
+
     def test_detail_contract_validates_json_and_import_preserves_observed_fields(self):
         name = 'testpilot'
         router = Router(self.configs, Mock())

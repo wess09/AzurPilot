@@ -62,7 +62,7 @@
 .ledger-detail-modal section { display: grid; gap: 8px; border-top: 1px solid var(--theme-border); padding-top: 16px; }
 .ledger-detail-modal h3 { margin: 0; font-size: var(--fleet-font-heading, 15px); font-weight: 600; }
 .ledger-detail-numbers { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 0; }
-.ledger-detail-numbers.ledger-detail-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ledger-detail-numbers.ledger-detail-metrics { grid-template-columns: repeat(auto-fit, minmax(64px, 1fr)); }
 .ledger-detail-numbers dt, .ledger-detail-time { color: var(--theme-muted); font-size: var(--fleet-font-note, 12px); }
 .ledger-detail-numbers dt { overflow-wrap: anywhere; }
 .ledger-detail-numbers dd { margin: 4px 0 0; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }

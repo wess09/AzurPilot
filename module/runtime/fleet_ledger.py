@@ -94,6 +94,8 @@ def card(values, base=None):
         raise ValueError('来源不能超过 200 字')
     validate_details(result)
     from module.runtime import fleet_tech
+    if 'full_star' not in values and ('stars' in values or 'max_stars' in values):
+        result['full_star'] = None
     result['full_star'] = fleet_tech.full_star_state(result)
     return result
 

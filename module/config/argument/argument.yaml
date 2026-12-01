@@ -2582,6 +2582,12 @@ Dock:
   MaxLevel:
     value: 125
     validate: "^[1-9][0-9]?$|^1[01][0-9]$|^12[0-5]$"
+  ScanAttributes:
+    type: checkbox
+    value: true
+  ScanSkills:
+    type: checkbox
+    value: true
 
 FleetRotation:
   Enabled: false

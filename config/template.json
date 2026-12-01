@@ -3984,7 +3984,9 @@
   "DockScan": {
     "Dock": {
       "MinLevel": 1,
-      "MaxLevel": 125
+      "MaxLevel": 125,
+      "ScanAttributes": true,
+      "ScanSkills": true
     },
     "Storage": {
       "Storage": {}

@@ -23,6 +23,7 @@ from module.retire.dock_attributes import (attribute_state, check_layout, find_d
 from module.retire.dock import CARD_GRIDS, DOCK_SCROLL, Dock
 from module.retire.dock_capture import capture, dock_top
 from module.retire.dock_card_grid import COLUMN_LEFTS, ROW_PITCH, find_card_boxes
+from module.retire.dock_stars import read_stars
 from module.runtime import dock_data
 from module.runtime.fleet_database import FleetDatabase, FleetDatabaseConflict
 from module.runtime.fleet_tech_identity import FleetTechIdentity
@@ -152,8 +153,13 @@ class DockScan(Dock):
             if expected_count is not None:
                 logger.attr('船坞容量显示', f'{expected_count} 艘')
             self._scan_panorama(pixels, boxes, names, levels)
+            stars = [read_stars(pixels, box) for box in boxes]
+            merge_page(self._scan_slots, boxes, boxes, stars)
             del pixels
-            for state in (1, 2, 3):
+            states = [1, 2] if self.config.Dock_ScanAttributes else []
+            if self.config.Dock_ScanSkills:
+                states.append(3)
+            for state in states:
                 self._attribute_set(state)
                 attributes = self._capture_dock()
                 attribute_boxes = find_detail_boxes(attributes, boxes, state)

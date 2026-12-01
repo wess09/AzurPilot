@@ -168,7 +168,8 @@ class DockAttributesTests(unittest.TestCase):
             find_detail_boxes(broken, boxes, 3)
 
         scanner = DockScan.__new__(DockScan)
-        scanner.config = SimpleNamespace(config_name='testpilot', stop_event=None)
+        scanner.config = SimpleNamespace(config_name='testpilot', stop_event=None,
+                                         Dock_ScanAttributes=True, Dock_ScanSkills=True)
         scanner.device = Mock()
         scanner._attribute_set = Mock()
 
@@ -181,6 +182,7 @@ class DockAttributesTests(unittest.TestCase):
         names = Mock(ocr_for_single_lines=lambda crops: [''] * len(crops))
         levels = Mock()
         with patch('module.retire.dock_scan.find_detail_boxes', return_value=boxes), \
+                patch('module.retire.dock_scan.read_stars', return_value=dict(stars=6, max_stars=6, full_star=True)), \
                 patch('module.retire.dock_attributes.skill_crops', return_value=[np.zeros((10, 10), np.uint8)]):
             scanner._scan_continuous(names, levels, len(boxes))
 
