@@ -13,7 +13,8 @@ export const analysisZhCN = {
   'analysis.editCard': '编辑舰船',
   'analysis.cardHint': '点击编辑舰船，在弹窗中修改并保存。',
   'analysis.exportJson': '导出舰船 JSON',
-  'analysis.exportHint': '导出当前已保存的舰船数据，待确认差异单独保留，不会自动采纳。',
+  'analysis.exportHint': '导出当前已保存的舰船数据，待确认差异单独保留，不会自动采纳。文件附带各服舰名，可选择保存位置（浏览器不支持另存为时改为下载）。',
+  'analysis.exportSaved': '已保存到',
   'analysis.readCount': '本次读取舰船',
   'analysis.readSaved': '读取结果已处理，正式数据已刷新。',
 
@@ -148,7 +149,8 @@ export const analysisEnUS: Record<keyof typeof analysisZhCN, string> = {
   'analysis.editCard': 'Edit ship',
   'analysis.cardHint': 'Select Edit ship to make and save changes in a dialog.',
   'analysis.exportJson': 'Export ships as JSON',
-  'analysis.exportHint': 'Export saved ship data with pending changes kept separately. Exporting does not accept changes.',
+  'analysis.exportHint': 'Export saved ship data with pending changes kept separately. Exporting does not accept changes. The file includes each ship\'s names in every language, and you choose where to save it (browsers without a save window download it instead).',
+  'analysis.exportSaved': 'Saved to',
   'analysis.readCount': 'Ships read',
   'analysis.readSaved': 'Reading reviewed; saved data refreshed.',
 
@@ -283,7 +285,8 @@ export const analysisZhTW: Record<keyof typeof analysisZhCN, string> = {
   'analysis.editCard': '編輯艦船',
   'analysis.cardHint': '點擊編輯艦船，在彈窗中修改並儲存。',
   'analysis.exportJson': '匯出艦船 JSON',
-  'analysis.exportHint': '匯出目前已儲存的艦船資料，待確認差異另外保留，不會自動採納。',
+  'analysis.exportHint': '匯出目前已儲存的艦船資料，待確認差異另外保留，不會自動採納。檔案附帶各服艦名，可選擇儲存位置（瀏覽器不支援另存新檔時改為下載）。',
+  'analysis.exportSaved': '已儲存到',
   'analysis.readCount': '本次读取舰船',
   'analysis.readSaved': '读取结果已处理，正式数据已刷新。',
 
@@ -418,7 +421,8 @@ export const analysisJaJP: Record<keyof typeof analysisZhCN, string> = {
   'analysis.editCard': '艦船を編集',
   'analysis.cardHint': '「艦船を編集」からダイアログを開き、変更を保存できます。',
   'analysis.exportJson': '艦船 JSON をエクスポート',
-  'analysis.exportHint': '保存済みの艦船データを出力し、未確認の変更は別に保持します。変更は自動で承認されません。',
+  'analysis.exportHint': '保存済みの艦船データを出力し、未確認の変更は別に保持します。変更は自動で承認されません。ファイルには各サーバーの艦名が含まれ、保存先を選べます（保存ダイアログ非対応のブラウザではダウンロードされます）。',
+  'analysis.exportSaved': '保存先',
   'analysis.readCount': 'Ships read',
   'analysis.readSaved': 'Reading reviewed; saved data refreshed.',
 

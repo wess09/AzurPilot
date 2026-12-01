@@ -33,6 +33,24 @@ function isDisplayField(key: string): key is keyof typeof fieldLabels {
  * 筛出可整批接受的安全变更（只含 add/update），对应「确认无歧义的新增和更新」按钮；
  * resolve 要逐条指定目标卡片、remove 要二次确认，都不进这一批。
  */
+type SaveFileHandle = {name: string; createWritable: () => Promise<{write: (data: Blob) => Promise<void>; close: () => Promise<void>}>}
+type SaveFilePicker = (options: {suggestedName: string; types: {description: string; accept: Record<string, string[]>}[]}) => Promise<SaveFileHandle>
+
+/**
+ * 打开浏览器的「另存为」窗口选择导出位置。
+ * 返回文件句柄；用户取消返回 null；浏览器不支持（无 showSaveFilePicker）返回 undefined，由调用方改为下载。
+ */
+export async function chooseSaveFile(suggestedName: string): Promise<SaveFileHandle | null | undefined> {
+  const picker = (window as unknown as {showSaveFilePicker?: SaveFilePicker}).showSaveFilePicker
+  if (typeof picker !== 'function') return undefined
+  try {
+    return await picker.call(window, {suggestedName, types: [{description: 'JSON', accept: {'application/json': ['.json']}}]})
+  } catch (error) {
+    if ((error as {name?: string})?.name === 'AbortError') return null
+    throw error
+  }
+}
+
 export function safeScanChanges(changes: LedgerDifference[]) {return changes.filter(item => item.operation === 'add' || item.operation === 'update')}
 /**
  * 船坞扫描更新页：三段式流程——开始读取（扫描/导入）、读取进度、逐条确认待确认差异。
@@ -74,17 +92,28 @@ export function ScanUpdate({instance, report, locked, onReport, onBusy}: {instan
   }
   async function exportShips() {
     await action(async () => {
+      const exportedAt = new Date().toISOString()
+      const filename = `${instance}-ships-${exportedAt.replace(/[:.]/g, '-')}.json`
+      // 支持「另存为」的浏览器先选保存位置（需在点击后立即调用）；取消则不导出。
+      // 不支持时（如非安全来源）沿用浏览器下载。
+      const target = await chooseSaveFile(filename)
+      if (target === null) return
       // 导出前重新拉一次报告：不沿用页面上的旧快照，文件里始终是最新确认结果。
       const latest = await api.request('dock.report', {instance})
       if (!alive.current) return
       publish(latest)
-      const exportedAt = new Date().toISOString()
-      // names 只是界面显示名，导出文件仍只含底账字段
-      const ships = latest.ships.map(({names: _names, ...ship}) => ship)
-      const blob = new Blob([JSON.stringify({version: 1, exported_at: exportedAt, ...latest, ships}, null, 2) + '\n'], {type: 'application/json;charset=utf-8'})
+      // 保留各服显示名（names）便于阅读；导回时忽略该字段，仍按国服目录名与群组识别。
+      const blob = new Blob([JSON.stringify({version: 1, exported_at: exportedAt, ...latest}, null, 2) + '\n'], {type: 'application/json;charset=utf-8'})
+      if (target) {
+        const writable = await target.createWritable()
+        await writable.write(blob)
+        await writable.close()
+        setProgress(`${ui('analysis.exportSaved')}: ${target.name}`)
+        return
+      }
       const url = URL.createObjectURL(blob), link = document.createElement('a')
       link.href = url
-      link.download = `${instance}-ships-${exportedAt.replace(/[:.]/g, '-')}.json`
+      link.download = filename
       document.body.appendChild(link)
       // 回收 blob URL 延后到下一个事件循环：下载请求还没发完就被回收可能截断下载。
       try {link.click()} finally {link.remove(); setTimeout(() => URL.revokeObjectURL(url), 0)}

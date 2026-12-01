@@ -171,6 +171,7 @@ export const zhCNNeko: Record<UiKey, string> = {
   "flow.targetInvalid": "控制线必须填 1000 到 24999 之间的整数小鱼干油量喵~ (=^-ω-^=)",
   "analysis.exportJson": "把全港区舰船账本打包成 JSON 叼走导出喵！(ﾉ>ω<)ﾉ",
   "analysis.exportHint": "导出当前存在猫窝里的舰船档案，有疑问的差异会单独留着，不会随便乱涂改喵~ (*^▽^*)",
+  "analysis.exportSaved": "档案已经叼到这里啦喵",
   "analysis.readCount": "本次读取舰船喵~",
   "analysis.readSaved": "读取结果已经用肉垫盖章核验，正式账本刷新完成啦喵~ (=^-ω-^=)",
   "analysis.scanPage": "扫描更新喵",
