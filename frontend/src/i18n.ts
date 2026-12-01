@@ -8,6 +8,7 @@ import {trainingZhCN, trainingZhTW, trainingEnUS, trainingJaJP} from './fleet-tr
 import {equipmentZhCN, equipmentZhTW, equipmentEnUS, equipmentJaJP} from './fleet-equipment-i18n'
 import {fleetTechZhCN, fleetTechZhTW, fleetTechEnUS, fleetTechJaJP} from './fleet-tech/i18n'
 import {mindZhCN, mindZhTW, mindEnUS, mindJaJP} from './mind/i18n'
+import {warehouseZhCN, warehouseZhTW, warehouseEnUS, warehouseJaJP} from './i18n.warehouse'
 import {resourceZhCN, resourceZhTW, resourceEnUS, resourceJaJP} from './i18n.resources'
 import {colorZhCN, colorZhTW, colorEnUS, colorJaJP} from './i18n.colors'
 import {zhCNNeko} from './i18n.neko'
@@ -50,6 +51,7 @@ const zhCN = {
   'plugins.permission.scheduler.control': "启停调度器",
   ...colorZhCN,
   ...resourceZhCN,
+  ...warehouseZhCN,
   ...analysisZhCN,
   ...mindZhCN,
   ...fleetTechZhCN,
@@ -594,6 +596,7 @@ const enUS: Record<UiKey, string> = {
   'plugins.permission.scheduler.control': "Control scheduler",
   ...colorEnUS,
   ...resourceEnUS,
+  ...warehouseEnUS,
   ...analysisEnUS,
   ...mindEnUS,
   ...fleetTechEnUS,
@@ -752,6 +755,7 @@ const jaJP: Record<UiKey, string> = {
   'plugins.permission.scheduler.control': "スケジューラーの操作",
   ...colorJaJP,
   ...resourceJaJP,
+  ...warehouseJaJP,
   ...analysisJaJP,
   ...mindJaJP,
   ...fleetTechJaJP,
@@ -969,6 +973,7 @@ const zhTW: Record<UiKey, string> = {
   'plugins.permission.scheduler.control': "控制排程器",
   ...colorZhTW,
   ...resourceZhTW,
+  ...warehouseZhTW,
   ...analysisZhTW,
   ...mindZhTW,
   ...fleetTechZhTW,

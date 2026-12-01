@@ -14,6 +14,8 @@ import { withTranslatedKeys } from './statisticsText'
 import { Input } from './official-ui/input'
 import { Button } from './ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './ui/table'
+import { equipmentArtwork, storageArtwork } from '../lib/game-artwork'
+import {RemoteImage} from './RemoteImage'
 
 const iconBase = import.meta.env.BASE_URL
 /** 列名/物品名 → 图标映射；键为中文名，withTranslatedKeys 补上译名，翻译后仍能找到图标。 */
@@ -43,17 +45,25 @@ const RESEARCH_PREFIX = 'research:'
 // assets/stats/opsi_reward_items，缺失时回退到 opsi_items 中的同名领奖模板。
 const OPSI_PREFIX = 'opsi:'
 const STORAGE_PREFIX = 'storage:'
-/** 带模板图标的单元格值前缀全集；判断一行是否模板行时用它。 */
-export const TEMPLATE_PREFIXES = [RESEARCH_PREFIX, OPSI_PREFIX, STORAGE_PREFIX] as const
+const EQUIPMENT_PREFIX = 'equipment:'
+/** 显式指定图标的单元格前缀；装备图走远程图库，其余前缀走现有模板目录。 */
+export const TEMPLATE_PREFIXES = [RESEARCH_PREFIX, OPSI_PREFIX, STORAGE_PREFIX, EQUIPMENT_PREFIX] as const
 
 /**
- * 把单元格值解析成图标：模板前缀（storage:/research:/opsi:）走对应模板目录，否则按资源名查 resourceIcons。
+ * 把单元格值解析成图标：equipment: 按装备 ID 取远程图片，模板前缀走对应目录，其余按资源名查找。
  * 返回 undefined 表示该值没有图标可显示。
  * @param resources false 时跳过资源名查找，用于已套模板图的行——部分科研物品名与资源名相同，会被误套资源图标。
  */
-export function resolveIcon(value: string, resources = true): {src: string, label: string} | undefined {
+export function resolveIcon(value: string, resources = true): {src: string, label: string, fallbackSrc?: string} | undefined {
+  if (value.startsWith(EQUIPMENT_PREFIX)) {
+    const id = value.slice(EQUIPMENT_PREFIX.length), src = equipmentArtwork(id)
+    return src ? {src, label: ''} : undefined
+  }
   if (value.startsWith(STORAGE_PREFIX)) {
-    return {src: `${iconBase}storage-items/${value.slice(STORAGE_PREFIX.length)}.png`, label: ''}
+    const path = value.slice(STORAGE_PREFIX.length)
+    const local = `${iconBase}storage-items/${path}.png`
+    const artwork = path.startsWith('templates/') ? storageArtwork(path.slice('templates/'.length)) : undefined
+    return artwork ? {src: artwork, fallbackSrc: local, label: ''} : {src: local, label: ''}
   }
   if (value.startsWith(RESEARCH_PREFIX)) {
     const name = value.slice(RESEARCH_PREFIX.length)
@@ -118,7 +128,7 @@ function numericValue(value: StatTable['rows'][number][number]): number | undefi
                   const scalarValue = value ?? ''
                   const column = data.columns[cell + 1]
                   const src = icon?.src ?? (column !== undefined && numericValue(scalarValue) !== undefined ? resourceIcons[column] : undefined)
-                  return ({src, text: cellText(scalarValue, icon)})}).filter(item => item.src && item.text !== '—').map((item, cell) => (
-                  <span className="table-line-cell" key={cell}>{cell ? '、' : ''}{item.src ? <img className="table-resource-icon" src={item.src} alt="" draggable={false}/> : null}{item.src ? '×' : ''}{item.text}</span>))}
-      </p>))}</div>) : (<Table scrollLabel={data.title} className="min-w-full whitespace-nowrap"><TableHeader className="sticky top-0 z-10"><TableRow>{data.columns.map((column, index) => {const colIcon = resourceIcons[column]; return <TableHead key={column} aria-sort={activeSort?.index === index ? activeSort.descending ? 'descending' : 'ascending' : 'none'}><Button type="button" variant="ghost" size="sm" onClick={() => {setPage(0); setSort(currentSort => {const current = currentSort ?? data.defaultSort; return {index, descending: current?.index === index ? !current.descending : false}})}}>{colIcon && <img className="table-resource-icon table-header-icon" src={colIcon} alt="" width={24} height={24} draggable={false}/>}{column}{activeSort?.index === index ? activeSort.descending ? <ArrowDown size={14} aria-hidden="true"/> : <ArrowUp size={14} aria-hidden="true"/> : null}</Button></TableHead>})}</TableRow></TableHeader><TableBody>{rows.slice(current * perPage, (current + 1) * perPage).map((row, index) => {const templateRow = row.some(value => typeof value === 'string' && TEMPLATE_PREFIXES.some(prefix => value.startsWith(prefix))); return <TableRow key={index}>{row.map((value, cell) => {const icon = typeof value === 'string' ? resolveIcon(value, !templateRow) : undefined; const formatted = cellText(value, icon); const column = data.columns[cell]; const columnIcon = column !== undefined && numericValue(value) !== undefined && (icons || plain) ? resourceIcons[column] : undefined; return <TableCell key={cell}>{icon ? <span className="table-resource-cell"><img className="table-resource-icon" src={icon.src} alt="" width={26} height={26} draggable={false}/><span>{formatted}</span></span> : columnIcon ? <span className="table-resource-cell"><img className="table-resource-icon" src={columnIcon} alt="" width={26} height={26} draggable={false}/><span>{formatted}</span></span> : formatted}</TableCell>})}</TableRow>})}</TableBody></Table>)}{!rows.length && <p className="panel-note">{ui('stats.noRecords')}</p>}</div>{pages > 1 && <div className="table-toolbar"><Button variant="ghost" size="sm" disabled={!current} onClick={() => setPage(current - 1)}>{ui('common.previous')}</Button><span>{current + 1} / {pages}</span><Button variant="ghost" size="sm" disabled={current + 1 === pages} onClick={() => setPage(current + 1)}>{ui('common.next')}</Button></div>}</section>
+                  return ({src, fallbackSrc: icon?.fallbackSrc, text: cellText(scalarValue, icon)})}).filter(item => item.src && item.text !== '—').map((item, cell) => (
+                  <span className="table-line-cell" key={cell}>{cell ? '、' : ''}{item.src ? <RemoteImage className="table-resource-icon" src={item.src} fallbackSrc={item.fallbackSrc} alt="" draggable={false}/> : null}{item.src ? '×' : ''}{item.text}</span>))}
+      </p>))}</div>) : (<Table scrollLabel={data.title} className="min-w-full whitespace-nowrap"><TableHeader className="sticky top-0 z-10"><TableRow>{data.columns.map((column, index) => {const colIcon = resourceIcons[column]; return <TableHead key={column} aria-sort={activeSort?.index === index ? activeSort.descending ? 'descending' : 'ascending' : 'none'}><Button type="button" variant="ghost" size="sm" onClick={() => {setPage(0); setSort(currentSort => {const current = currentSort ?? data.defaultSort; return {index, descending: current?.index === index ? !current.descending : false}})}}>{colIcon && <RemoteImage className="table-resource-icon table-header-icon" src={colIcon} alt="" width={24} height={24} draggable={false}/>}{column}{activeSort?.index === index ? activeSort.descending ? <ArrowDown size={14} aria-hidden="true"/> : <ArrowUp size={14} aria-hidden="true"/> : null}</Button></TableHead>})}</TableRow></TableHeader><TableBody>{rows.slice(current * perPage, (current + 1) * perPage).map((row, index) => {const templateRow = row.some(value => typeof value === 'string' && TEMPLATE_PREFIXES.some(prefix => value.startsWith(prefix))); return <TableRow key={index}>{row.map((value, cell) => {const icon = typeof value === 'string' ? resolveIcon(value, !templateRow) : undefined; const formatted = cellText(value, icon); const column = data.columns[cell]; const columnIcon = column !== undefined && numericValue(value) !== undefined && (icons || plain) ? resourceIcons[column] : undefined; return <TableCell key={cell}>{icon ? <span className="table-resource-cell"><RemoteImage className="table-resource-icon" src={icon.src} fallbackSrc={icon.fallbackSrc} alt="" width={26} height={26} draggable={false}/><span>{formatted}</span></span> : columnIcon ? <span className="table-resource-cell"><RemoteImage className="table-resource-icon" src={columnIcon} alt="" width={26} height={26} draggable={false}/><span>{formatted}</span></span> : formatted}</TableCell>})}</TableRow>})}</TableBody></Table>)}{!rows.length && <p className="panel-note">{ui('stats.noRecords')}</p>}</div>{pages > 1 && <div className="table-toolbar"><Button variant="ghost" size="sm" disabled={!current} onClick={() => setPage(current - 1)}>{ui('common.previous')}</Button><span>{current + 1} / {pages}</span><Button variant="ghost" size="sm" disabled={current + 1 === pages} onClick={() => setPage(current + 1)}>{ui('common.next')}</Button></div>}</section>
 }

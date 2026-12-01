@@ -1,14 +1,14 @@
 # 自动换装备舰种模板来源
 
-`type_badges.png`保持1280×720画布，将2026-10-25提供的24张原生模拟器截图中
+`type_badges.png`保持1280×720画布，将24张离线夹具中
 `(155,90)-(210,121)`的55×31舰种文字区域按6列排列，未缩放、重绘或保留账号字段。
-每格按以下截图时间顺序排列，前缀均为`MuMu12-20261025-`：
+每格按以下舰种顺序排列：
 
 ```text
-182300 DD   182303 CVL  182308 DD   182311 BC   182313 BB   182314 SSV
-182316 SS   182321 CA   182328 CVL  182332 CV   182336 IX   182343 DD
-182359 CB   182418 CB   182427 CL   182429 CL   182436 CL   182445 AR
-182447 AR   182505 BBV  182510 BM   182520 AE   182602 AE   182720 BB
+DD   CVL  DD   BC   BB   SSV
+SS   CA   CVL  CV   IX   DD
+CB   CB   CL   CL   CL   AR
+AR   BBV  BM   AE   AE   BB
 ```
 
 `assets/cn/equipment/TEMPLATE_FLEET_TYPE_*.png`从每种舰种首次出现的原生区域提取金色

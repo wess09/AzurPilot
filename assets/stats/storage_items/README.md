@@ -1,8 +1,8 @@
 # 仓库统计识别资源
 
-`catalog.json` 是统计目标清单。目标来自用户的红框标注，模板只取未经标注的 1280×720 国服截图。清单内 `reference` 只描述离线测试来源；运行时按完整方框定位网格，不使用这些物品坐标。
+`catalog.json` 按材料卡面列出统计分组。每组用 `warehouse_template` 引用一个 `TEMPLATE_` 资源，并用 `item_ids` 记录共享卡面的物品。身份匹配只取卡面图案，统计按卡面组累计数量。采集时排除示例道具。
 
-25 种目标中，22 种复用已有 `assets/stats/` 物品模板；`SecretDesignPlanT4.png`、`SecretDesignPlanT5.png`、`CognitiveChipsII.png` 从原始截图裁出。稀有度底色来自原始仓库截图，避免已有奖励模板的背景差异，以及 SSR/UR 纸张图形相似导致串品。
+初始 25 种统计物品保留原有标识，供历史快照和资源收支使用。`templates` 记录这些物品使用过的奖励图案和仓库变体。`reference` 记录历史离线核对位置，运行时按当前截图定位卡框。
 
 `GearDesignPlanTorpedoT5_warehouse.png` 是鱼雷研发图纸 UR 型的仓库原生采样变体，来自 `tests/fixtures/storage_statistics/live_rainbow_plan_phase.png` 第一行第一格的完整 128×128 图标。原有奖励模板在该帧只有 0.899，相同物品的有限采样偏移仍未达到 0.90；新增真实模板后沿用最高分、次优差距和稀有度门槛，不降低置信度。匹配仅裁取图标主体，右下角数量不参与身份模板；数量继续从当前帧严格读取。
 

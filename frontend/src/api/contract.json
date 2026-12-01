@@ -2735,6 +2735,18 @@
             "default": true,
             "title": "Include Series",
             "type": "boolean"
+          },
+          "storage_item": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Storage Item"
           }
         },
         "required": [

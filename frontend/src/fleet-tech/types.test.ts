@@ -25,6 +25,8 @@ describe('authoritative cumulative technology', () => {
     expect(matches(row, {status: ['incomplete']}, '')).toBe(true)
     expect(complete({...row, full_star: true})).toBe(true)
     expect(matches({...row, lv120: false}, {status: ['missing120']}, '')).toBe(true)
+    expect(matches({...row, owned: true, full_star: false}, {status: ['ownedMissingStar']}, '')).toBe(true)
+    expect(matches({...row, owned: false, full_star: false}, {status: ['ownedMissingStar']}, '')).toBe(false)
   })
   it('keeps duplicate counts and current level separate from milestones', () => {
     const held = {...row, owned: false, current_count: 2, current_level: 120}

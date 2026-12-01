@@ -551,6 +551,7 @@ class ItemGrid:
         self.next_template_index = len(self.templates.keys())
         for name, template in templates.items():
             self.templates[name] = crop(template.image, area=self.template_area)
+            self.colors[name] = cv2.mean(self.templates[name])[:3]
             self.templates_hit[name] = 0
             if name.isdigit() and int(name) > self.next_template_index:
                 self.next_template_index = int(name)
@@ -645,7 +646,27 @@ class ItemGrid:
         """取单个候选的阈值，允许子类仅放宽受动画影响的物品。"""
         return similarity
 
-    def match_template(self, image, similarity=None):
+    def match_scores(self, image, names=None, search_area=None):
+        """返回已有模板的颜色过滤和匹配分数，不登记未知模板。
+
+        Args:
+            image (np.ndarray): 与参考图同尺度的物品图像。
+            names (Iterable[str] | None): 要比较的模板，默认比较全部。
+            search_area (tuple | None): 已知图标位置时缩小搜索范围。
+
+        Returns:
+            dict[str, float]: 通过颜色过滤的模板及其相似度。
+        """
+        color = cv2.mean(crop(image, self.template_area))[:3]
+        search = image if search_area is None else crop(image, search_area)
+        scores = {}
+        for name in self.templates if names is None else names:
+            if color_similar(color1=color, color2=self.colors[name], threshold=30):
+                res = cv2.matchTemplate(search, self.templates[name], cv2.TM_CCOEFF_NORMED)
+                scores[name] = cv2.minMaxLoc(res)[1]
+        return scores
+
+    def match_template(self, image, similarity=None, add_unknown=True):
         """优先取达到阈值的已知物品，再匹配临时未知模板。
 
         未匹配到已有模板时，会自动创建新模板并分配递增 ID。
@@ -653,14 +674,14 @@ class ItemGrid:
         Args:
             image (np.ndarray): 物品图像。
             similarity (float): 匹配相似度阈值。
+            add_unknown (bool): 未命中时是否登记临时模板。
 
         Returns:
-            str: 模板名称。
+            str | None: 模板名称；关闭临时模板登记时，未命中返回 None。
         """
         if similarity is None:
             similarity = self.similarity
         similarity = lower_template_match_similarity(similarity)
-        color = cv2.mean(crop(image, self.template_area))[:3]
         # 优先匹配命中频率高的模板
         names = np.array(list(self.templates.keys()))[np.argsort(list(self.templates_hit.values()))][::-1]
         # 优先匹配已知模板，再匹配数字编号模板
@@ -668,22 +689,21 @@ class ItemGrid:
         names, similarity = self.match_candidates(image, names, similarity)
         best_name = None
         best_similarity = -1
-        for name in names:
+        for name, current_similarity in self.match_scores(image, names).items():
             # 临时模板可能来自前一张的缩放动画，与当前图逐像素更接近。
             # 已知模板达到门槛后不让它被未知编号覆盖，否则复用解析器会漏算。
             if name.isdigit() and best_name is not None:
                 break
-            if color_similar(color1=color, color2=self.colors[name], threshold=30):
-                res = cv2.matchTemplate(image, self.templates[name], cv2.TM_CCOEFF_NORMED)
-                _, current_similarity, _, _ = cv2.minMaxLoc(res)
-                if current_similarity > self.template_similarity_for(name, similarity) and current_similarity > best_similarity:
-                    best_name = name
-                    best_similarity = current_similarity
+            if current_similarity > self.template_similarity_for(name, similarity) and current_similarity > best_similarity:
+                best_name = name
+                best_similarity = current_similarity
 
         if best_name is not None:
             self.templates_hit[best_name] += 1
             return best_name
 
+        if not add_unknown:
+            return None
         self.next_template_index += 1
         name = str(self.next_template_index)
         logger.info(f'新模板: {name}')

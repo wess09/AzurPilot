@@ -44,9 +44,9 @@ function effectFor(row: Row, stage: 'get' | 'level', tr: (key: string) => string
  * 舰队科技明细表：里程碑与觉醒标记逐格切换，编辑结果经 onChange 报给父级草稿。
  * modified 里的行加草稿高亮，targetGroup 指定的行加定位高亮（深链滚动目标）。
  */
-export function TechnologyTable({rows, language, tr, mindCosts = {}, editing = false, disabled = false, sort = {column: 'code', direction: 'ascending'}, onSort, onChange, modified = [], targetGroup, scrollLabel}: {
+export function TechnologyTable({rows, language, tr, mindCosts = {}, editing = false, disabled = false, sort = {column: 'code', direction: 'ascending'}, onSort, onChange, modified = [], targetGroup, scrollLabel, detailed = true}: {
   rows: Row[]; language: string; tr: (key: string) => string; editing?: boolean; disabled?: boolean; sort?: Sort
-  scrollLabel?: string; mindCosts?: Record<string, number>
+  detailed?: boolean; scrollLabel?: string; mindCosts?: Record<string, number>
   onSort?: (column: Column) => void; onChange?: (row: Row, key: RecordField, value: State) => void; modified?: number[]; targetGroup?: string | null
 }) {
   const tableWrapRef = useRef<HTMLDivElement>(null)
@@ -66,23 +66,25 @@ export function TechnologyTable({rows, language, tr, mindCosts = {}, editing = f
     }
   }, [])
   function header(column: Column, rowSpan = 1) {
-    const label = tr(column)
+    const label = tr(column === 'total' ? 'earnedPoints' : column)
     return <TableHead key={column} scope="col" rowSpan={rowSpan} className={`text-center ${column === 'name' ? 'ft-name-head' : ''} ${column === 'efficiency' || column === 'awakening_pending' ? 'ft-long-head' : ''}`} aria-sort={sort.column === column ? sort.direction : 'none'} title={column === 'efficiency' ? tr('efficiencyHint') : undefined}><Button type="button" variant="ghost" size="sm" onClick={() => onSort?.(column)}><span className={label.length <= 3 ? 'whitespace-nowrap' : undefined}>{label}</span><span aria-hidden="true">{sort.column === column ? sort.direction === 'ascending' ? '↑' : '↓' : '↕'}</span></Button></TableHead>
   }
-  return <div ref={tableWrapRef} className="ft-table-wrap ft-technology-table"><Table scrollLabel={scrollLabel}><TableHeader className="sticky top-0 z-10"><TableRow>{columns.slice(0, 4).map(column => header(column, 2))}<TableHead scope="colgroup" colSpan={4} className="text-center">{tr('points')}</TableHead><TableHead scope="colgroup" colSpan={2} className="text-center">{tr('statBonuses')}</TableHead>{header('efficiency', 2)}{header('awakening_pending', 2)}</TableRow><TableRow>{columns.slice(4, 10).map(column => header(column))}</TableRow></TableHeader><TableBody>{rows.map(row => {
+  return <div ref={tableWrapRef} className="ft-table-wrap ft-technology-table"><Table scrollLabel={scrollLabel}><TableHeader className="sticky top-0 z-10"><TableRow>{(detailed ? columns.slice(0, 4) : columns.slice(1, 4)).map(column => header(column, 2))}<TableHead scope="colgroup" colSpan={4} className="text-center">{tr('points')}</TableHead><TableHead scope="colgroup" colSpan={detailed ? 2 : 1} className="text-center">{tr('statBonuses')}</TableHead>{detailed && <>{header('efficiency', 2)}{header('awakening_pending', 2)}</>}</TableRow><TableRow>{[...columns.slice(4, 8), ...(detailed ? ['unlock' as const] : []), 'completionBonus' as const].map(column => header(column))}</TableRow></TableHeader><TableBody>{rows.map(row => {
     const title = `${tr('held')}: ${row.current_count} · ${row.current_level === null ? tr('unknown') : `Lv.${row.current_level}`}`
     const identityHighlight = row.lv120 ? 'ft-marked' : ''
     const efficiency = technologyEfficiency(row, mindCosts)
     return <TableRow key={row.group_type} id={`technology-${row.group_type}`} data-group={row.group_type} className={[complete(row) ? 'ft-complete' : '', modified.includes(row.group_type) ? 'ft-modified' : '', targetGroup === String(row.group_type) ? 'ft-target' : ''].filter(Boolean).join(' ')}>
-      <TableCell className={`text-center tabular-nums ${identityHighlight}`}>{String(row.code).padStart(3, '0')}</TableCell><TableCell className={`ft-name text-center ${identityHighlight} ft-rarity-${row.rarity}`}><Link to={`?tab=data&group=${row.group_type}`} title={`${nameFor(row, language)} · ${title}`}>{nameFor(row, language)}</Link></TableCell><TableCell className={`ft-description text-center ${identityHighlight}`}>{tr(`nation.${row.nationality}`)}</TableCell><TableCell className={`ft-description text-center ${identityHighlight}`}>{tr(`type.${shipType(row.type)}`)}</TableCell>
+      {detailed && <TableCell className={`text-center tabular-nums ${identityHighlight}`}>{String(row.code).padStart(3, '0')}</TableCell>}<TableCell className={`ft-name text-center ${identityHighlight} ft-rarity-${row.rarity}`}><Link to={`?tab=data&group=${row.group_type}`} title={`${nameFor(row, language)} · ${title}`}>{nameFor(row, language)}</Link></TableCell><TableCell className={`ft-description text-center ${identityHighlight}`}>{tr(`nation.${row.nationality}`)}</TableCell><TableCell className={`ft-description text-center ${identityHighlight}`}>{tr(`type.${shipType(row.type)}`)}</TableCell>
       {milestones.map(key => <TableCell key={key} className={`ft-point ft-state-${stateKey(row[key])} text-center`}><Button type="button" variant="ghost" size="sm" disabled={!editing || disabled} aria-pressed={row[key]} aria-label={`${row.name} · ${tr(stageLabel[key])} · ${tr(stateKey(row[key]))}`} title={editing ? tr('toggleMilestone') : tr(stateKey(row[key]))} onClick={() => onChange?.(row, key, nextState(row[key]))}><span className="ft-point-value"><b>{pointsFor(row, key)}</b><span className="ft-mark" aria-hidden="true">{stateSymbol(row[key])}</span></span></Button></TableCell>)}
-      <TableCell className={`text-center tabular-nums ${complete(row) ? 'ft-marked' : ''}`} title={`${tr('confirmed')}: ${row.points}`}>{maximumPoints(row)}</TableCell>
-      {(['get', 'level'] as const).map(stage => {
+      <TableCell className={`text-center tabular-nums ${complete(row) ? 'ft-marked' : ''}`} title={`${tr('confirmed')}: ${row.points}`}><strong>{row.points}</strong><span className="ft-point-cap"> / {maximumPoints(row)}</span></TableCell>
+      {(detailed ? ['get', 'level'] as const : ['level'] as const).map(stage => {
         const key = stage === 'get' ? 'owned' : 'lv120', label = `${row.name} · ${tr(stage === 'get' ? 'unlock' : 'completionBonus')} · ${tr(stateKey(row[key]))}`
         return <TableCell key={stage} className={`ft-unlock text-center ${row[key] === true ? 'ft-marked' : ''}`}><Button type="button" variant="ghost" size="sm" disabled={!editing || disabled} aria-pressed={row[key]} aria-label={label} title={editing ? tr('toggleMilestone') : tr(stateKey(row[key]))} onClick={() => onChange?.(row, key, nextState(row[key]))}><span>{effectFor(row, stage, tr)}</span><span className="ft-mark" aria-hidden="true">{stateSymbol(row[key])}</span></Button></TableCell>
       })}
+      {detailed && <>
       <TableCell className="text-center tabular-nums" title={efficiency.value == null ? undefined : `${efficiency.points} ÷ ${efficiency.mind?.toLocaleString(localeForLanguage(language))} × 1000（100→120）`}>{efficiency.value == null ? '—' : efficiency.value.toLocaleString(localeForLanguage(language), {minimumFractionDigits: 2, maximumFractionDigits: 2})}</TableCell>
       <TableCell className={`ft-flag text-center ${row.awakening_pending ? 'ft-awakening-pending' : ''}`}><Button type="button" variant="ghost" size="sm" disabled={!editing || disabled} aria-pressed={row.awakening_pending} aria-label={`${row.name} · ${tr('awakening_pending')} · ${tr(row.awakening_pending ? 'marked' : 'notMarked')}`} title={tr('awakeningHint')} onClick={() => onChange?.(row, 'awakening_pending', !row.awakening_pending)}><span className="ft-mark" aria-hidden="true">{stateSymbol(row.awakening_pending)}</span></Button></TableCell>
+      </>}
     </TableRow>
   })}</TableBody></Table></div>
 }
@@ -104,6 +106,8 @@ export function FleetTechnology({reloadRef, busy, onBusy}: {reloadRef: {current:
   const [query, setQuery] = useFleetPreference<string>(instance, 'technology.query', ''), [filters, setFilters] = useFleetPreference<Record<string, string[]>>(instance, 'technology.filters', {})
   const [sort, setSort] = useFleetPreference<Sort>(instance, 'technology.sort', {column: 'code', direction: 'ascending'})
   const [editing, setEditing] = useFleetPreference<boolean>(instance, 'technology.editing', false), [bonuses, setBonuses] = useFleetPreference<boolean>(instance, 'technology.bonuses', false), [extra, setExtra] = useFleetPreference<boolean>(instance, 'technology.extra', false)
+  const [detailed, setDetailed] = useFleetPreference<boolean>(instance, 'technology.details', false)
+  const [filtersOpen, setFiltersOpen] = useFleetPreference<boolean>(instance, 'technology.filtersOpen', false)
   // scope 是会话序号：切换实例或连接时自增，旧请求返回后凭 token 失配被丢弃；writing 防止保存重入。
   const scope = useRef(0), writing = useRef(false)
   const storageKey = `azurpilot.fleet-tech.v1.${instance}`
@@ -167,7 +171,7 @@ export function FleetTechnology({reloadRef, busy, onBusy}: {reloadRef: {current:
         case 'get': return t.pt_get
         case 'star': return t.pt_upgrage
         case 'Lv.120': return t.pt_level
-        case 'total': return maximumPoints(row)
+        case 'total': return row.points
         case 'unlock': return effectFor(row, 'get', tr)
         case 'completionBonus': return effectFor(row, 'level', tr)
         case 'awakening_pending': return Number(row.awakening_pending)
@@ -281,23 +285,35 @@ export function FleetTechnology({reloadRef, busy, onBusy}: {reloadRef: {current:
   return <div className="fleet-technology">
     <PageTitle title={tr('title')}/>
     {(error || readError) && <ErrorBox message={error || readError} retry={reload}/>}
-    <section className="ft-summary"><div><p>{tr('max')}：<b>{catalog.max_points.toLocaleString()}</b> · {tr('confirmed')}：<b>{totals.points.toLocaleString()}</b>{dirty && <span className="ft-draft-label">{tr('draftPreview')}</span>}</p><p>{tr('four')}：{['1', '2', '3', '4'].map(id => `${tr(`nation.${id}`)} ${catalog.nation_points[id] ?? 0}`).join(' · ')}</p><p>{milestones.map(key => <span key={key}>{tr(stageLabel[key])}：{totals.counts[key]} / {rows.length}　</span>)}</p><small>{tr('independentHint')}</small></div></section>
-    <section className="ft-filters">
+    <section className="ft-overview" aria-label={tr('progressTitle')}>
+      <div className="ft-earned"><span>{tr('confirmed')}{dirty && <span className="ft-draft-label">{tr('draftPreview')}</span>}</span><strong>{totals.points.toLocaleString(localeForLanguage(language))}</strong><small>{tr('max')}: {catalog.max_points.toLocaleString(localeForLanguage(language))} · {tr('remainingPoints')}: {Math.max(0, catalog.max_points - totals.points).toLocaleString(localeForLanguage(language))}</small></div>
+      <div className="ft-progress-metrics">{milestones.map(key => <div key={key}><span>{tr(stageLabel[key])}</span><strong>{totals.counts[key]}<small> / {rows.length}</small></strong></div>)}</div>
+    </section>
+    <details className="ft-guide"><summary>{tr('guide')}</summary><div className="ft-guide-content"><div><strong>{tr('points')}</strong><p>{tr('pointsHelp')}</p></div><div><strong>{tr('statBonuses')}</strong><p>{tr('bonusHelp')}</p></div><div><strong>{tr('efficiency')}</strong><p>{tr('efficiencyHelp')}</p></div><p>{tr('independentHint')}</p><p>{tr('four')}: {['1', '2', '3', '4'].map(id => `${tr(`nation.${id}`)} ${catalog.nation_points[id] ?? 0}`).join(' · ')}</p></div></details>
+    <div className="ft-toolbar ft-secondary-tools"><Button variant="outline" disabled={disabled || dirty} title={dirty ? tr('saveBeforeMerge') : tr('mergeHint')} onClick={() => void mergeShips()}>{tr('mergeShips')}</Button><Button variant={bonuses ? 'secondary' : 'ghost'} aria-expanded={bonuses} aria-controls="fleet-tech-bonuses" onClick={() => setBonuses(!bonuses)}>{tr('bonuses')}</Button><Button variant={editing ? 'secondary' : 'ghost'} aria-pressed={editing} onClick={() => setEditing(!editing)}>{tr('edit')}</Button><Button variant={detailed || editing ? 'secondary' : 'ghost'} disabled={editing} aria-pressed={detailed || editing} onClick={() => setDetailed(!detailed)}>{tr('showDetails')}</Button></div>
+    <div className="ft-quick-views" role="group" aria-label={tr('nextSteps')}><strong>{tr('nextSteps')}</strong>{['unfinished', 'ownedMissingStar', 'unowned', 'all'].map(key => {
+      const selected = key === 'all' ? !filters.status?.length : filters.status?.length === 1 && filters.status[0] === key
+      const count = rows.filter(row => matches(row, {...filters, status: key === 'all' ? [] : [key]}, query)).length
+      return <Button key={key} variant={selected ? 'secondary' : 'ghost'} size="sm" aria-pressed={selected} onClick={() => setFilters(current => ({...current, status: key === 'all' ? [] : [key]}))}>{tr(key === 'unfinished' ? 'todo120' : key)}<span className="ft-view-count">{count}</span></Button>
+    })}</div>
+
+    <div className="ft-search"><Input aria-label={tr('search')} placeholder={tr('search')} value={query} onChange={event => setQuery(event.target.value)}/><span>{ui('mind.rowCount', {count: filtered.length})}</span><Button variant={filtersOpen ? 'secondary' : 'outline'} aria-expanded={filtersOpen} aria-controls="fleet-tech-filters" onClick={() => setFiltersOpen(!filtersOpen)}>{tr('filterControls')}{Object.values(filters).flat().length > 0 && ` (${Object.values(filters).flat().length})`}</Button></div>
+    {filtersOpen && <section id="fleet-tech-filters" className="ft-filters">
       {group('type', [['front', tr('front')], ['back', tr('back')], ...types.map(value => [String(value), tr(`type.${value}`)] as [string, string])])}
       {group('rarity', rarities.map(value => [value, tr(`rarity.${value}`)]))}
       {group('nation', [...new Set(rows.map(row => row.nationality))].sort((a, b) => nationOrder(a) - nationOrder(b) || a - b).map(value => [String(value), tr(`nation.${value}`)]))}
       {group('bonusType', types.map(value => [String(value), tr(`type.${value}`)]))}
       {group('attr', attrs.map(value => [String(value), tr(`attr.${value}`)]))}
       {extra && <>{group('getBonusType', types.map(value => [String(value), tr(`type.${value}`)]), `${tr('unlock')} · ${tr('shipClass')}`)}{group('getAttr', attrs.map(value => [String(value), tr(`attr.${value}`)]), `${tr('unlock')} · ${tr('attr')}`)}{group('levelBonusType', types.map(value => [String(value), tr(`type.${value}`)]), `${tr('completionBonus')} · ${tr('shipClass')}`)}{group('levelAttr', attrs.map(value => [String(value), tr(`attr.${value}`)]), `${tr('completionBonus')} · ${tr('attr')}`)}</>}
-      {group('status', ['incomplete', 'unfinished', 'notTrained120', 'missingStar', 'awakening_pending', 'unowned', 'owned', 'lv120'].map(key => [key, tr(key === 'lv120' ? 'Lv.120' : key)]))}
-      <div className="ft-filter-row"><strong>{tr('functions')}</strong><div className="ft-chips"><Button size="sm" variant={editing ? 'default' : 'outline'} aria-pressed={editing} onClick={() => setEditing(!editing)}>{tr('edit')}</Button><Button size="sm" variant={bonuses ? 'default' : 'outline'} aria-expanded={bonuses} aria-controls="fleet-tech-bonuses" onClick={() => setBonuses(!bonuses)}>{tr('bonuses')}</Button><Button size="sm" variant={extra ? 'default' : 'outline'} aria-expanded={extra} onClick={() => {setExtra(!extra); if (extra) setFilters(current => {const next = {...current}; for (const key of ['getBonusType', 'getAttr', 'levelBonusType', 'levelAttr']) delete next[key]; return next})}}>{tr('extra')}</Button></div></div>
-    </section>
-    <div className="ft-toolbar ft-savebar"><Button disabled={disabled || !dirty || stale} onClick={() => void save()}>{ui('analysis.save')}</Button>{dirty && <><span role="status">{tr('pendingEdits')}: {Object.keys(draft.changes).length + Object.keys(draft.nations).length}</span><Button variant="outline" disabled={busy} onClick={() => {setDraft(null); setError('')}}>{ui('analysis.discard')}</Button></>}<Button variant="outline" disabled={disabled || dirty} title={dirty ? tr('saveBeforeMerge') : tr('mergeHint')} onClick={() => void mergeShips()}>{tr('mergeShips')}</Button><small>{tr('mergeHint')}</small></div>
+      {group('status', ['incomplete', 'unfinished', 'notTrained120', 'missingStar', 'ownedMissingStar', 'awakening_pending', 'unowned', 'owned', 'lv120'].map(key => [key, tr(key === 'lv120' ? 'Lv.120' : key)]))}
+      <div className="ft-filter-row"><strong>{tr('extra')}</strong><div className="ft-chips"><Button size="sm" variant={extra ? 'default' : 'outline'} aria-expanded={extra} onClick={() => {setExtra(!extra); if (extra) setFilters(current => {const next = {...current}; for (const key of ['getBonusType', 'getAttr', 'levelBonusType', 'levelAttr']) delete next[key]; return next})}}>{tr('extra')}</Button></div></div>
+    </section>}
+    {(editing || dirty || bonuses) && <div className="ft-toolbar ft-savebar"><Button disabled={disabled || !dirty || stale} onClick={() => void save()}>{ui('analysis.save')}</Button>{dirty && <><span role="status">{tr('pendingEdits')}: {Object.keys(draft.changes).length + Object.keys(draft.nations).length}</span><Button variant="outline" disabled={busy} onClick={() => {setDraft(null); setError('')}}>{ui('analysis.discard')}</Button></>}</div>}
     {stale && <p role="alert">{ui('analysis.stale')}</p>}
     {bonuses && <section id="fleet-tech-bonuses" className="ft-bonuses"><h2>{tr('bonuses')}{dirty && ` · ${tr('draftPreview')}`}</h2><div className="ft-nation-levels">{Object.entries(catalog.nations).map(([id, values]) => <label key={id}>{tr(`nation.${id}`)} {tr('factionLevel')}<Select disabled={disabled} value={levels[id] == null ? '__unspecified__' : String(levels[id])} onValueChange={value => changeNation(id, value === '__unspecified__' ? null : Number(value))}><SelectTrigger aria-label={`${tr(`nation.${id}`)} ${tr('factionLevel')}`}><SelectValue/></SelectTrigger><SelectContent><SelectItem value="__unspecified__">{tr('unspecified')}</SelectItem>{Array.from({length: values.length + 1}, (_, value) => <SelectItem key={value} value={String(value)}>{value}</SelectItem>)}</SelectContent></Select></label>)}</div><h3>{tr('shipBonuses')}</h3>{bonusList(totals.shipBonuses)}<h3>{tr('nationBonuses')}</h3>{bonusList(totals.nationBonuses)}<h3>{tr('total')}</h3>{bonusList(totals.bonuses)}<p>{tr('unknownImpact')}</p></section>}
-    <div className="ft-search"><Input aria-label={tr('search')} placeholder={tr('search')} value={query} onChange={event => setQuery(event.target.value)}/><span>{ui('mind.rowCount', {count: filtered.length})}</span><span className="ft-state-legend">✓ {tr('finished')} · — {tr('notFinished')}</span></div>
+    <div className="ft-table-heading"><h2>{tr('detailsTitle')}</h2><p>{tr('pointsLegend')}</p></div>
     {editing && <p className="ft-edit-hint">{tr('inlineEditHint')}</p>}
-    <TechnologyTable scrollLabel={ui('analysis.technology')} rows={filtered} language={language} tr={tr} mindCosts={catalog.mind_costs_100_to_120} editing={editing} disabled={disabled} sort={sort} onSort={column => setSort(current => ({column, direction: current.column === column ? current.direction === 'ascending' ? 'descending' : 'ascending' : column === 'efficiency' ? 'descending' : 'ascending'}))} onChange={change} modified={Object.keys(draft?.changes ?? {}).map(Number)} targetGroup={targetGroup}/>
+    <TechnologyTable detailed={detailed || editing} scrollLabel={ui('analysis.technology')} rows={filtered} language={language} tr={tr} mindCosts={catalog.mind_costs_100_to_120} editing={editing} disabled={disabled} sort={sort} onSort={column => setSort(current => ({column, direction: current.column === column ? current.direction === 'ascending' ? 'descending' : 'ascending' : column === 'efficiency' ? 'descending' : 'ascending'}))} onChange={change} modified={Object.keys(draft?.changes ?? {}).map(Number)} targetGroup={targetGroup}/>
     {!filtered.length && <p>{ui('mind.empty')}</p>}
     <footer><small>{tr('version')}：{catalog.updated_at}</small><a href="https://wiki.biligame.com/blhx/舰队科技#舰队科技列表" target="_blank" rel="noreferrer">{tr('attribution')}</a></footer>
   </div>

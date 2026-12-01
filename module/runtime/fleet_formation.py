@@ -81,7 +81,8 @@ def detail_occupied(image, slot):
     """以详情卡片的原生等级字形区域确认有船，和文字识别结果无关。"""
     left = DETAIL_LEFTS[slot - 1]
     header = np.asarray(image)[155:180, left + 82:left + 153]
-    return int(np.sum(header.min(axis=2) > 210)) >= 12
+    # 1 级船的细数字受抗锯齿影响偏暗，亮度阈值放到 200 才不会漏掉。
+    return int(np.sum(header.min(axis=2) > 200)) >= 12
 
 
 @lru_cache(maxsize=1)
@@ -104,18 +105,32 @@ def menu_area(fleet, fleet_type='surface'):
     return left, top, left + 201, top + 42
 
 
-def selected_menu_fleet(image, fleet_type='surface'):
-    """读取下拉列表的高亮行；不用舰队编号 OCR 判断当前队。"""
+def fleet_menu_state(image, fleet_type='surface'):
+    """通过菜单里的金色高亮行和灰暗锁定行，判断当前选中的队伍以及哪些队伍已解锁。"""
     count = 6 if fleet_type == 'surface' else 2
-    gold, gray = [], []
+    gold, available, locked = [], [], []
     for fleet in range(1, count + 1):
         x1, y1, x2, y2 = menu_area(fleet, fleet_type)
         region = np.asarray(image)[y1 + 3:y2 - 3, x1 + 3:x2 - 3]
         if image_color_count(region, (255, 194, 73), threshold=55, count=500):
             gold.append(fleet)
+            available.append(fleet)
         elif image_color_count(region, (180, 185, 202), threshold=40, count=500):
-            gray.append(fleet)
-    return gold[0] if len(gold) == 1 and len(gray) == count - 1 else None
+            available.append(fleet)
+        elif image_color_count(region, (88, 93, 104), threshold=24, count=3000):
+            locked.append(fleet)
+    if (len(gold) == 1 and available == list(range(1, len(available) + 1))
+            and locked == list(range(len(available) + 1, count + 1))):
+        return gold[0], tuple(available)
+    # 潜艇下拉菜单不显示未解锁的队伍，只有 1 队时菜单里不会有第 2 队的灰色行。
+    if fleet_type == 'submarine' and gold == available == [1] and not selector_closed(image, fleet_type):
+        return 1, (1,)
+    return None, ()
+
+
+def selected_menu_fleet(image, fleet_type='surface'):
+    """读取下拉列表的高亮行；不用舰队编号 OCR 判断当前队。"""
+    return fleet_menu_state(image, fleet_type)[0]
 
 
 def fleet_type_selected(image, fleet_type='surface'):
@@ -209,6 +224,22 @@ def reference_read(reader, image, count, label):
         return [None] * count
 
 
+def reference_columns(reader, image, columns, label):
+    """只对指定的几列执行 OCR，结果仍按原本的列号放回列表。"""
+    model = getattr(reader, 'ocr_model', reader)
+    buttons = model.buttons
+    result = [None] * len(buttons)
+    if columns:
+        try:
+            model.buttons = [buttons[col] for col in columns]
+            values = reference_read(reader, image, len(columns), label)
+        finally:
+            model.buttons = buttons
+        for col, value in zip(columns, values):
+            result[col] = value
+    return result
+
+
 class DetailLevelOcr(Ocr):
     """保留Lv前缀读取详情等级，避免旧裁剪规则吞掉百位或十位。"""
 
@@ -233,15 +264,17 @@ class FormationDetailScanner:
         return self.names.name_matcher
 
     def scan(self, image, fleet_type='surface'):
-        names = reference_read(self.names, image, 6, '舰名')
-        levels = reference_read(self.levels, image, 6, '等级')
         count = 6 if fleet_type == 'surface' else 3
+        occupancy = [detail_occupied(image, slot) for slot in range(1, count + 1)]
+        columns = [col for col, occupied in enumerate(occupancy) if occupied]
+        names = reference_columns(self.names, image, columns, '舰名')
+        levels = reference_columns(self.levels, image, columns, '等级')
         ships = {}
-        for slot in range(1, count + 1):
-            occupied = detail_occupied(image, slot)
-            raw = names[slot - 1] or ''
+        for col, occupied in enumerate(occupancy):
+            slot = col + 1
+            raw = names[col] or ''
             name, status = self.matcher.approximate(raw)
-            level = levels[slot - 1]
+            level = levels[col]
             confirmed = status in ('exact', 'prefix', 'similar')
             ships[slot] = dict(name=name if occupied and confirmed else '', level=level if occupied and
                                type(level) is int and 1 <= level <= 125 else 0, emotion=None,
@@ -256,14 +289,15 @@ class VisualDockScanner:
     def __init__(self):
         self.fleets = FleetScanner()
 
-    def scan(self, image, bottom=627, has_remove=True):
+    def scan(self, image, bottom=627, has_remove=True, *, layout=None):
         pixels = np.asarray(image)
-        rows = [y for y in grid_rows(pixels) if y >= 55 and y + 190 <= bottom]
-        if not rows:
+        if layout is None:
+            layout = {y: range(7) for y in grid_rows(pixels) if y >= 55 and y + 190 <= bottom}
+        if not layout:
             raise ValueError('未能定位选船页的完整卡片行')
         cards = []
-        for y in rows:
-            for col in range(7):
+        for y, columns in layout.items():
+            for col in columns:
                 x = round(float(CARD_GRIDS.origin[0] + col * CARD_GRIDS.delta[0]))
                 badge = crop(pixels, (x, y + 117, x + 35, y + 162))
                 fleet = fleet_status(badge, self.fleets)
@@ -285,8 +319,8 @@ class MoraleDockScanner(VisualDockScanner):
         self.emotions = FleetEmotionScanner(grid_shape=(7, 1))
         self.row_offset = 0
 
-    def scan(self, image, bottom=627, has_remove=True):
-        cards = super().scan(image, bottom, has_remove)
+    def scan(self, image, bottom=627, has_remove=True, *, layout=None):
+        cards = super().scan(image, bottom, has_remove, layout=layout)
         for y in sorted({card.y for card in cards}):
             offset = y - int(CARD_GRIDS.origin[1])
             self.emotions.move((0, offset - self.row_offset))
@@ -314,47 +348,33 @@ class FormationDockScanner:
     def matcher(self):
         return self.names.name_matcher
 
-    @staticmethod
-    def _read_columns(reader, image, columns, label):
-        """保留物理卡位，只向识别器提交目标舰队所在的列。"""
-        result = [None] * 7
-        if columns:
-            buttons = reader.ocr_model.buttons
-            try:
-                reader.ocr_model.buttons = [buttons[col] for col in columns]
-                values = reference_read(reader, image, len(columns), label)
-            finally:
-                reader.ocr_model.buttons = buttons
-            for col, value in zip(columns, values):
-                result[col] = value
-        return result
-
-    def scan(self, image, bottom=627, has_remove=True):
+    def scan(self, image, bottom=627, has_remove=True, *, layout=None):
         pixels = np.asarray(image)
-        rows = [y for y in grid_rows(pixels) if y >= 55 and y + 190 <= bottom]
-        if pixels.shape != (720, 1280, 3) or not rows:
+        if pixels.shape != (720, 1280, 3):
+            raise ValueError('需要1280×720截图和可定位的完整卡片行')
+        if layout is None:
+            layout = {y: range(7) for y in grid_rows(pixels) if y >= 55 and y + 190 <= bottom}
+        if not layout:
             raise ValueError('需要1280×720截图和可定位的完整卡片行')
         cards = []
         level_reader = dock_level_reader()
-        for y in rows:
+        first_row = next(iter(layout))
+        for y, visible in layout.items():
             offset = y - int(CARD_GRIDS.origin[1])
             for reader in (self.names, self.levels, self.emotions):
                 reader.move((0, offset - self.row_offset))
             self.row_offset = offset
-            fleets = [fleet_status(crop(pixels, (x, y + 117, x + 35, y + 162)), self.fleets)
-                      for col in range(7)
-                      for x in [round(float(CARD_GRIDS.origin[0] + col * CARD_GRIDS.delta[0]))]]
-            if self.target_fleets is None:
-                names = reference_read(self.names, pixels, 7, '舰名')
-                levels = reference_read(self.levels, pixels, 7, '等级')
-                emotions = reference_read(self.emotions, pixels, 7, '心情') if self.update_emotion else [None] * 7
-            else:
-                columns = [col for col, fleet in enumerate(fleets) if fleet in self.target_fleets]
-                names = self._read_columns(self.names, pixels, columns, '舰名')
-                levels = self._read_columns(self.levels, pixels, columns, '等级')
-                emotions = (self._read_columns(self.emotions, pixels, columns, '心情')
-                            if self.update_emotion else [None] * 7)
-            for col in range(7):
+            fleets = {}
+            for col in visible:
+                x = round(float(CARD_GRIDS.origin[0] + col * CARD_GRIDS.delta[0]))
+                fleets[col] = fleet_status(crop(pixels, (x, y + 117, x + 35, y + 162)), self.fleets)
+            columns = [col for col, fleet in fleets.items()
+                       if self.target_fleets is None or fleet in self.target_fleets]
+            names = reference_columns(self.names, pixels, columns, '舰名')
+            levels = reference_columns(self.levels, pixels, columns, '等级')
+            emotions = (reference_columns(self.emotions, pixels, columns, '心情')
+                        if self.update_emotion else [None] * 7)
+            for col in visible:
                 x = round(float(CARD_GRIDS.origin[0] + col * CARD_GRIDS.delta[0]))
                 glyphs, _, _ = level_reader.prepare(pixels[y:y + 32, x + 74:x + 138])
                 fleet = fleets[col]
@@ -362,7 +382,7 @@ class FormationDockScanner:
                 level = level_reader.read(glyphs) if targeted else 0
                 if not level and glyphs and type(levels[col]) is int and 1 <= levels[col] <= 125:
                     level = levels[col]
-                if not glyphs and has_remove and col == 0 and y == rows[0]:
+                if not glyphs and has_remove and col == 0 and y == first_row:
                     continue
                 if not glyphs and float(pixels[y + 35:y + 150, x:x + 138].std()) < 20:
                     continue

@@ -201,7 +201,6 @@
 .statistics-chain-link {align-self:center;width:10px;height:1px;background:var(--theme-border)}
 .statistics-edit-actions {display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 22px;margin-bottom:8px}
 .statistics-edit-state {margin-left:auto;font-size:12px;color:var(--theme-muted)}
-.date-input-wrap {position:relative;display:inline-flex;align-items:center;width:100%;max-width:200px}.date-input-wrap input {width:100%}.date-input-placeholder {position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--muted);pointer-events:none;font-size:11px;user-select:none;font-variant-numeric:tabular-nums;letter-spacing:0.5px}
 /* 统计区与配置页一致采用自然贯穿流式布局，内容随页面自然向下延伸并在全局滚动 */
 .statistics-sections {display:flex;flex-direction:column}
 .statistics-sections > * {flex:0 0 auto}
