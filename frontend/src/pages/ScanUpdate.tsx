@@ -15,6 +15,7 @@ import {Input} from '../components/official-ui/input'
 import type {MindShip} from '../mind/types'
 import type {UiKey} from '../i18n'
 import {useFleetPreference} from '../fleet-tech/preferences'
+import {skillLevelLabel, statLabels} from './FleetShipDetails'
 
 const operationLabels = {
   add: 'analysis.operationAdd', update: 'analysis.operationUpdate',
@@ -23,6 +24,8 @@ const operationLabels = {
 const fieldLabels = {
   name: 'analysis.name', level: 'analysis.level', extra_exp: 'analysis.extraExp',
   form: 'analysis.form', owned: 'analysis.owned', full_star: 'analysis.fullStar', lv120: 'analysis.lv120',
+  affinity: 'analysis.affinity', oil: 'analysis.oil', power: 'analysis.power', skills: 'analysis.skillLevels',
+  base_stats: 'analysis.baseStats',
 } as const satisfies Record<string, UiKey>
 function isDisplayField(key: string): key is keyof typeof fieldLabels {
   return Object.hasOwn(fieldLabels, key)
@@ -115,6 +118,10 @@ export function ScanUpdate({instance, report, locked, onReport, onBusy}: {instan
   }
   function fieldValue(key: string, value: unknown): string {
     if (key === 'full_star') return ui(value === true ? 'analysis.fullStarYes' : value === false ? 'analysis.fullStarNo' : 'analysis.unknownValue')
+    if (key === 'skills' && Array.isArray(value)) return value.map(skillLevelLabel).join(' · ')
+    if (key === 'base_stats' && value && typeof value === 'object') return Object.entries(statLabels)
+      .filter(([stat]) => Object.hasOwn(value, stat))
+      .map(([stat, label]) => `${ui(label)} ${display((value as Record<string, unknown>)[stat])}`).join(' · ')
     return display(value)
   }
   function display(value: unknown): string {
@@ -125,6 +132,7 @@ export function ScanUpdate({instance, report, locked, onReport, onBusy}: {instan
   function text(value: Record<string, unknown> | null): string {
     if (!value) return '—'
     return Object.entries(value).flatMap(([key, item]) => isDisplayField(key)
+      && (!['affinity', 'oil', 'power', 'skills', 'base_stats'].includes(key) || item != null)
       ? [`${ui(fieldLabels[key])}: ${fieldValue(key, item)}`] : []).join(' / ')
   }
   return <div className="fleet-ledger">

@@ -11,9 +11,9 @@ import {useVisibleImage} from '../components/use-visible-image'
 
 // Primary: portrait and name; secondary: level/type/faction; tertiary: copy ID and review state.
 // Editing uses the shared modal; cards retain their height. Spacing and surfaces use existing theme tokens.
-export function FleetShipCard({ship, info, typeName, nationName, className, batch, disabled, onEdit}: {
+export function FleetShipCard({ship, info, typeName, nationName, className, batch, disabled, onEdit, onDetails}: {
   ship: Omit<DockCard, 'level'> & {level: number | ''}; info?: CatalogShip; typeName: string; nationName: string
-  className: string; batch: ReactNode; disabled: boolean; onEdit: () => void
+  className: string; batch: ReactNode; disabled: boolean; onEdit: () => void; onDetails?: () => void
 }) {
   const {ui, language} = useApp()
   const {ref, visible} = useVisibleImage()
@@ -34,6 +34,9 @@ export function FleetShipCard({ship, info, typeName, nationName, className, batc
       <div className="ledger-card-record"><small>{info?.code != null ? `No.${String(info.code).padStart(3, '0')} · ` : ''}#{ship.id}</small><span className={needsReview ? 'ledger-card-review' : 'muted'}>{ui(needsReview ? 'analysis.needsReview' : ship.level ? 'analysis.normal' : 'analysis.missing')}</span></div>
       <p className="ledger-card-star">{ui('analysis.breakthrough')}: {ui(ship.full_star == null ? 'analysis.unknownValue' : ship.full_star ? 'analysis.fullStarYes' : 'analysis.fullStarNo')}</p>
     </div>
-    <Button type="button" variant="ghost" className="ledger-card-edit-button" disabled={disabled} aria-haspopup="dialog" onClick={onEdit}><Pencil size={14} aria-hidden="true"/>{ui('analysis.editCard')}</Button>
+    <div className="ledger-card-actions">
+      <Button type="button" variant="ghost" className="ledger-card-edit-button" disabled={disabled} aria-haspopup="dialog" onClick={onEdit}>{!onDetails && <Pencil size={14} aria-hidden="true"/>}{ui('analysis.editCard')}</Button>
+      {onDetails && <Button type="button" variant="ghost" className="ledger-card-edit-button" aria-haspopup="dialog" onClick={onDetails}>{ui('analysis.shipDetails')}</Button>}
+    </div>
   </article>
 }

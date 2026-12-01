@@ -11,6 +11,7 @@ from unittest.mock import patch
 
 from module.runtime import dock_data
 from module.runtime.fleet_database import FleetDatabase, FleetDatabaseAlreadyImported, FleetDatabaseConflict
+from module.runtime.fleet_ledger import DETAIL_FIELDS
 from module.runtime.fleet_tech import revision
 from tests.platform_capabilities import supports_symlinks
 
@@ -129,7 +130,7 @@ class FleetDatabaseTest(unittest.TestCase):
                                      'pending_targets', 'technology_progress'})
             columns = {row[1]: row for row in connection.execute('PRAGMA table_info(ships)')}
             self.assertEqual(set(columns), {'id', 'position', 'group_type', 'name', 'level',
-                'rarity', 'base_rarity', 'extra_exp', 'review', 'source', 'full_star', 'form'})
+                'rarity', 'base_rarity', 'extra_exp', 'review', 'source', 'full_star', 'form', *DETAIL_FIELDS})
             self.assertEqual(columns['id'][2], 'INTEGER')
             self.assertEqual(columns['id'][5], 1)
             sql = connection.execute("SELECT sql FROM sqlite_master WHERE name='ships'").fetchone()[0]
@@ -139,6 +140,61 @@ class FleetDatabaseTest(unittest.TestCase):
                     self.assertNotIn(column[1], {'payload', 'metadata', 'json'})
                     self.assertNotIn('json', column[1].lower())
             self.assertEqual(connection.execute('PRAGMA user_version').fetchone()[0], FleetDatabase.SCHEMA_VERSION)
+
+    def test_v11_read_does_not_migrate_and_first_successful_write_preserves_pending_ids(self):
+        self.seed()
+        self.db.stage_import([dict(group_type=10102, name='杜威', level=120)], self.current_revision())
+        expected = self.db.load(include_pending=True)
+        with closing(sqlite3.connect(self.db.path)) as connection:
+            for table in ('ships', 'pending_ships'):
+                for field in DETAIL_FIELDS:
+                    connection.execute(f'ALTER TABLE {table} DROP COLUMN {field}')
+            connection.execute('PRAGMA user_version=11')
+        old_bytes = self.db.path.read_bytes()
+        self.assertEqual(self.db.load(include_pending=True), expected)
+        self.assertEqual(self.db.path.read_bytes(), old_bytes)
+
+        with self.assertRaises(FleetDatabaseConflict):
+            self.db.patch_cards([], 'stale revision')
+        self.assertEqual(self.db.path.read_bytes(), old_bytes)
+
+        self.decide_all(True)
+        upgraded = self.db.load(include_pending=True)
+        self.assertEqual(upgraded['snapshot']['ships'][0]['id'], expected['snapshot']['ships'][0]['id'])
+        self.assertEqual(upgraded['snapshot']['ships'][0]['level'], 120)
+        self.assertEqual(upgraded['technology'], expected['technology'])
+        with closing(sqlite3.connect(self.db.path)) as connection:
+            self.assertEqual(connection.execute('PRAGMA user_version').fetchone()[0], 12)
+
+    def test_partial_detail_scan_and_legacy_shaped_import_preserve_unread_values(self):
+        self.db.patch_cards([dict(group_type=10102, name='杜威', level=100, affinity=95,
+                                  skills=[4, 8, 9], base_stats={'durability': 300, 'antiaircraft': 20}, oil=5)],
+                            self.current_revision())
+        original = self.db.load()['snapshot']['ships'][0]
+        updated_at = '2026-12-01T08:21:27'
+        reading = snapshot(updated_at)
+        reading['ships'] = [dict(group_type=10102, name='杜威', level=100, review=True, detail_review=True,
+                                 skills=[None, 10, None], base_stats={'durability': 400})]
+        self.db.save_scan(reading, self.current_revision())
+        pending = self.db.load(include_pending=True)['pending_changes'][0]
+        self.assertEqual((pending['operation'], pending['ship_id']), ('update', original['id']))
+        self.assertEqual(pending['after']['skills'], [4, 10, 9])
+        self.assertEqual(pending['after']['base_stats'], {'durability': 400, 'antiaircraft': 20})
+        self.decide_all(True)
+        [saved] = self.db.load()['snapshot']['ships']
+        self.assertTrue(saved['review'])
+        self.assertEqual(saved['affinity'], 95)
+        self.assertEqual(saved['oil'], 5)
+        self.assertEqual(saved['detail_updated_at'], updated_at)
+
+        self.db.stage_import([dict(group_type=10102, name='杜威', level=101, skills=None, base_stats=None)],
+                             self.current_revision())
+        self.decide_all(True)
+        [updated] = self.db.load()['snapshot']['ships']
+        self.assertEqual(updated['level'], 101)
+        self.assertEqual(updated['skills'], saved['skills'])
+        self.assertEqual(updated['base_stats'], saved['base_stats'])
+        self.assertEqual(updated['detail_updated_at'], saved['detail_updated_at'])
 
     def test_deleted_card_ids_are_not_reused_and_scan_does_not_replace_existing_ids(self):
         first = self.seed()['snapshot']['ships']

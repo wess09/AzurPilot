@@ -63,7 +63,7 @@ class DockService:
         return self.report(instance)
 
     def stage_import(self, instance, expected_revision, ships):
-        """File and screenshot readings share the ordinary pending-review workflow."""
+        """将导入的舰船及已提供的详情字段送入待确认流程。"""
         with self._mutation(instance, '导入数据无效') as database:
             database.stage_import(ships, expected_revision)
         return self.report(instance)

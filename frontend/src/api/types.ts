@@ -4,6 +4,7 @@
 
 import type {Catalog, ProgramSaved, ProgramSimulation, ProgramValidation, RuntimeProgramState} from '../scheduler/types'
 import type {MindCatalog, MindShip} from '../mind/types'
+import type {Parameters} from './generated'
 import type {Catalog as FleetTechCatalog, Report as FleetTechReport} from '../fleet-tech/types'
 
 /** JSON 标量值：字符串、数字、布尔或 null。 */
@@ -182,8 +183,11 @@ export interface LauncherStatus {
   autostart: {supported: boolean; enabled: boolean | null}; commands: LauncherCommand[]
 }
 
+export type DockDetails = Pick<Parameters['dock.patch']['changes'][number],
+  'affinity' | 'oil' | 'power' | 'skills' | 'base_stats' | 'detail_updated_at' | 'stars' | 'max_stars'>
+
 /** 船坞扫描确认的一条舰船记录。 */
-export interface DockCard {
+export interface DockCard extends DockDetails {
   full_star?: boolean | null; form?: 'base' | 'retrofit' | null
   id: number; group_type: number | null; name: string; level: number
   rarity: string; base_rarity: string; extra_exp: number | null; review: boolean; source: string

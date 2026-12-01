@@ -197,6 +197,8 @@ def read_attributes(pixels, boxes, numbers, state):
             for _, key in fields_by_row:
                 try:
                     value = parse_attribute_number(next(numbers_read))
+                    if key == 'affinity' and value > 200:
+                        raise ValueError('好感度超出范围')
                 except ValueError:
                     failed.append(key)
                     continue
@@ -219,6 +221,8 @@ def merge_page(ships, boxes, reference, values):
             if key == 'base_stats':
                 ship.setdefault(key, {}).update(value)
             elif key == 'review':
+                if value and not ship.get('review'):
+                    ship['detail_review'] = True
                 ship['review'] = bool(ship.get('review') or value)
             elif key == 'source':
                 ship['source'] = '；'.join(filter(None, (value, ship.get('source', ''))))[:200]

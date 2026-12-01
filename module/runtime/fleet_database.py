@@ -1,4 +1,5 @@
 """玩家编辑的舰船数据；设备读取仅产生待确认更新。"""
+import json
 import os
 import sqlite3
 import stat
@@ -8,8 +9,20 @@ from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
+from module.runtime import dock_data
 from module.runtime import fleet_tech as tech
 from module.runtime import fleet_ledger as ledger
+
+DETAIL_COLUMNS = (
+    'affinity INTEGER CHECK(affinity BETWEEN 0 AND 200)',
+    'oil INTEGER CHECK(oil >= 0)',
+    'power INTEGER CHECK(power >= 0)',
+    "skills TEXT CHECK(skills IS NULL OR (json_valid(skills) AND json_type(skills) = 'array'))",
+    "base_stats TEXT CHECK(base_stats IS NULL OR (json_valid(base_stats) AND json_type(base_stats) = 'object'))",
+    'detail_updated_at TEXT',
+    'stars INTEGER CHECK(stars >= 0)',
+    'max_stars INTEGER CHECK(max_stars >= 0)',
+)
 
 
 class FleetDatabaseConflict(ValueError):
@@ -21,7 +34,7 @@ class FleetDatabaseAlreadyImported(ValueError):
 
 
 class FleetDatabase:
-    SCHEMA_VERSION = 11
+    SCHEMA_VERSION = 12
     BUSY_TIMEOUT_MS = 10000
 
     def __init__(self, config_path):
@@ -93,9 +106,16 @@ class FleetDatabase:
         finally:
             temporary.unlink()
 
-    def _schema(self, connection, *, create=False):
+    def _schema(self, connection, *, create=False, write=False):
         version = connection.execute('PRAGMA user_version').fetchone()[0]
         if version == self.SCHEMA_VERSION:
+            return
+        if version == 11:
+            if write:
+                for table in ('ships', 'pending_ships'):
+                    for column in DETAIL_COLUMNS:
+                        connection.execute(f'ALTER TABLE {table} ADD COLUMN {column}')
+                connection.execute(f'PRAGMA user_version={self.SCHEMA_VERSION}')
             return
         if version != 0 or not create:
             raise ValueError(f'Unsupported fleet database schema version: {version}; '
@@ -118,12 +138,27 @@ class FleetDatabase:
     def _info(self, connection):
         return self._rows(connection, 'SELECT * FROM fleet_info WHERE id=1')[0]
 
+    @staticmethod
+    def _decode_card(row):
+        # v11 reads have the same view, with NULL details supplied in memory.
+        values = {field: row.get(field) for field in ledger.CARD_FIELDS}
+        for field in ledger.JSON_FIELDS:
+            if values[field] is not None:
+                values[field] = json.loads(values[field])
+        for field in ('review', 'full_star'):
+            if values[field] is not None:
+                values[field] = bool(values[field])
+        return values
+
+    @staticmethod
+    def _encode_card(values):
+        return tuple(json.dumps(values[field], separators=(',', ':'), sort_keys=True)
+                     if field in ledger.JSON_FIELDS and values[field] is not None else values[field]
+                     for field in ledger.CARD_FIELDS)
+
     def _cards(self, connection):
-        rows = self._rows(connection, 'SELECT id, ' + ', '.join(ledger.CARD_FIELDS) + ' FROM ships ORDER BY position')
-        for row in rows:
-            for field in ('review', 'full_star'):
-                row[field] = None if row[field] is None else bool(row[field])
-        return rows
+        rows = self._rows(connection, 'SELECT * FROM ships ORDER BY position')
+        return [dict(self._decode_card(row), id=row['id']) for row in rows]
 
     def _snapshot(self, connection):
         info = self._info(connection)
@@ -204,7 +239,7 @@ class FleetDatabase:
         connection = self._connect(write=True)
         try:
             connection.execute('BEGIN IMMEDIATE')
-            self._schema(connection)
+            self._schema(connection, write=True)
             yield connection
             connection.commit()
         except BaseException:
@@ -232,12 +267,12 @@ class FleetDatabase:
         position = connection.execute('SELECT COALESCE(MAX(position), -1)+1 FROM ships').fetchone()[0]
         return connection.execute('INSERT INTO ships (position, ' + ', '.join(ledger.CARD_FIELDS) + ') VALUES ('
                                   + ', '.join('?' for _ in range(len(ledger.CARD_FIELDS) + 1)) + ')',
-                                  (position, *(values[field] for field in ledger.CARD_FIELDS))).lastrowid
+                                  (position, *FleetDatabase._encode_card(values))).lastrowid
 
     @staticmethod
     def _update_card(connection, ship_id, values):
         connection.execute('UPDATE ships SET ' + ', '.join(f'{field}=?' for field in ledger.CARD_FIELDS)
-                           + ' WHERE id=?', (*(values[field] for field in ledger.CARD_FIELDS), ship_id))
+                           + ' WHERE id=?', (*FleetDatabase._encode_card(values), ship_id))
 
     def _set_progress(self, connection, gid, values, *, source):
         values = dict(values)
@@ -376,8 +411,7 @@ class FleetDatabase:
         cards = {row['id']: row for row in self._cards(connection)}
         output = []
         for row in self._rows(connection, 'SELECT * FROM pending_ships ORDER BY id'):
-            values = {field: bool(row[field]) if field in ('review', 'full_star') and row[field] is not None else row[field]
-                      for field in ledger.CARD_FIELDS}
+            values = self._decode_card(row)
             before = cards.get(row['ship_id'])
             operation = row['operation']
             fields = [field for bit, field in enumerate(ledger.CARD_FIELDS) if row['fields'] & (1 << bit)]
@@ -389,6 +423,9 @@ class FleetDatabase:
                 delta = ledger.changed(before, values, fields)
                 if not delta:
                     continue
+                for field in ledger.DETAIL_FIELDS:
+                    values[field] = (ledger.detail_value(field, before[field], values[field])
+                                     if field in fields else before[field])
             else:
                 if operation == 'update':
                     operation = 'resolve'
@@ -423,7 +460,8 @@ class FleetDatabase:
     def _stage(self, connection, rows, *, complete, source, updated_at, technology=None, nations=None):
         if source != 'legacy':
             rows = [{key: value for key, value in row.items()
-                     if not (key in ('extra_exp', 'full_star', 'form') and value is None)} for row in rows]
+                     if not (key in ('extra_exp', 'full_star', 'form', *ledger.DETAIL_FIELDS) and value is None)}
+                    for row in rows]
         if self._info(connection)['pending_revision'] is not None:
             raise FleetDatabaseConflict('仍有待确认更新，请先采纳或忽略后再读取新数据')
         for table in ('pending_ships', 'pending_technology', 'pending_nations'):
@@ -434,8 +472,7 @@ class FleetDatabase:
             cursor = connection.execute('INSERT INTO pending_ships (operation, ship_id, fields, '
                                + ', '.join(ledger.CARD_FIELDS) + ') VALUES ('
                                + ', '.join('?' for _ in range(len(ledger.CARD_FIELDS) + 3)) + ')',
-                               (proposal['operation'], proposal['ship_id'], mask,
-                                *(values[field] for field in ledger.CARD_FIELDS)))
+                               (proposal['operation'], proposal['ship_id'], mask, *self._encode_card(values)))
             connection.executemany('INSERT INTO pending_targets VALUES (?, ?)',
                                    ((cursor.lastrowid, target) for target in proposal.get('candidates', [])))
         for gid, values in (technology or {}).items():
@@ -475,7 +512,7 @@ class FleetDatabase:
         for field in ('reached_bottom', 'filters_clear'):
             if type(metadata[field]) is not bool:
                 raise ValueError('扫描完整性证明必须为布尔值')
-        rows = [row for row in snapshot['ships']
+        rows = [dock_data.scan_details(row, metadata['updated_at']) for row in snapshot['ships']
                 if not (type(row.get('level')) is int and 1 <= row['level'] <= 125
                         and not metadata['min_level'] <= row['level'] <= metadata['max_level'])]
         summary = tech.scan_summary(rows, **{key: value for key, value in metadata.items() if key != 'updated_at'})

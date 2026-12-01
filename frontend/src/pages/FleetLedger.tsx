@@ -24,6 +24,7 @@ import {fleetFactionOrder, translateFleetTech} from '../fleet-tech/i18n'
 import {useFleetPreference} from '../fleet-tech/preferences'
 import {LayoutGrid, List, ArrowDownUp, Trash2, Undo2} from 'lucide-react'
 import {FleetShipCard} from './FleetShipCard'
+import {FleetShipDetails, hasShipDetails} from './FleetShipDetails'
 import {FleetCardGrid, FleetTableBody} from './FleetVirtualViews'
 import {shipCardArtwork, unknownShipPortrait} from '../fleet-tech/ship-card-art'
 import {RemoteImage} from '../components/RemoteImage'
@@ -99,6 +100,7 @@ export function FleetLedger({instance, report, reportError, retryReport, onRepor
   const cardsView = view !== 'table'
   const [batch, setBatch] = useState(false), [selected, setSelected] = useState<number[]>([])
   const [editing, setEditing] = useState<{id: number; initial?: DraftCard; deleted: boolean} | null>(null)
+  const [details, setDetails] = useState<number | null>(null)
   const tr = (key: string) => translateFleetTech(language, key)
   const typeName = (value: string) => value === '导驱' ? value : typeIds[value] ? tr(`type.${typeIds[value]}`) : value
   const catalogIndex = useMemo(() => {
@@ -327,9 +329,10 @@ export function FleetLedger({instance, report, reportError, retryReport, onRepor
   }
   function renderShip(original: DraftCard) {
     const row = draft?.ships[original.id] ?? original, deleted = draft?.deleted.includes(row.id), info = infoFor(row)
+    const onDetails = hasShipDetails(row) ? () => setDetails(row.id) : undefined
     const batchField = batch ? <CheckboxControl disabled={disabled || deleted} aria-label={`${ui('analysis.batch')} · ${row.name || ui('analysis.new')} #${row.id}`} checked={selected.includes(row.id)} onCheckedChange={next => setSelected(next ? [...selected, row.id] : selected.filter(id => id !== row.id))}/> : null
     const className = [deleted ? 'ledger-deleted' : '', draft?.ships[row.id] ? 'ledger-modified' : '', shipFilter === String(row.id) ? 'ledger-highlight' : '', selected.includes(row.id) ? 'ledger-selected' : ''].filter(Boolean).join(' ')
-    if (cardsView) return <FleetShipCard key={row.id} ship={row} info={info} typeName={info?.type ? typeName(info.type) : '—'} nationName={nationName(nationValue(info)) || '—'} className={className} batch={batchField} disabled={disabled} onEdit={() => openEditor(row)}/>
+    if (cardsView) return <FleetShipCard key={row.id} ship={row} info={info} typeName={info?.type ? typeName(info.type) : '—'} nationName={nationName(nationValue(info)) || '—'} className={className} batch={batchField} disabled={disabled} onEdit={() => openEditor(row)} onDetails={onDetails}/>
     const fields = fieldsFor(row)
     return <TableRow key={row.id} id={`ledger-ship-${row.id}`} data-state={shipFilter === String(row.id) ? 'selected' : undefined} className={className}>
       {batch && <TableCell className="text-center">{batchField}</TableCell>}
@@ -337,10 +340,13 @@ export function FleetLedger({instance, report, reportError, retryReport, onRepor
       <TableCell className={`ft-name ft-rarity-${row.rarity}`}>{fields.name}</TableCell>
       <TableCell>{fields.level}</TableCell><TableCell>{fields.star}</TableCell>
       <TableCell className="text-center">{info?.type ? typeName(info.type) : '—'}</TableCell><TableCell className="text-center">{nationName(nationValue(info)) || '—'}</TableCell><TableCell className={`text-center ft-rarity-${row.rarity}`}>{row.rarity ? tr(`rarity.${row.rarity}`) : '—'}</TableCell>
-      <TableCell>{fields.review}</TableCell><TableCell className="text-center">{fields.remove}</TableCell>
+      <TableCell>{fields.review}</TableCell><TableCell className="text-center"><div className="ledger-table-actions">
+        {onDetails && <Button type="button" size="sm" variant="ghost" aria-haspopup="dialog" onClick={onDetails}>{ui('analysis.shipDetails')}</Button>}{fields.remove}
+      </div></TableCell>
     </TableRow>
   }
   const editorRow = editing ? draft?.ships[editing.id] ?? report?.ships.find(row => row.id === editing.id) : undefined
+  const detailRow = details == null ? undefined : report?.ships.find(row => row.id === details)
   const editorFields = editorRow ? fieldsFor(editorRow) : undefined
   const editorDirty = !!editing && (!!draft?.ships[editing.id] || !!draft?.deleted.includes(editing.id))
   const editorInfo = editorRow ? infoFor(editorRow) : undefined
@@ -390,7 +396,8 @@ export function FleetLedger({instance, report, reportError, retryReport, onRepor
     <p className="ledger-hint">{ui(cardsView ? 'analysis.cardHint' : 'analysis.inlineHint')} {ui('analysis.fullStarRule')}</p>
     <datalist id={list}>{catalog?.ships.map(info => <option key={`${info.group_type}:${info.name}`} value={info.name}/>)}</datalist>
     {cardsView ? <FleetCardGrid items={displayRows} renderItem={renderShip} resetKey={viewResetKey} focusId={shipFilter} label={ui('analysis.data')}/> : <>
-    <div className="ft-table-wrap ledger-table-wrap" ref={element => {table.current = element?.querySelector<HTMLDivElement>('[data-slot="table-container"]') ?? null}}><Table scrollLabel={ui('analysis.data')} aria-rowcount={displayRows.length + 1} className="min-w-[1100px] table-fixed whitespace-nowrap"><colgroup>{batch && <col style={{width: 52}}/>}{[72, 240, 96, 140, 90, 130, 100, 120, 88].map((width, index) => <col key={index} style={{width}}/>)}</colgroup><TableHeader className="sticky top-0 z-10"><TableRow>{batch && <TableHead scope="col" className="text-center">{ui('analysis.batch')}</TableHead>}{sortColumns.map(column => <TableHead key={column} scope="col" className="text-center" aria-sort={sort.column === column ? sort.direction : 'none'}><Button type="button" variant="ghost" size="sm" onClick={() => sortBy(column)}>{ui(sortLabels[column])}<span aria-hidden="true">{sort.column === column ? sort.direction === 'ascending' ? '↑' : '↓' : '↕'}</span></Button></TableHead>)}<TableHead scope="col" className="text-center">{ui('analysis.delete')}</TableHead></TableRow></TableHeader><FleetTableBody items={displayRows} renderItem={renderShip} resetKey={viewResetKey} focusId={shipFilter} columns={batch ? 10 : 9}/></Table></div></>}
+    <div className="ft-table-wrap ledger-table-wrap" ref={element => {table.current = element?.querySelector<HTMLDivElement>('[data-slot="table-container"]') ?? null}}><Table scrollLabel={ui('analysis.data')} aria-rowcount={displayRows.length + 1} className="min-w-[1160px] table-fixed whitespace-nowrap"><colgroup>{batch && <col style={{width: 52}}/>}{[72, 240, 96, 140, 90, 130, 100, 120, 172].map((width, index) => <col key={index} style={{width}}/>)}</colgroup><TableHeader className="sticky top-0 z-10"><TableRow>{batch && <TableHead scope="col" className="text-center">{ui('analysis.batch')}</TableHead>}{sortColumns.map(column => <TableHead key={column} scope="col" className="text-center" aria-sort={sort.column === column ? sort.direction : 'none'}><Button type="button" variant="ghost" size="sm" onClick={() => sortBy(column)}>{ui(sortLabels[column])}<span aria-hidden="true">{sort.column === column ? sort.direction === 'ascending' ? '↑' : '↓' : '↕'}</span></Button></TableHead>)}<TableHead scope="col" className="text-center">{ui('analysis.actions')}</TableHead></TableRow></TableHeader><FleetTableBody items={displayRows} renderItem={renderShip} resetKey={viewResetKey} focusId={shipFilter} columns={batch ? 10 : 9}/></Table></div></>}
+    {detailRow && <FleetShipDetails ship={detailRow} onClose={() => setDetails(null)}/>}
     {editing && editorRow && editorFields && editorArt && <Modal className="ledger-edit-modal" title={ui('analysis.editCard')} onClose={cancelEditor}>
       <form className="ledger-edit-form" onSubmit={event => {event.preventDefault(); void save(editing.id)}}>
         {error && <ErrorBox message={error}/>}

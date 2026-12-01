@@ -1,4 +1,5 @@
 """同一底账的真实分析服务、人工覆盖与接口边界回归；只使用临时配置。"""
+import base64
 import json
 import tempfile
 import unittest
@@ -142,6 +143,31 @@ class SharedAnalysisTests(unittest.TestCase):
                 router.dispatch(method, params)
         self.assertEqual(FleetDatabase(self.configs.path('testpilot')).path.read_bytes(), before)
         runtime.start.assert_not_called()
+
+    def test_detail_contract_validates_json_and_import_preserves_observed_fields(self):
+        name = 'testpilot'
+        router = Router(self.configs, Mock())
+        revision = self.dock.report(name)['revision']
+        details = dict(affinity=95, oil=0, power=2200, skills=[5, None, 10],
+                       base_stats={'cannon': 0, 'antisub': 62}, detail_updated_at='2026-12-01T08:21:27')
+        row = dict(name='杜威', group_type=10102, level=100, **details)
+        for change in (dict(skills=[True]), dict(skills=[0]), dict(base_stats={'armor': 1}),
+                       dict(base_stats={'cannon': -1}), dict(affinity=201)):
+            with self.subTest(change=change), self.assertRaises(ValidationError):
+                router.dispatch('dock.stageImport', dict(instance=name, revision=revision, ships=[dict(row, **change)]))
+
+        encoded = base64.b64encode(json.dumps({'ships': [dict(row, id=91)]}).encode()).decode()
+        imported = self.mind.import_file(name, 'detail.json', encoded)['ships']
+        staged = router.dispatch('dock.stageImport', dict(instance=name, revision=revision, ships=imported))
+        [difference] = staged['pending_changes']
+        self.assertEqual({key: difference['after'][key] for key in details}, details)
+        accepted = router.dispatch('dock.review', dict(instance=name, revision=revision,
+            pending_revision=staged['pending_revision'], decisions=[dict(id=difference['id'], accept=True)]))
+        [ship] = accepted['ships']
+        self.assertEqual({key: ship[key] for key in details}, details)
+        patched = router.dispatch('dock.patch', dict(instance=name, revision=accepted['revision'],
+            changes=[dict(id=ship['id'], base_stats={'cannon': 2})]))
+        self.assertEqual(patched['ships'][0]['base_stats'], {'cannon': 2, 'antisub': 62})
 
     def test_同次读取逐条匹配不能重复使用已经采纳的副本(self):
         report = self.dock.patch('testpilot', self.dock.report('testpilot')['revision'], [
