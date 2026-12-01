@@ -8,6 +8,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import numpy as np
@@ -192,6 +193,52 @@ class ScreenshotUploadTest(unittest.TestCase):
             self.assertTrue(button.match(image, offset=(0, 0)))
         finally:
             server.server = previous
+
+
+
+class EnDockBottomTest(unittest.TestCase):
+    """Live EN dock at the very bottom (MuMu 12, 30/11/2026): the scroll thumb's last cap row scores 197."""
+    def setUp(self):
+        self._server = server.server
+        server.server = 'en'
+
+    def tearDown(self):
+        server.server = self._server
+
+    def test_cn_keeps_its_original_cap_threshold(self):
+        server.server = 'cn'
+        strip = np.array(load_image(str(FIXTURES / 'scroll_bottom.png')))
+        scanner = self.scanner(strip)
+        self.assertFalse(scanner._dock_scroll_at_bottom(scanner._dock_scroll_thumb()))
+
+    def scanner(self, strip):
+        from module.retire.dock import DOCK_SCROLL
+        from module.retire.dock_scan import DockScan
+        scanner = DockScan.__new__(DockScan)
+        pixels = np.array(load_image(str(Path(__file__).parent / 'fixtures' / 'mind_dock_bottom.png')))
+        x1, y1, x2, y2 = DOCK_SCROLL.area
+        pixels[y1:y2, x1:x2] = strip
+        scanner.device = SimpleNamespace(image=pixels)
+        return scanner
+
+    def test_en_bottom_cap_is_bottom(self):
+        strip = np.array(load_image(str(FIXTURES / 'scroll_bottom.png')))
+        scanner = self.scanner(strip)
+        thumb = scanner._dock_scroll_thumb()
+        self.assertEqual((thumb[0], thumb[-1]), (488, 562))
+        self.assertTrue(scanner._dock_scroll_at_bottom(thumb))
+
+    def test_en_strip_above_bottom_is_not_bottom(self):
+        strip = np.array(load_image(str(FIXTURES / 'scroll_bottom.png')))
+        for shift in (1, 2):
+            moved = strip.copy()
+            moved[:-shift], moved[-shift:] = strip[shift:], 0
+            scanner = self.scanner(moved)
+            self.assertFalse(scanner._dock_scroll_at_bottom(scanner._dock_scroll_thumb()), shift)
+        dark = strip.copy()
+        dark[-2:] = 0
+        scanner = self.scanner(dark)
+        self.assertFalse(scanner._dock_scroll_at_bottom(scanner._dock_scroll_thumb()))
 
 
 if __name__ == '__main__':

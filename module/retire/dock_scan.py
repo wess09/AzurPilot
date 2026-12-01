@@ -263,7 +263,9 @@ class DockScan(Dock):
         # 滑块读数或改变运动标定，也不把静止、近底部当作到底。
         pixels = self.image_crop(DOCK_SCROLL.area, copy=False)[-3:]
         scores = color_similarity_2d(pixels, color=DOCK_SCROLL.color)
-        cap = scores >= DOCK_SCROLL.color_threshold - 18
+        # 国际服端帽最末行实测最高 197（国服样例 204）；仅国际服放宽到阈值 -30（191），
+        # 仍远高于轨道底色（约 56），逐行收窄与连通要求不变，国服保持原阈值。
+        cap = scores >= DOCK_SCROLL.color_threshold - (30 if server.server == 'en' else 18)
         widths = cap.sum(axis=1)
         if not widths[0] > widths[1] > widths[2] >= 1:
             return False
