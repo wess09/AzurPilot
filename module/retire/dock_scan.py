@@ -11,14 +11,15 @@ from PIL import Image
 
 import module.config.server as server
 from module.base.timer import Timer
-from module.base.utils import color_similarity_2d
+from module.base.utils import color_similarity_2d, crop_to_text
 from module.device.scroll_capture import scroll_capture_device
 from module.exception import GameStuckError, MindCalculatorScanError
 from module.logger import logger
 from module.retire.assets import (DOCK_EMPTY, DOCK_SEARCH_ACTIVE, DOCK_SEARCH_CLOSED,
                                  DOCK_ATTRIBUTE_OFF, DOCK_ATTRIBUTE_ON,
                                  DOCK_CAPACITY_NORMAL, DOCK_CAPACITY_SPECIAL)
-from module.retire.dock_attributes import attribute_state, check_layout, merge_page, read_skills
+from module.retire.dock_attributes import (attribute_state, check_layout, find_detail_boxes, gray_ocr_line,
+                                           merge_page, read_attributes, read_skills)
 from module.retire.dock import CARD_GRIDS, DOCK_SCROLL, Dock
 from module.retire.dock_capture import capture, dock_top
 from module.retire.dock_card_grid import COLUMN_LEFTS, ROW_PITCH, find_card_boxes
@@ -151,15 +152,20 @@ class DockScan(Dock):
             if expected_count is not None:
                 logger.attr('船坞容量显示', f'{expected_count} 艘')
             self._scan_panorama(pixels, boxes, names, levels)
+            del pixels
             for state in (1, 2, 3):
                 self._attribute_set(state)
                 attributes = self._capture_dock()
-                attribute_boxes = find_card_boxes(Image.fromarray(attributes))
+                attribute_boxes = find_detail_boxes(attributes, boxes, state)
                 check_layout(attribute_boxes, expected_count, boxes)
                 if state == 3:
                     merge_page(self._scan_slots, attribute_boxes, boxes,
-                               read_skills(attributes, attribute_boxes, levels))
+                               read_skills(attributes, attribute_boxes, names))
                     logger.attr('船坞技能扫描', f'{len(attribute_boxes)} 个槽位按默认页顺序合并')
+                else:
+                    merge_page(self._scan_slots, attribute_boxes, boxes,
+                               read_attributes(attributes, attribute_boxes, names, state))
+                del attributes
             self._attribute_set(0)
         except ValueError as exc:
             raise MindCalculatorScanError(f'船坞连续扫描未完成：{exc}') from exc
@@ -204,7 +210,9 @@ class DockScan(Dock):
                 if self.appear_then_click(DOCK_CAPACITY_NORMAL, interval=2):
                     continue
             if self.appear(DOCK_CAPACITY_SPECIAL):
-                text = levels.ocr_for_single_lines([self.device.image[10:47, 503:580]])[0].strip()
+                # 裁掉容量栏的边框和空白，避免把边框识别成额外数字。
+                digits = crop_to_text(gray_ocr_line(self.device.image[17:41, 500:562]), padding=8)
+                text = levels.ocr_for_single_lines([digits])[0].strip()
                 if text.isdecimal():
                     special = int(text)
                 if self.appear_then_click(DOCK_CAPACITY_SPECIAL, interval=2):
@@ -238,7 +246,7 @@ class DockScan(Dock):
             if card.ship['review'] or note:
                 if box.row not in evidence:
                     _, top, _, bottom = box.area
-                    evidence[box.row] = self._save_scan_evidence(Image.fromarray(pixels[top - 2:bottom + 2]))
+                    evidence[box.row] = self._save_scan_evidence(Image.fromarray(pixels[max(0, top - 2):bottom + 2]))
                 path = evidence[box.row]
                 source = f'第 {box.row + 1} 行第 {box.column + 1} 列'
                 if path:
