@@ -261,6 +261,28 @@ class IslandMineForest(Island,LoginHandler):
         finish_time = current_time() + time_value if time_value is not None else None
         setattr(self, time_var_name, finish_time)
 
+    # 收取后岗位详情可能在「获得物品」弹窗关闭后才重新出现；
+    # 等待它显示空闲或工作中，避免下一个岗位误读到这个仍在屏幕上的旧弹窗
+    POST_STATE_SETTLE_SECONDS = 3
+
+    def _settle_post_state_after_collect(self):
+        """收取产物后等待岗位详情稳定显示空闲或工作中。
+
+        实机 EN（30/11、01/12）：收取后状态短暂无法识别，随后的 post_close 在弹窗重现前返回，
+        下一个岗位的 post_open 直接认领了这个旧弹窗（未点击目标岗位），把有完成产物的岗位记为空闲，
+        之后派遣时一直等待选角色界面直到卡死重启。
+
+        Returns:
+            bool: 是否识别到空闲或工作中状态。
+        """
+        for _ in self.loop(timeout=self.POST_STATE_SETTLE_SECONDS, skip_first=False):
+            if self.appear(ISLAND_POST_SELECT, offset=1) or self.appear(ISLAND_WORKING):
+                return True
+            if self.appear(ISLAND_GET, offset=30):
+                self.device.click(ISLAND_POST_SAFE_AREA)
+                continue
+        return False
+
     def collect_and_detect_post(self, post_button, post_id, category, time_var_name):
         """
         打开岗位，收获已完成产物，并检测当前状态。
@@ -277,7 +299,7 @@ class IslandMineForest(Island,LoginHandler):
             # 已完成或工作中产物可收 → 先收取，再复检岗位状态
             self.post_get_stay()
             collected = True
-            self.device.screenshot()
+            self._settle_post_state_after_collect()
             if self.appear(ISLAND_POST_SELECT, offset=1):
                 self.posts[post_id]['crop'] = None
                 self.posts[post_id]['runs'] = 0
@@ -382,9 +404,29 @@ class IslandMineForest(Island,LoginHandler):
         logger.info(f"[岛屿-矿山林场]   {self._item_cn(product)}: 缺 {need_count or '满产'} 单位，安排 {runs}/{max_runs} 次生产 ({target_units} 单位)")
 
         # 状态循环统一交给 self.loop 管理超时，避免识别失败时无限重试卡死
+        collect_attempts = 0
         for _ in self.loop(timeout=120, skip_first=False):
             if self.appear_then_click(ISLAND_POST_SELECT, offset=1):
                 continue
+
+            # 记为空闲的岗位实际有完成产物或仍在生产时，不能等待选角色界面直到卡死：
+            # 完成产物先收取（最多两次）再按收取后的状态继续，生产中则跳过该岗位。
+            # 只在岗位详情弹窗上判断，选角色/选产物界面不参与
+            detail = self.appear(ISLAND_POST_CHECK, offset=1) or self.appear(ISLAND_POST_VACANT_CHECK, offset=1)
+            if detail and (self.appear(ISLAND_WORK_COMPLETE, offset=1) or self.appear(POST_GET, offset=(50, 0))):
+                if collect_attempts >= 2:
+                    logger.warning(f"[岛屿-矿山林场] {self._item_cn(product)} 岗位产物收取未完成，跳过该岗位")
+                    self.post_close()
+                    return False
+                collect_attempts += 1
+                logger.warning("[岛屿-矿山林场] 派遣岗位实际有完成产物，先收取")
+                self.post_get_stay()
+                self._settle_post_state_after_collect()
+                continue
+            if detail and self.appear(ISLAND_WORKING):
+                logger.warning("[岛屿-矿山林场] 派遣岗位实际正在生产，跳过该岗位")
+                self.post_close()
+                return False
 
             if self.appear(ISLAND_SELECT_CHARACTER_CHECK, offset=1):
                 character_filter = self.worker_filters.get(category, "WorkerJuu")
