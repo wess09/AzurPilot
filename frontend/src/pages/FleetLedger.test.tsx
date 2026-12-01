@@ -208,3 +208,43 @@ describe('ship names in the interface language', () => {
     expect(screen.getByRole('combobox', {name: '舰名 · Belfast #1'})).toBeTruthy()
   })
 })
+
+describe('removing spare copies', () => {
+  const ships = [
+    {id: 1, name: '武藏', group_type: 30701, level: 125, rarity: 'UR', base_rarity: 'UR', extra_exp: null, review: false, source: 'scan'},
+    {id: 2, name: '武藏', group_type: 30701, level: 1, rarity: 'UR', base_rarity: 'UR', extra_exp: null, review: false, source: 'scan'},
+    {id: 3, name: '武藏', group_type: 30701, level: 1, rarity: 'UR', base_rarity: 'UR', extra_exp: null, review: false, source: 'scan'},
+    {id: 4, name: '标枪', group_type: 20121, level: 120, rarity: 'SR', base_rarity: 'SR', extra_exp: null, review: false, source: 'scan'},
+  ]
+  const local: DockReport = {...report, pending_revision: null, ships}
+  const named: MindCatalog = {updated_at: '', ships: [
+    {name: '武藏', group_type: 30701, rarity: 'UR', base_rarity: 'UR', base_name: '武藏', group: '', type: '战列', nationality: 3},
+    {name: '标枪', group_type: 20121, rarity: 'SR', base_rarity: 'SR', base_name: '标枪', group: '', type: '驱逐', nationality: 2},
+  ]}
+  const ui = (key: Parameters<typeof translateUi>[1]) => translateUi('zh-CN', key)
+
+  it('selects every copy except the best one and deletes them only when saved', async () => {
+    const onReport = vi.fn()
+    vi.mocked(api.request).mockResolvedValueOnce(named).mockResolvedValueOnce(local)
+    render(<MemoryRouter><FleetLedger instance="test" report={local} onReport={onReport} onBusy={vi.fn()}/></MemoryRouter>)
+    fireEvent.click(await screen.findByRole('button', {name: ui('analysis.batch')}))
+    fireEvent.click(screen.getByRole('button', {name: `${ui('analysis.selectSpares')} (2)`}))
+    fireEvent.click(screen.getByRole('button', {name: `${ui('analysis.deleteSelected')} (2)`}))
+    expect(api.request).toHaveBeenCalledTimes(1)
+    fireEvent.click(screen.getByRole('button', {name: ui('analysis.save')}))
+    await waitFor(() => expect(onReport).toHaveBeenCalledOnce())
+    expect(api.request).toHaveBeenLastCalledWith('dock.patch', {instance: 'test', revision: 'r1', changes: [{id: 2, delete: true}, {id: 3, delete: true}]})
+  })
+
+  it('discard brings the deleted spares back', async () => {
+    vi.mocked(api.request).mockResolvedValueOnce(named)
+    render(<MemoryRouter><FleetLedger instance="test" report={local} onReport={vi.fn()} onBusy={vi.fn()}/></MemoryRouter>)
+    fireEvent.click(await screen.findByRole('button', {name: ui('analysis.batch')}))
+    fireEvent.click(screen.getByRole('button', {name: `${ui('analysis.selectSpares')} (2)`}))
+    fireEvent.click(screen.getByRole('button', {name: `${ui('analysis.deleteSelected')} (2)`}))
+    expect(screen.getByRole('button', {name: `${ui('analysis.selectSpares')} (0)`})).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', {name: ui('analysis.discard')}))
+    expect(screen.getByRole('button', {name: `${ui('analysis.selectSpares')} (2)`})).toBeTruthy()
+  })
+})
+

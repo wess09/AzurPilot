@@ -23,6 +23,7 @@ import {localeForLanguage, type UiKey} from '../i18n'
 import {fleetFactionOrder, translateFleetTech} from '../fleet-tech/i18n'
 import {useFleetPreference} from '../fleet-tech/preferences'
 import {shipName} from '../fleet-tech/shipNames'
+import {spareCopies} from '../fleet-tech/spares'
 import {LayoutGrid, List, ArrowDownUp, Trash2, Undo2} from 'lucide-react'
 import {FleetShipCard} from './FleetShipCard'
 import {FleetCardGrid, FleetTableBody} from './FleetVirtualViews'
@@ -112,6 +113,9 @@ export function FleetLedger({instance, report, reportError, retryReport, onRepor
     return {exact, base}
   }, [catalog])
   // 底账仍保存国服目录名；只有与目录完全一致的名称才换成界面语言的显示名
+  // 备用副本按当前草稿（改名/改级后的身份与等级）计算，已标记删除的不再参与
+  const spares = useMemo(() => spareCopies((report?.ships ?? []).map(row => draft?.ships[row.id] ?? row), draft?.deleted),
+    [report?.ships, draft])
   const displayName = (row: Pick<DockCard, 'name' | 'group_type'>) => shipName({name: row.name, names: catalogIndex.exact.get(`${row.group_type}:${row.name}`)?.names}, language)
   const infoFor = (row: Pick<DockCard, 'name' | 'group_type'>) => catalogIndex.exact.get(`${row.group_type}:${row.name}`)
     ?? (row.group_type == null ? undefined : catalogIndex.base.get(row.group_type))
@@ -280,6 +284,19 @@ export function FleetLedger({instance, report, reportError, retryReport, onRepor
     })
   }
   function discard() {setDraft(null); setError(''); setSaved(false); setSelected([])}
+  // 只标记为删除（与单条删除相同），保存前可逐条恢复或「放弃」全部撤销
+  function deleteSelected() {
+    if (disabled || !report || !selected.length) return
+    setSaved(false)
+    setDraft(current => {
+      const deleted = current?.deleted ?? [], existing = selected.filter(id => id > 0 && !deleted.includes(id))
+      const ships = {...current?.ships}
+      for (const id of selected) if (id < 0) delete ships[id]
+      const nextDeleted = [...deleted, ...existing]
+      return Object.keys(ships).length || nextDeleted.length ? {revision: current?.revision ?? report.revision, ships, deleted: nextDeleted} : null
+    })
+    setSelected([])
+  }
   async function save(onlyId?: number) {
     if (!report || !draft || !dirty || disabled || stale) return
     const changes: Changes = []
@@ -382,7 +399,9 @@ export function FleetLedger({instance, report, reportError, retryReport, onRepor
     {stale && <p role="alert">{ui('analysis.stale')}</p>}
     <div className="ft-search"><Input type="search" aria-label={ui('analysis.search')} placeholder={ui('analysis.search')} value={query} onChange={e => setQuery(e.target.value)}/><span>{ui('mind.rowCount', {count: displayRows.length})}</span>
       <div className="ft-chips ledger-batch"><Button type="button" size="sm" variant={batch ? 'default' : 'outline'} disabled={disabled} aria-pressed={batch} onClick={() => {setBatch(!batch); setSelected([])}}>{ui('analysis.batch')}</Button>
-      {batch && <Button type="button" size="sm" variant="outline" disabled={disabled || !selected.length} onClick={() => {for (const id of selected) {const row = draft?.ships[id] ?? report?.ships.find(row => row.id === id); if (row && !draft?.deleted.includes(id)) change(row, {review: true})}}}>{ui('analysis.batchReview')} ({selected.length})</Button>}</div>
+      {batch && <Button type="button" size="sm" variant="outline" disabled={disabled || !selected.length} onClick={() => {for (const id of selected) {const row = draft?.ships[id] ?? report?.ships.find(row => row.id === id); if (row && !draft?.deleted.includes(id)) change(row, {review: true})}}}>{ui('analysis.batchReview')} ({selected.length})</Button>}
+      {batch && <Button type="button" size="sm" variant="outline" disabled={disabled || !spares.length} title={ui('analysis.selectSparesHint')} onClick={() => setSelected(spares)}>{ui('analysis.selectSpares')} ({spares.length})</Button>}
+      {batch && <Button type="button" size="sm" variant="outline" disabled={disabled || !selected.length} onClick={deleteSelected}>{ui('analysis.deleteSelected')} ({selected.length})</Button>}</div>
     </div>
     <div className="ledger-view-toolbar">
       <div className="ft-toolbar" role="group" aria-label={ui('analysis.view')}>
