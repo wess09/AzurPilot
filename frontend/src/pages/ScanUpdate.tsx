@@ -8,7 +8,7 @@ import type {ChangeEvent} from 'react'
 import {api} from '../api/client'
 import type {DockReport, LedgerDifference} from '../api/types'
 import {useApp, useConnection} from '../app/context'
-import {ErrorBox, Panel, PanelBody, PanelHeading} from '../components/ui'
+import {ActionGroup, ErrorBox, Modal, Panel, PanelBody, PanelHeading} from '../components/ui'
 import {LoadBoundary} from '../components/ui/load-boundary'
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from '../components/official-ui/select'
 import {Input} from '../components/official-ui/input'
@@ -17,6 +17,7 @@ import type {MindShip} from '../mind/types'
 import type {UiKey} from '../i18n'
 import {useFleetPreference} from '../fleet-tech/preferences'
 import {skillLevelLabel, statLabels} from './FleetShipDetails'
+import {FleetVirtualList} from './FleetVirtualViews'
 
 const operationLabels = {
   add: 'analysis.operationAdd', update: 'analysis.operationUpdate',
@@ -54,10 +55,14 @@ export function ScanUpdate({instance, report, locked, onReport, onBusy}: {instan
   const [min, setMin] = useFleetPreference<string>(instance, 'scan.min', '1'), [max, setMax] = useFleetPreference<string>(instance, 'scan.max', '125'), [error, setError] = useState(''), [progress, setProgress] = useState('')
   const [options, setOptions] = useState<Pick<DockReport, 'scan_attributes' | 'scan_skills' | 'overwrite_scan'>>({})
   const [targets, setTargets] = useState<Record<string, string>>({}), [removal, setRemoval] = useState('')
+  const [batchRevision, setBatchRevision] = useState<string | null>(null)
   // 新一轮待确认差异到达后，旧的目标卡片选择与移除确认全部作废。
   useEffect(() => {setTargets({}); setRemoval('')}, [report?.pending_revision])
   const current = instances.find(item => item.name === instance), scanning = current?.status === 'running' && ['DockScan', 'dock_scan'].includes(current.currentTask ?? '')
   const pending = report?.pending_changes ?? [], safe = safeScanChanges(pending)
+  const counts = {add: 0, update: 0, remove: 0, resolve: 0}
+  for (const item of pending) counts[item.operation]++
+  const batchCount = pending.length - counts.resolve
   const reading = report?.pending_read
   const disabled = locked || connection !== 'ready' || !report
   const overwrite = options.overwrite_scan ?? report?.overwrite_scan ?? false
@@ -121,6 +126,13 @@ export function ScanUpdate({instance, report, locked, onReport, onBusy}: {instan
       publish(await api.request('dock.review', {instance, revision: report.revision, pending_revision: report.pending_revision, decisions: items.map(item => ({id: item.id, accept, ...(accept && item.operation === 'resolve' ? {ship_id: targets[item.id] === 'new' ? null : Number(targets[item.id])} : {})}))}))
     })
   }
+  async function applyPending() {
+    setBatchRevision(null)
+    if (!report?.pending_revision || report.pending_revision !== batchRevision) return
+    await action(async () => {
+      publish(await api.request('dock.applyPending', {instance, revision: report.revision, pending_revision: batchRevision}))
+    })
+  }
   function fieldValue(key: string, value: unknown): string {
     if (key === 'full_star') return ui(value === true ? 'analysis.fullStarYes' : value === false ? 'analysis.fullStarNo' : 'analysis.unknownValue')
     if (key === 'skills' && Array.isArray(value)) return value.map(skillLevelLabel).join(' · ')
@@ -158,14 +170,28 @@ export function ScanUpdate({instance, report, locked, onReport, onBusy}: {instan
     </PanelBody></Panel>
     <Panel><PanelHeading title={`2. ${ui('analysis.progress')}`}/><PanelBody className="scan-panel-body"><p role="status">{scanning ? ui('mind.scanInProgress') : pending.length ? ui('analysis.received') : reading ? ui('analysis.readSaved') : progress || ui('analysis.empty')}</p><p>{ui('analysis.readCount')}: {reading?.observed_count ?? '—'} · {ui('analysis.review')}: {reading?.review_count ?? '—'} · {ui(reading?.complete ? 'analysis.complete' : 'analysis.partial')}</p>{reading && <p>{ui('analysis.time')}: {reading.updated_at} · {reading.source === 'overwrite' ? ui('analysis.overwriteScan') : reading.source}</p>}<p>{ui('analysis.confirmedCount')}: {report?.ships.length ?? 0} · {ui('analysis.pendingCount')}: {pending.length}</p></PanelBody></Panel>
     <Panel><PanelHeading title={`3. ${ui('analysis.pending')}`}/><PanelBody className="scan-panel-body">{!overwrite && <p>{ui('analysis.pendingHint')}</p>}
-      <p>{Object.entries(operationLabels).map(([operation, label]) => `${ui(label)}: ${pending.filter(item => item.operation === operation).length}`).join(' · ')}</p>
-      <div className="mind-toolbar"><Button disabled={disabled || !safe.length} onClick={() => void review(true, safe)}>{ui('analysis.safeAccept')} ({safe.length})</Button><Button variant="outline" disabled={disabled || !pending.length} onClick={() => void review(false, pending)}>{ui('analysis.rejectAll')}</Button></div>
-      {!pending.length && <p>{ui('analysis.noPending')}</p>}
-      {pending.map(item => <article className="ledger-difference" key={item.id}><h3>{item.name || ui(item.kind === 'technology' ? 'analysis.technologyKind' : item.kind === 'nation' ? 'analysis.nationKind' : 'analysis.shipKind')} · {ui(operationLabels[item.operation])}</h3><p>{ui('analysis.before')}: {text(item.before)}</p><p>{ui('analysis.after')}: {text(item.after)}</p>
-        {item.operation === 'resolve' && <label>{ui('analysis.target')}<Select disabled={disabled} value={targets[item.id] || '__choose__'} onValueChange={value => setTargets({...targets, [item.id]: value === '__choose__' ? '' : value})}><SelectTrigger aria-label={`${ui('analysis.target')} ${item.id}`}><SelectValue/></SelectTrigger><SelectContent><SelectItem value="__choose__">{ui('analysis.chooseTarget')}</SelectItem><SelectItem value="new">{ui('analysis.addAsNew')}</SelectItem>{item.candidates.map(candidate => <SelectItem key={candidate.id} value={String(candidate.id)}>{candidate.name} #{candidate.id} · Lv.{candidate.level}</SelectItem>)}</SelectContent></Select></label>}
-        {item.operation === 'remove' && <p>{ui('analysis.retireHint')}</p>}
-        <Button disabled={disabled || item.operation === 'resolve' && !targets[item.id]} aria-label={`${ui('analysis.accept')} ${item.id}`} onClick={() => {if (item.operation === 'remove' && removal !== item.id) setRemoval(item.id); else void review(true, [item])}}>{ui(item.operation === 'remove' && removal === item.id ? 'analysis.retireConfirm' : 'analysis.accept')}</Button>{' '}<Button variant="outline" disabled={disabled} onClick={() => void review(false, [item])}>{ui('analysis.reject')}</Button>
-      </article>)}
+      <p>{(Object.keys(counts) as (keyof typeof counts)[]).map(operation => `${ui(operationLabels[operation])}: ${counts[operation]}`).join(' · ')}</p>
+      <div className="mind-toolbar">
+        {counts.remove > 0 && <Button disabled={disabled} onClick={() => setBatchRevision(report?.pending_revision ?? null)}>{ui('analysis.applyPending')} ({batchCount})</Button>}
+        {(safe.length > 0 || counts.remove === 0) && <Button variant={counts.remove ? 'outline' : 'default'} disabled={disabled || !safe.length} onClick={() => void review(true, safe)}>{ui('analysis.safeAccept')} ({safe.length})</Button>}
+        <Button variant="outline" disabled={disabled || !pending.length} onClick={() => void review(false, pending)}>{ui('analysis.rejectAll')}</Button>
+      </div>
+      {batchRevision !== null && batchRevision === report?.pending_revision && <Modal title={ui('analysis.applyPending')} onClose={() => setBatchRevision(null)}>
+        <p>{ui('analysis.applyPendingHint')}</p>
+        <p>{ui('analysis.operationAdd')} {counts.add} · {ui('analysis.operationUpdate')} {counts.update} · {ui('analysis.operationRemove')} {counts.remove}</p>
+        <ActionGroup><Button variant="outline" onClick={() => setBatchRevision(null)}>{ui('common.cancel')}</Button>
+          <Button variant="destructive" disabled={disabled} onClick={() => void applyPending()}>{ui('analysis.confirmApplyPending')}</Button></ActionGroup>
+      </Modal>}
+      {pending.length ? <FleetVirtualList items={pending} rowHeight={170} label={ui('analysis.pending')} renderItem={item =>
+        <article className="ledger-difference" key={item.id}>
+          <h3>{item.name || ui(item.kind === 'technology' ? 'analysis.technologyKind' : item.kind === 'nation' ? 'analysis.nationKind' : 'analysis.shipKind')} · {ui(operationLabels[item.operation])}</h3>
+          <p>{ui('analysis.before')}: {text(item.before)}</p>
+          <p>{ui('analysis.after')}: {text(item.after)}</p>
+          {item.operation === 'resolve' && <label>{ui('analysis.target')}<Select disabled={disabled} value={targets[item.id] || '__choose__'} onValueChange={value => setTargets({...targets, [item.id]: value === '__choose__' ? '' : value})}><SelectTrigger aria-label={`${ui('analysis.target')} ${item.id}`}><SelectValue/></SelectTrigger><SelectContent><SelectItem value="__choose__">{ui('analysis.chooseTarget')}</SelectItem><SelectItem value="new">{ui('analysis.addAsNew')}</SelectItem>{item.candidates.map(candidate => <SelectItem key={candidate.id} value={String(candidate.id)}>{candidate.name} #{candidate.id} · Lv.{candidate.level}</SelectItem>)}</SelectContent></Select></label>}
+          {item.operation === 'remove' && <p>{ui('analysis.retireHint')}</p>}
+          <Button disabled={disabled || item.operation === 'resolve' && !targets[item.id]} aria-label={`${ui('analysis.accept')} ${item.id}`} onClick={() => {if (item.operation === 'remove' && removal !== item.id) setRemoval(item.id); else void review(true, [item])}}>{ui(item.operation === 'remove' && removal === item.id ? 'analysis.retireConfirm' : 'analysis.accept')}</Button>{' '}
+          <Button variant="outline" disabled={disabled} onClick={() => void review(false, [item])}>{ui('analysis.reject')}</Button>
+        </article>}/> : <p>{ui('analysis.noPending')}</p>}
     </PanelBody></Panel>
   </div>
 }

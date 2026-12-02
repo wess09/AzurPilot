@@ -407,8 +407,9 @@ class FleetDatabase:
                 self._initialize_technology(connection)
                 self._touch(connection)
 
-    def _differences(self, connection):
-        cards = {row['id']: row for row in self._cards(connection)}
+    def _differences(self, connection, cards=None):
+        if cards is None:
+            cards = {row['id']: row for row in self._cards(connection)}
         output = []
         for row in self._rows(connection, 'SELECT * FROM pending_ships ORDER BY id'):
             values = self._decode_card(row)
@@ -430,10 +431,12 @@ class FleetDatabase:
                 if operation == 'update':
                     operation = 'resolve'
                 delta = fields or list(ledger.CARD_FIELDS)
-            eligible = {value[0] for value in connection.execute(
-                'SELECT ship_id FROM pending_targets WHERE proposal_id=?', (row['id'],))}
-            candidates = [dict(id=value['id'], name=value['name'], level=value['level']) for value in cards.values()
-                          if value['id'] in eligible and value['group_type'] == values['group_type']]
+            candidates = []
+            if operation == 'resolve':
+                eligible = {value[0] for value in connection.execute(
+                    'SELECT ship_id FROM pending_targets WHERE proposal_id=?', (row['id'],))}
+                candidates = [dict(id=value['id'], name=value['name'], level=value['level']) for value in cards.values()
+                              if value['id'] in eligible and value['group_type'] == values['group_type']]
             output.append(dict(id=f'ship:{row["id"]}', kind='ship', operation=operation, ship_id=row['ship_id'],
                                group_type=values['group_type'], name=values['name'], before=before,
                                after=None if operation == 'remove' else values, fields=delta,
@@ -563,12 +566,15 @@ class FleetDatabase:
                         nations=payload['nations'], source='legacy', updated_at=self._now())
             connection.execute('UPDATE fleet_info SET imported_at=? WHERE id=1', (self._now(),))
 
-    def review(self, decisions, expected_revision, pending_revision):
+    def review(self, decisions, expected_revision, pending_revision, *, apply_unambiguous=False):
         with self._transaction() as connection:
             self._check_revision(connection, expected_revision)
             if pending_revision is None or self._info(connection)['pending_revision'] != pending_revision:
                 raise FleetDatabaseConflict('待采纳数据已变化，请重新载入')
-            differences = {row['id']: row for row in self._differences(connection)}
+            cards = {row['id']: row for row in self._cards(connection)}
+            differences = {row['id']: row for row in self._differences(connection, cards)}
+            if apply_unambiguous:
+                decisions = [dict(id=key, accept=True) for key, row in differences.items() if row['operation'] != 'resolve']
             seen, used_targets, accepted, accepted_ship = set(), set(), False, False
             for decision in decisions:
                 key = decision['id']
@@ -579,7 +585,7 @@ class FleetDatabase:
                     raise ValueError('必须明确选择采纳或忽略')
                 row = differences[key]
                 if decision['accept']:
-                    if row['operation'] == 'remove' and len(decisions) != 1:
+                    if row['operation'] == 'remove' and len(decisions) != 1 and not apply_unambiguous:
                         raise ValueError('移除建议必须单独确认，不能批量采纳')
                     accepted = True
                     if row['kind'] == 'ship':
@@ -604,7 +610,7 @@ class FleetDatabase:
                         elif target is None:
                             self._insert_card(connection, ledger.card(row['after']))
                         else:
-                            current = next((item for item in self._cards(connection) if item['id'] == target), None)
+                            current = cards.get(target)
                             if current is None:
                                 raise FleetDatabaseConflict('目标舰船已被修改，请重新载入')
                             pending = self._rows(connection, 'SELECT fields FROM pending_ships WHERE id=?', (int(key.split(':')[1]),))[0]

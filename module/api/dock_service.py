@@ -70,6 +70,12 @@ class DockService:
             database.review(decisions, expected_revision, pending_revision)
         return self.report(instance)
 
+    def apply_pending(self, instance, expected_revision, pending_revision):
+        """Apply every unambiguous pending difference after batch confirmation."""
+        with self._mutation(instance, '批量应用失败') as database:
+            database.review([], expected_revision, pending_revision, apply_unambiguous=True)
+        return self.report(instance)
+
     def stage_import(self, instance, expected_revision, ships):
         """将导入的舰船及已提供的详情字段送入待确认流程。"""
         with self._mutation(instance, '导入数据无效') as database:

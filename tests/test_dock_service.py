@@ -159,6 +159,36 @@ class SharedAnalysisTests(unittest.TestCase):
         self.assertFalse(reopened['scan_attributes'] or reopened['scan_skills'])
         self.assertTrue(reopened['overwrite_scan'])
 
+    def test_batch_applies_retirements_and_updates_without_guessing_duplicate_targets(self):
+        name = 'testpilot'
+        router = Router(self.configs, Mock())
+        database = FleetDatabase(self.configs.path(name))
+        ships = [dict(name='杜威', group_type=10102, level=100) for _ in range(1902)]
+        ships.extend([dict(name='拉菲', group_type=10117, level=level) for level in (100, 110)])
+        ships.append(dict(name='卡辛', group_type=10103, level=100))
+        saved = self.dock.patch(name, self.dock.report(name)['revision'], ships)
+        scan = dock_data.build_snapshot([
+            dict(name='卡辛', group_type=10103, level=110),
+            dict(name='拉菲', group_type=10117, level=115),
+            dict(name='贝尔法斯特', group_type=20212, level=125),
+        ], min_level=1, max_level=125, reached_bottom=True, filters_clear=True,
+            physical_count=3, expected_count=3, updated_at='2026-12-02T00:00:00')
+        database.save_scan(scan, saved['revision'])
+        report = self.dock.report(name)
+        self.assertEqual(sum(row['operation'] == 'remove' for row in report['pending_changes']), 1902)
+        params = dict(instance=name, revision=report['revision'], pending_revision=report['pending_revision'])
+        with self.assertRaises(ApiError) as error:
+            router.dispatch('dock.applyPending', dict(params, pending_revision='0' * 64))
+        self.assertEqual(error.exception.code, 'CONFLICT')
+        self.assertEqual(len(self.dock.report(name)['ships']), 1905)
+
+        applied = router.dispatch('dock.applyPending', params)
+        self.assertCountEqual([(ship['name'], ship['level']) for ship in applied['ships']],
+                              [('卡辛', 110), ('拉菲', 100), ('拉菲', 110), ('贝尔法斯特', 125)])
+        self.assertEqual([row['operation'] for row in applied['pending_changes']], ['resolve'])
+        self.assertEqual(len(applied['pending_changes'][0]['candidates']), 2)
+        self.assertTrue(database.load()['technology']['progress']['10102']['owned'])
+
     def test_detail_contract_validates_json_and_import_preserves_observed_fields(self):
         name = 'testpilot'
         router = Router(self.configs, Mock())

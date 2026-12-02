@@ -1215,6 +1215,39 @@
         "type": "object"
       }
     },
+    "dock.applyPending": {
+      "mutates": true,
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "instance": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Instance",
+            "type": "string"
+          },
+          "revision": {
+            "maxLength": 64,
+            "minLength": 64,
+            "title": "Revision",
+            "type": "string"
+          },
+          "pending_revision": {
+            "maxLength": 64,
+            "minLength": 64,
+            "title": "Pending Revision",
+            "type": "string"
+          }
+        },
+        "required": [
+          "instance",
+          "revision",
+          "pending_revision"
+        ],
+        "title": "DockPendingParams",
+        "type": "object"
+      }
+    },
     "mind.catalog": {
       "mutates": false,
       "params": {

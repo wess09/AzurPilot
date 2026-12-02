@@ -215,9 +215,12 @@ class DockReviewDecision(Params):
     ship_id: StrictInt | None = Field(default=None, ge=1)
 
 
-class DockReviewParams(InstanceParams):
+class DockPendingParams(InstanceParams):
     revision: StrictStr = Field(min_length=64, max_length=64)
     pending_revision: StrictStr = Field(min_length=64, max_length=64)
+
+
+class DockReviewParams(DockPendingParams):
     decisions: list[DockReviewDecision] = Field(min_length=1, max_length=10000)
 
 

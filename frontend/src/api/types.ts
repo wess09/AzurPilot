@@ -219,6 +219,7 @@ export interface Results {
   'dock.importLegacy': DockReport
   'dock.patch': DockReport
   'dock.review': DockReport
+  'dock.applyPending': DockReport
   'dock.stageImport': DockReport
   'launcher.status': LauncherStatus
   'launcher.autostart.set': {commandId: string; status: 'pending'}

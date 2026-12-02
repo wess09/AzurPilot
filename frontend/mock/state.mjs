@@ -100,7 +100,7 @@ export function createMockState({ empty = false } = {}) {
   function fleetStatePython(action, params) {
     const output = mindPython(action, {...params, state: fleetStates.get(params.instance),
       config: get(params.instance).values})
-    if (['tech.patch', 'tech.mergeShips', 'dock.patch', 'dock.review', 'dock.importLegacy', 'dock.stageImport'].includes(action)) fleetStates.set(params.instance, output.state)
+    if (['tech.patch', 'tech.mergeShips', 'dock.patch', 'dock.review', 'dock.applyPending', 'dock.importLegacy', 'dock.stageImport'].includes(action)) fleetStates.set(params.instance, output.state)
     if (action === 'dock.importLegacy') get(params.instance).values = output.config
     return output.result
   }
@@ -651,6 +651,7 @@ export function createMockState({ empty = false } = {}) {
       case 'dock.importLegacy': return fleetStatePython('dock.importLegacy', params)
       case 'dock.patch': return fleetStatePython('dock.patch', params)
       case 'dock.review': return fleetStatePython('dock.review', params)
+      case 'dock.applyPending': return fleetStatePython('dock.applyPending', params)
       case 'dock.stageImport': return fleetStatePython('dock.stageImport', params)
       case 'mind.catalog': return mindPython('catalog', params)
       case 'fleetTech.catalog': return fleetPython('catalog', params)
