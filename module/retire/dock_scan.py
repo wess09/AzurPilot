@@ -213,7 +213,9 @@ class DockScan(Dock):
         normal = special = None
         for _ in self.loop(timeout=20):
             if self.appear(DOCK_CAPACITY_NORMAL):
-                count, remaining, capacity = OCR_DOCK_AMOUNT.ocr(self.device.image, clamp=False)
+                # 只读容量数字，左侧标签的笔画容易被当成额外数字。
+                counter = self.device.image[17:41, 494:590]
+                count, remaining, capacity = OCR_DOCK_AMOUNT.ocr([counter], direct_ocr=True, clamp=False)
                 if capacity > 0 and count >= 0 and count + remaining == capacity:
                     normal = count
                 if normal is not None and special is not None:
