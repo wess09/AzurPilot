@@ -4,6 +4,14 @@
 
 /** zh-CN 源字典：键集以它为准，其余语言包按同一键集补齐。 */
 export const analysisZhCN = {
+  'analysis.view': '显示方式',
+  'analysis.cardsView': '角色卡',
+  'analysis.tableView': '表格',
+  'analysis.sort': '排序依据',
+  'analysis.ascending': '升序',
+  'analysis.descending': '降序',
+  'analysis.editCard': '编辑舰船',
+  'analysis.cardHint': '点击编辑舰船，在弹窗中修改并保存。',
   'analysis.exportJson': '导出舰船 JSON',
   'analysis.exportHint': '导出当前已保存的舰船数据，待确认差异单独保留，不会自动采纳。',
   'analysis.readCount': '本次读取舰船',
@@ -128,6 +136,14 @@ export const analysisZhCN = {
 }
 /** 英文文案，键集与中文版一致。 */
 export const analysisEnUS: Record<keyof typeof analysisZhCN, string> = {
+  'analysis.view': 'View',
+  'analysis.cardsView': 'Character cards',
+  'analysis.tableView': 'Table',
+  'analysis.sort': 'Sort by',
+  'analysis.ascending': 'Ascending',
+  'analysis.descending': 'Descending',
+  'analysis.editCard': 'Edit ship',
+  'analysis.cardHint': 'Select Edit ship to make and save changes in a dialog.',
   'analysis.exportJson': 'Export ships as JSON',
   'analysis.exportHint': 'Export saved ship data with pending changes kept separately. Exporting does not accept changes.',
   'analysis.readCount': 'Ships read',
@@ -252,6 +268,14 @@ export const analysisEnUS: Record<keyof typeof analysisZhCN, string> = {
 }
 /** 繁体中文文案，键集与中文版一致。 */
 export const analysisZhTW: Record<keyof typeof analysisZhCN, string> = {
+  'analysis.view': '顯示方式',
+  'analysis.cardsView': '角色卡',
+  'analysis.tableView': '表格',
+  'analysis.sort': '排序依據',
+  'analysis.ascending': '升冪',
+  'analysis.descending': '降冪',
+  'analysis.editCard': '編輯艦船',
+  'analysis.cardHint': '點擊編輯艦船，在彈窗中修改並儲存。',
   'analysis.exportJson': '匯出艦船 JSON',
   'analysis.exportHint': '匯出目前已儲存的艦船資料，待確認差異另外保留，不會自動採納。',
   'analysis.readCount': '本次读取舰船',
@@ -376,6 +400,14 @@ export const analysisZhTW: Record<keyof typeof analysisZhCN, string> = {
 }
 /** 日文文案，键集与中文版一致。 */
 export const analysisJaJP: Record<keyof typeof analysisZhCN, string> = {
+  'analysis.view': '表示方法',
+  'analysis.cardsView': 'キャラクターカード',
+  'analysis.tableView': 'テーブル',
+  'analysis.sort': '並べ替え',
+  'analysis.ascending': '昇順',
+  'analysis.descending': '降順',
+  'analysis.editCard': '艦船を編集',
+  'analysis.cardHint': '「艦船を編集」からダイアログを開き、変更を保存できます。',
   'analysis.exportJson': '艦船 JSON をエクスポート',
   'analysis.exportHint': '保存済みの艦船データを出力し、未確認の変更は別に保持します。変更は自動で承認されません。',
   'analysis.readCount': 'Ships read',
@@ -393,7 +425,7 @@ export const analysisJaJP: Record<keyof typeof analysisZhCN, string> = {
   'analysis.fullStarRule': '保存時に確定：Lv.70未満は最大突破未達、通常艦船のLv.100以上は最大突破済み。',
   'analysis.form': 'Form',
   'analysis.base': 'Base',
-  'analysis.retrofit': 'Retrofit',
+  'analysis.retrofit': '改造',
   'analysis.retireHint': 'Removing a current ship retains cumulative technology progress. Click again to confirm.',
   'analysis.retireConfirm': 'Confirm removal',
   'analysis.batch': 'Batch selection',

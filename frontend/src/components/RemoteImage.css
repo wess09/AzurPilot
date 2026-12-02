@@ -1,0 +1,12 @@
+/* Remote images add wait feedback; the app-wide image lifecycle handles every image's reveal. */
+.remote-image { display: inline-flex; position: relative; overflow: hidden; isolation: isolate; vertical-align: middle; }
+.remote-image-cover { position: absolute; inset: 0; }
+.remote-image::before { content: ''; position: absolute; inset: 0; pointer-events: none; background: var(--theme-surface-muted); transition: opacity var(--dur-1, 240ms) var(--ease-decelerate); }
+.remote-image > img { display: block; }
+.remote-image[data-image-state=error] > img { visibility: hidden; }
+.remote-image[data-image-state=loaded]::before { opacity: 0; }
+.remote-image-loader, .remote-image-error { position: absolute; inset: 0; margin: auto; width: min(24px, 60%); height: min(24px, 60%); color: var(--theme-muted); }
+@media (prefers-reduced-motion: reduce) {
+  .remote-image-loader { animation: none; }
+  .remote-image::before { transition: none; }
+}

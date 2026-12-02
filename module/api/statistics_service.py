@@ -211,16 +211,16 @@ def _trend_window(selected: datetime, now: datetime, period: str, days: int) -> 
 @configured_database
 def report(configs, instance: str, category: str, month: str, days: int, period: str,
            research_series: int = 0, research_scope: str = 'series', loot_task: str = None,
-           include_series: bool = True) -> dict:
+           include_series: bool = True, storage_item: str = None) -> dict:
     """生成并获取指定维度的统计报表。"""
     configs.path(instance)
     return _report(configs, instance, category, month, days, period,
-                   research_series, research_scope, loot_task, include_series)
+                   research_series, research_scope, loot_task, include_series, storage_item)
 
 
 def _report(configs, instance: str, category: str, month: str, days: int, period: str,
             research_series: int = 0, research_scope: str = 'series', loot_task: str = None,
-            include_series: bool = True) -> dict:
+            include_series: bool = True, storage_item: str = None) -> dict:
     """生成并获取指定维度的统计报表。
 
     支持资源变动趋势、大世界运营、委托收益、舰船经验以及科研和大世界掉落明细。
@@ -235,6 +235,7 @@ def _report(configs, instance: str, category: str, month: str, days: int, period
         research_series: 科研期数过滤编号。
         research_scope: 科研口径范围（series, consumable 等）。
         loot_task: 掉落所属任务过滤名称。
+        storage_item: 仓库物品图标标识；指定后只读取该物品的库存和历史。
 
     Returns:
         dict: 统计报表数据字典，包含 metrics 指标、series 时间序列、tables 表格及 notes 备注。
@@ -268,16 +269,21 @@ def _report(configs, instance: str, category: str, month: str, days: int, period
         catalog = StorageCatalog()
         database = getattr(configs, 'database', None) or get_database(Path(configs.path(instance)).parent)
         snapshot = latest_snapshot(instance, database=database)
-        icons = {item['id']: 'storage:' + item['templates'][0].removeprefix('assets/stats/').removesuffix('.png')
-                 for item in catalog.items}
+        if catalog.full:
+            icons = {item['id']: 'storage:templates/' + item['warehouse_template'] for item in catalog.items}
+        else:
+            icons = {item['id']: 'storage:' + item['templates'][0].removeprefix('assets/stats/').removesuffix('.png')
+                     for item in catalog.items}
         if snapshot is None:
             result['notes'].append('尚未运行仓库统计任务。运行并完成完整扫描后才会更新物品数量。')
             items = [dict(item, amount=None) for item in catalog.items]
         else:
-            items = snapshot['items']
+            items = catalog.merge_items(snapshot['items'])
             result['notes'].append(f"最近完整扫描：{snapshot['finished_at']}；服务器：{snapshot['server']}；复核 {snapshot['pages']} 页。")
             if snapshot['catalog_version'] != catalog.version:
                 result['notes'].append('模板目录已更新，当前显示上次扫描结果，请重新运行仓库统计任务。')
+        if storage_item:
+            items = [item for item in items if icons.get(item['id']) == storage_item]
         result['notes'].append('刷新只读取已有快照；未发现的物品显示“未发现”，不把无法确认的数量当成 0。')
         result['tables'] = [table('仓库物品', ['图标', '物品', '分类', '数量', '状态'],
             [[icons.get(item['id'], ''), item['name'], item['group'], item['amount'],
@@ -286,13 +292,21 @@ def _report(configs, instance: str, category: str, month: str, days: int, period
         result['tables'][0]['note'] = ' '.join(result['notes'])
         if include_series:
             start, end = _trend_window(selected, now, period, days)
+            item_ids = None
+            if storage_item:
+                selected_ids = {item['id'] for item in items}
+                item_ids = sorted(selected_ids | {alias for alias, target in catalog.aliases.items()
+                                                  if target in selected_ids})
             rows = (get_storage_timeline(instance, since=start.isoformat(sep=' '), until=end.isoformat(sep=' '),
-                                         through_id=snapshot['id'], database=database) if snapshot else [])
+                                         through_id=snapshot['id'], item_ids=item_ids, database=database) if snapshot else [])
+            rows = catalog.merge_timeline(rows)
             if len(rows) > 50000:
                 rows = rows[-50000:]
                 result['notes'].append('记录超过 50,000 条，当前展示最近 50,000 条，请缩短时间范围查看细节。')
-            result['series'] = [dict(series(rows, item['id'], item['name']), icon=icons[item['id']])
-                                for item in catalog.items]
+            series_items = items if catalog.full and snapshot is not None else catalog.items
+            result['series'] = [dict(series(rows, item['id'], item['name']), icon=icons.get(item['id'], ''))
+                                for item in series_items if storage_item or not catalog.full or item['id'] in catalog.tracked_ids
+                                or item.get('amount') is not None]
             result['notes'].append('趋势与原始记录只包含成功扫描中已确认的数量；未发现的物品不补为零。')
         return result
 

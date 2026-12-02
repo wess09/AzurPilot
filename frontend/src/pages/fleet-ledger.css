@@ -19,3 +19,68 @@
 .fleet-ledger .ledger-filters > summary { cursor: pointer; color: var(--theme-accent); font-weight: 600; }
 .fleet-ledger .ledger-filters[open] > summary { margin-bottom: 8px; }
 .ledger-level-range label { flex-wrap: wrap; max-width: 100%; }
+
+.ledger-view-toolbar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
+.fleet-ledger, .ledger-edit-modal { -webkit-user-select: none; user-select: none; }
+.fleet-ledger input, .fleet-ledger textarea, .ledger-edit-modal input, .ledger-edit-modal textarea { -webkit-user-select: text; user-select: text; }
+.ledger-card-image-placeholder { background: var(--theme-surface-muted); }
+.ledger-table-wrap td.ft-name:has(> small) > input { width: calc(100% - 56px); }
+.ledger-table-wrap tr[data-virtual-spacer] { border: 0; }
+.fleet-ledger img, .ledger-edit-modal img { user-select: none; -webkit-user-drag: none; }
+.ledger-ship-card { min-width: 0; overflow: hidden; background: var(--theme-inset-bg); border-radius: var(--theme-radius-card); }
+.ledger-ship-card.ledger-selected { outline: 2px solid var(--theme-focus); outline-offset: -2px; }
+.ledger-ship-card.ledger-modified { box-shadow: inset 0 -3px var(--theme-warning); }
+.ledger-ship-card.ledger-deleted > :not(.ledger-card-edit-button) { opacity: .5; }
+.ledger-card-art { position: relative; aspect-ratio: 184 / 224; overflow: hidden; isolation: isolate; }
+.ledger-card-background { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.ledger-card-portrait { position: relative; width: 100%; height: 100%; object-fit: cover; object-position: center top; }
+.ledger-card-nation { position: absolute; top: 8%; left: 12%; width: 100%; height: 92%; object-fit: contain; filter: brightness(0); opacity: .22; pointer-events: none; }
+.ledger-card-topline { position: absolute; inset: 8px 8px auto; display: flex; align-items: start; justify-content: space-between; gap: 8px; }
+.ledger-card-rarity { width: auto; height: 40px; max-width: 72px; object-fit: contain; filter: drop-shadow(0 1px 2px rgb(0 0 0 / .4)); }
+.ledger-card-topline [role=checkbox] { background: var(--theme-surface-bg); }
+.ledger-card-art-footer { position: absolute; inset: auto 0 0; display: flex; align-items: end; justify-content: space-between; gap: 8px; padding: 24px 12px 8px; color: white; background: linear-gradient(transparent, rgb(0 0 0 / .72)); }
+.ledger-card-level { display: flex; align-items: baseline; gap: 4px; font-size: var(--fleet-font-metric, 24px); font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.ledger-card-level small { font-size: var(--fleet-font-note, 12px); }
+.ledger-card-form { flex-shrink: 0; width: 32px; height: 32px; object-fit: contain; }
+.ledger-card-form-en { width: 76px; max-width: calc(100% - 64px); height: 24px; }
+.ledger-card-body { position: relative; isolation: isolate; display: grid; gap: 8px; padding: 12px; }
+.ledger-card-watermark { position: absolute; top: 0; left: 24%; width: 84%; height: 116%; z-index: -1; object-fit: contain; object-position: right center; filter: brightness(0); opacity: .06; pointer-events: none; }
+.dark .ledger-card-watermark { filter: brightness(0) invert(1); }
+.fleet-analysis .ledger-card-body h3 { margin: 0; font-size: var(--fleet-font-heading, 15px); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ledger-card-identity { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; color: var(--theme-muted); font-size: var(--fleet-font-note, 12px); }
+.ledger-card-identity img { flex-shrink: 0; object-fit: contain; }
+.ledger-card-identity span + span::before { content: '·'; margin-right: 4px; }
+.ledger-card-record { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px; font-size: var(--fleet-font-note, 12px); }
+.ledger-card-record small { color: var(--theme-muted); font-variant-numeric: tabular-nums; }
+.ledger-card-review { color: var(--theme-warning); font-weight: 600; }
+.ledger-card-star { margin: 0; color: var(--theme-muted); font-size: var(--fleet-font-note, 12px); }
+.ledger-card-edit-button { width: 100%; height: auto; min-height: 36px; padding: 8px 12px; border-top: 1px solid var(--theme-border); border-radius: 0; color: var(--theme-accent); }
+.ledger-edit-modal { gap: 24px; }
+.ledger-edit-form { display: grid; gap: 20px; }
+.ledger-edit-identity { display: flex; align-items: center; gap: 16px; min-width: 0; }
+.ledger-edit-portrait { position: relative; width: 64px; height: 80px; flex-shrink: 0; overflow: hidden; border-radius: var(--theme-radius-control); background-size: cover; }
+.ledger-edit-portrait img { width: 100%; height: 100%; object-fit: cover; object-position: center top; }
+.ledger-edit-identity-text { display: grid; gap: 8px; min-width: 0; }
+.ledger-edit-identity-text strong { font-size: 20px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+.ledger-edit-identity-text > div { display: flex; align-items: center; gap: 4px; font-size: 13px; color: var(--theme-muted); }
+.ledger-edit-identity-text > div img { flex-shrink: 0; }
+.ledger-edit-identity-text small { color: var(--theme-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.ledger-edit-field { display: grid; gap: 8px; min-width: 0; }
+.ledger-edit-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.ledger-edit-field input, .ledger-edit-field [data-slot=select-trigger] { width: 100%; min-width: 0; }
+.ledger-edit-review { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.ledger-edit-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; border-top: 1px solid var(--theme-border); padding-top: 16px; }
+.ledger-edit-actions > div { margin-right: auto; }
+.ledger-edit-delete { color: var(--theme-danger); }
+@media (max-width: 480px) {
+  .ledger-edit-modal { padding: 20px; }
+  .ledger-edit-form { gap: 16px; }
+  .ledger-edit-columns { gap: 12px; }
+}
+@container (max-width: 480px) {
+  .ledger-card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .ledger-card-body { padding: 8px; }
+}
+@container (max-width: 260px) {
+  .ledger-card-grid { grid-template-columns: minmax(0, 1fr); }
+}

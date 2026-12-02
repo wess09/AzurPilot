@@ -162,7 +162,8 @@ export function Statistics() {
     }
   }, [draggingKey, layout, data])
 
-  const cardContext = {ui, layout, editMode, dropTarget, draggingKey, setDraggingKey, applyLayout, spaceKeysOf, showKey, moveCard, hideKey, junctionButton, expandedChart, toggleExpanded, zeroBase, setZeroBase, rawTableOf, tableSettings, StatisticsChart}
+  const historyControls = <div className="statistics-controls period-controls">{rangeControls}{hints}</div>
+  const cardContext = {ui, layout, editMode, dropTarget, draggingKey, setDraggingKey, applyLayout, spaceKeysOf, showKey, moveCard, hideKey, junctionButton, expandedChart, toggleExpanded, zeroBase, setZeroBase, rawTableOf, tableSettings, StatisticsChart, historyRange: {days, month, period}, historyControls}
   const content = <>
     <div ref={toolbarRef} className={`statistics-toolbar-row${compactCategories ? ' is-compact' : ''}`}>
       <div className="statistics-category-measure" inert={compactCategories}>{categoryControl}</div>
@@ -170,7 +171,7 @@ export function Statistics() {
       {/* 动作按钮贴行尾，与左侧分类切换分居两端 */}
       {!management && <ActionGroup className="ml-auto">{actions}</ActionGroup>}
     </div>
-    {!management && <div className="statistics-controls period-controls">{rangeControls}{hints}</div>}
+    {!management && (category !== 'storage' || editMode) && <div className="statistics-controls period-controls">{rangeControls}{hints}</div>}
     {editMode && !management && <StatisticsEditConsole customized={customized} pages={fixedPageOrder.map(id => ({id, label: ui(categories[id]), enabled: isPageEnabled(layout, id)}))} onTogglePage={id => togglePage(id, !isPageEnabled(layout, id))} onReset={resetLayout}>
       {/* 顺序控件：一次挪一格，组合链整体挪动。 */}
       <div className="statistics-page-order">
@@ -204,7 +205,7 @@ export function Statistics() {
           return report ? renderCard(cardContext, page, pageView(page, report), report, key, view.ordered.indexOf(key), next) : null
         }
         return <Fragment key={head}>
-          {space.map(page => <CategorySection key={page} params={{instance, category: page, days, month, period, researchSeries, lootTask, includeSeries: pageNeedsSeries(layout, page)}} revision={revision}
+          {space.map(page => <CategorySection key={page} params={{instance, category: page, days, month, period, researchSeries, lootTask, includeSeries: page !== 'storage' && pageNeedsSeries(layout, page)}} revision={revision}
             onState={reportOf}/>)}
           <section className="statistics-page-section">
             <LoadBoundary ready={ready} error={error} retry={() => setRevision(value => value + 1)}>

@@ -13,11 +13,12 @@ from module.logger import logger
 from module.retire.assets import DOCK_CHECK, DOCK_EMPTY, DOCK_SEARCH_ACTIVE, DOCK_SEARCH_CLOSED
 from module.retire.dock import Dock
 from module.retire.fleet_emotion import learn_fleet_emotion, screenshot_window
-from module.runtime.fleet_formation import (CATEGORY_SLOTS, SLOT_CENTERS, SUBMARINE_SLOT_CENTERS, TYPE_BUTTON_AREAS,
+from module.runtime.fleet_formation import (CATEGORY_SLOTS, SLOT_CENTERS, SUBMARINE_SLOT_CENTERS,
     FormationCardMerger, FormationDetailScanner, FormationDockScanner, PortraitMatcher, VisualDockScanner,
     choose_portrait, combine_references, detail_occupied, detail_portraits, menu_area, selected_count_changed,
-    bottom_fleet_index, fleet_type_selected, selected_menu_fleet, selector_closed, slot_swap_plan, preserve_emotions,
+    bottom_fleet_index, fleet_menu_state, fleet_type_selected, selected_menu_fleet, selector_closed, slot_swap_plan, preserve_emotions,
     validate_position, validate_swap)
+from module.runtime.mind_recognition import top_dock_slots
 from module.ui.assets import BACK_ARROW, FLEET_CHECK
 from module.ui.page import page_fleet
 from module.ui.scroll import Scroll
@@ -29,10 +30,6 @@ PICKER_CONFIRM = Button((936, 641, 1109, 700), (80, 130, 190), (956, 651, 1090, 
 
 def position_button(area, name):
     return Button(area, (0, 0, 0), area, name=name)
-
-
-def fleet_type_button(fleet_type):
-    return position_button(TYPE_BUTTON_AREAS[fleet_type], f'{fleet_type}舰队类型')
 
 
 def fleet_menu_button(fleet_type):
@@ -92,7 +89,7 @@ class FleetManagement(Dock):
                 if self._formation_visible() and fleet_type_selected(self.device.image, fleet_type):
                     phase = 'open'
                 elif self._formation_visible() and click.reached():
-                    self.device.click(fleet_type_button(fleet_type))
+                    self.device.click(opener)
                     click.reset()
                 continue
             if phase == 'open':
@@ -190,34 +187,71 @@ class FleetManagement(Dock):
         raise FleetManagementError('未能从选船页返回编队')
 
     def _scan_fleet_enter(self, fleet, fleet_type='surface'):
-        """详情扫描按箭头顺序切队，以底部编号确认，不展开舰队列表。
+        """按左右箭头依次切换队伍；点箭头没反应时打开下拉菜单确认目标队伍是否未解锁。
+
+        Returns:
+            bool: 确认目标队已显示时为 True，菜单确认目标未解锁时为 False。
 
         Pages:
             in: page_fleet，编队视图
-            out: page_fleet，指定类型和编号的舰队
+            out: page_fleet，编队视图
         """
         validate_position(fleet, 1, fleet_type)
+        opposite = 'submarine' if fleet_type == 'surface' else 'surface'
+        opener = fleet_menu_button(fleet_type)
         type_requested = False
+        move_from = None
+        inspect_menu = closing_locked_menu = False
         click = Timer(2)
         settle = Timer(.5)
         for _ in self.loop(timeout=75):
-            if self._formation_visible():
-                if fleet_type_selected(self.device.image, fleet_type):
-                    current = bottom_fleet_index(self.device.image, fleet_type)
-                    if current == fleet:
-                        if settle.reached():
-                            logger.attr('详情采集舰队', f'{fleet_type}-{fleet}')
-                            return
-                        continue
-                    if current is not None and click.reached():
-                        self.device.click(FLEET_NEXT if current < fleet else FLEET_PREV)
-                        click.reset()
-                        # 队号可能先于动画更新，继续截图且至少等0.5秒再交给详情入口。
-                        settle.reset()
-                elif not type_requested:
-                    self.device.click(fleet_menu_button(fleet_type))
+            if not self._formation_visible():
+                continue
+            image = self.device.image
+            if not fleet_type_selected(image, fleet_type):
+                if not type_requested and fleet_type_selected(image, opposite) and click.reached():
+                    # 水面最后一个已解锁编号之后，右箭头会进入潜艇编队。
+                    inspect_menu = move_from is not None
+                    self.device.click(opener)
                     type_requested = True
+                    click.reset()
                     settle.reset()
+                continue
+            type_requested = False
+            if closing_locked_menu:
+                if selector_closed(image, fleet_type):
+                    logger.attr('舰队未解锁', f'{fleet_type}-{fleet}')
+                    return False
+                continue
+            if inspect_menu:
+                current, available = fleet_menu_state(image, fleet_type)
+                if current is not None and click.reached():
+                    closing_locked_menu = fleet not in available
+                    button = opener if closing_locked_menu else position_button(menu_area(fleet, fleet_type), f'第{fleet}舰队')
+                    self.device.click(button)
+                    inspect_menu = False
+                    move_from = None
+                    click.reset()
+                    settle.reset()
+                elif selector_closed(image, fleet_type) and click.reached():
+                    self.device.click(opener)
+                    click.reset()
+                continue
+            current = bottom_fleet_index(image, fleet_type)
+            if current == fleet:
+                if settle.reached():
+                    logger.attr('详情采集舰队', f'{fleet_type}-{fleet}')
+                    return True
+                continue
+            if current is not None and click.reached():
+                if current == move_from:
+                    inspect_menu = True
+                    continue
+                self.device.click(FLEET_NEXT if current < fleet else FLEET_PREV)
+                move_from = current
+                click.reset()
+                # 队号可能先于动画更新，继续截图且至少等0.5秒再交给详情入口。
+                settle.reset()
         raise FleetManagementError(f'未能从底部编号确认{fleet_type}第{fleet}舰队')
 
     def _capture_formation(self, fleet, fleet_type='surface', *, navigate=True):
@@ -293,12 +327,24 @@ class FleetManagement(Dock):
         # 原生滑块顶端有圆角留白；先向轨道外拖动一次，再以顶部像素确认，
         # 不用宽松百分比把靠近顶部的几行当作第一行。
         requested_top = False
+        short_layout = None
+        bottom = 720 if normal_dock else 627
         top_retry = Timer(2)
         for _ in self.loop(skip_first=False, timeout=15):
+            if self.appear(DOCK_EMPTY, offset=(20, 20)):
+                return
             thumb = np.flatnonzero(scroll.match_color(self))
-            if len(thumb) and thumb[0] <= 3 and requested_top:
+            if not len(thumb):
+                if self.appear(DOCK_CHECK, offset=(20, 20)):
+                    current = top_dock_slots(self.device.image, bottom)
+                    if current and current == short_layout:
+                        break
+                    short_layout = current
+                continue
+            short_layout = None
+            if thumb[0] <= 3 and requested_top:
                 break
-            if len(thumb) and top_retry.reached():
+            if top_retry.reached():
                 x = (scroll.area[0] + scroll.area[2]) // 2
                 y = scroll.area[1] + int(np.median(thumb))
                 self.device.swipe((x, y), (x, 1), name='编队候选回到顶部')
@@ -324,9 +370,14 @@ class FleetManagement(Dock):
                 continue
             try:
                 thumb = np.flatnonzero(scroll.match_color(self))
-                if not len(thumb):
+                if short_layout:
+                    current = top_dock_slots(pixels, bottom)
+                    if len(thumb) or current != short_layout:
+                        raise ValueError('船坞短列表的卡片数量发生变化，等待界面稳定')
+                    cards = scanner.scan(pixels, bottom=bottom, has_remove=False, layout=current)
+                elif not len(thumb):
                     raise ValueError('船坞滚动条未加载')
-                if normal_dock:
+                elif normal_dock:
                     cards = scanner.scan(pixels, bottom=720, has_remove=False)
                 else:
                     cards = scanner.scan(pixels, has_remove=thumb[0] <= 3)
@@ -350,6 +401,8 @@ class FleetManagement(Dock):
             if not windows_valid:
                 self._scan_window = None
             yield cards, merger.slots
+            if short_layout:
+                return
             first_y = min(y for _, y in merger.slots)
             last_y = max(y for _, y in merger.slots)
             if round((last_y - first_y) / 227) + 1 >= max_rows or thumb[-1] >= scroll.total - 3:
@@ -367,7 +420,9 @@ class FleetManagement(Dock):
         images = {}
         for cards, slots in self._dock_pages(scanner, max_rows=max_rows):
             for card in cards:
-                images[id(card)] = VisualDockScanner.portrait(self.device.image, card).copy()
+                # 第一页没看清编队徽标的卡片，可能会在翻到下一页重合时补全归属。
+                if card.fleet != 0:
+                    images[id(card)] = VisualDockScanner.portrait(self.device.image, card).copy()
         result = {}
         self._reference_portraits = {}
         for card, _ in slots:
@@ -423,13 +478,14 @@ class FleetManagement(Dock):
         self._level_prepared = False
         if update_emotion is None:
             update_emotion = self.config.cross_get('FleetInfo.FleetInfo.UpdateEmotion', True)
-        scanner = FormationDockScanner(update_emotion=update_emotion)
+        scanner = FormationDockScanner(update_emotion=update_emotion, fleets=range(1, 7))
         details = FormationDetailScanner()
         dock, windows, dock_portraits = {}, {}, {}
         if not self.device.has_cached_image:
             self.device.screenshot()
         self.ui_ensure(page_fleet)
-        if self._formation_visible() and fleet_type_selected(self.device.image, 'submarine'):
+        if self._formation_visible() and (fleet_type_selected(self.device.image, 'submarine')
+                or bottom_fleet_index(self.device.image) not in (None, 1)):
             self._scan_fleet_enter(1, 'surface')
         reset_first = self.dock_filter.reset_first
         try:
@@ -451,7 +507,8 @@ class FleetManagement(Dock):
             detail_images = {'surface': {}, 'submarine': {}}
             for fleet_type, count in (('surface', 6), ('submarine', 2)):
                 for fleet in range(1, count + 1):
-                    self._scan_fleet_enter(fleet, fleet_type)
+                    if self._scan_fleet_enter(fleet, fleet_type) is False:
+                        break
                     image, _, _ = self._capture_formation(fleet, fleet_type, navigate=False)
                     formations[fleet_type][fleet] = details.scan(image, fleet_type)
                     detail_images[fleet_type][fleet] = image

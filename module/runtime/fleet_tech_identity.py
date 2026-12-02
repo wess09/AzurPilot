@@ -86,7 +86,7 @@ class FleetTechIdentity:
         return sorted({gid for score, gid in ranked if score >= .55 and ranked[0][0] - score <= .05})
 
     def match(self, texts, frame_rarity='', *, ellipsis=False, meta_frame=False,
-              aviation=False, surface=False, fuzzy=False):
+              aviation=False, surface=False, fuzzy=False, portrait=None):
         reads = [name_key(text) for text in texts]
         require_meta = meta_frame or any(re.search(r'met[a-z0-9]?$', read) for read in reads)
         require_retrofit = any(read.endswith('改') for read in reads)
@@ -95,10 +95,9 @@ class FleetTechIdentity:
                              for read in reads if read.startswith('小'))
         require_child = any(read.startswith('小') for read in reads) and not ordinary_small
         require_ii = sum(read.endswith('ii') and read[:-2] in self.ii_families for read in reads) >= 2
-        if (not require_ii and any(read.endswith('i') and not self.names.get(read)
-                                  and read.rstrip('i') in self.ii_families
-                                  and not re.search(r'(?<!i)ii$', read) for read in reads)):
-            return None, '罗马后缀未确认，待核对'
+        roman_uncertain = (not require_ii and any(
+            read.endswith('i') and not self.names.get(read) and read.rstrip('i') in self.ii_families
+            and not re.search(r'(?<!i)ii$', read) for read in reads))
         exact = Counter((gid, retrofit) for read in reads for gid, retrofit in self.names.get(read, []))
 
         def eligible(gid, retrofit):
@@ -114,6 +113,24 @@ class FleetTechIdentity:
             if surface and not aviation and not set(row['scan_types']).intersection((4, 5, 13, 18)):
                 return False
             return True
+
+        if portrait is not None:
+            from module.runtime.ship_portraits import match_portrait
+            groups = set(self.candidates(texts, ellipsis=ellipsis))
+            if ellipsis or roman_uncertain:
+                for read in reads:
+                    stem = read.rstrip('i') if roman_uncertain and not self.names.get(read) else read
+                    groups.update(self.families.get(stem, ()))
+            candidates = {(gid, retrofit) for gid in groups
+                          for retrofit in (False, True)
+                          if (not retrofit or self.ships[gid]['retrofit_names']) and eligible(gid, retrofit)}
+            matched = match_portrait(portrait, candidates)
+            if matched is not None:
+                info = self._info(*matched)
+                return info, f'舰名结合立绘确认：{info["name"]}'
+            return None, '立绘匹配无法唯一区分候选舰船'
+        if roman_uncertain:
+            return None, '罗马后缀未确认，待核对'
 
         chosen = {(gid, retrofit) for gid, retrofit in exact if eligible(gid, retrofit)}
         if len({name_key(self.ships[gid]['name']) for gid, _ in chosen}) > 1 and frame_rarity:

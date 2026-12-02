@@ -12,14 +12,17 @@ from PIL import Image
 import module.config.server as server
 from module.base.timer import Timer
 from module.base.utils import color_similarity_2d
+from module.device.scroll_capture import scroll_capture_device
 from module.exception import GameStuckError, MindCalculatorScanError
 from module.logger import logger
 from module.retire.assets import DOCK_EMPTY, DOCK_SEARCH_ACTIVE, DOCK_SEARCH_CLOSED
 from module.retire.dock import CARD_GRIDS, DOCK_SCROLL, Dock
+from module.retire.dock_capture import capture
+from module.retire.dock_card_grid import COLUMN_LEFTS, ROW_PITCH, find_card_boxes
 from module.runtime import dock_data
 from module.runtime.fleet_database import FleetDatabase, FleetDatabaseConflict
 from module.runtime.fleet_tech_identity import FleetTechIdentity
-from module.runtime.mind_recognition import Card, ScanMerger, ScanPolicy, ScrollMotion, grid_rows, recognize_cards
+from module.runtime.mind_recognition import Card, ScanMerger, ScanPolicy, ScrollMotion, grid_rows, recognize_cards, top_dock_slots
 from module.ui.page import page_dock, page_main
 
 
@@ -40,9 +43,9 @@ class DockScan(Dock):
     def _make_merger(self):
         return ScanMerger(group_identity=True)
 
-    def _read_cards(self, image, source, names, levels):
+    def _read_cards(self, image, source, names, levels, *, card_layout=None):
         return recognize_cards(image, source, name_ocr=names, level_ocr=levels,
-                               identity=getattr(self, '_identity', None))
+                               identity=getattr(self, '_identity', None), card_layout=card_layout)
 
     def _check_scan_page(self, cards, at_bottom):
         """检查已加载行列；真实末页允许最后一排末尾不足七艘。"""
@@ -61,7 +64,7 @@ class DockScan(Dock):
             if self.appear(DOCK_SEARCH_CLOSED):
                 return
             if timeout.reached():
-                raise MindCalculatorScanError('未能确认船坞搜索已关闭，保留共享扫描数据')
+                raise MindCalculatorScanError('船坞搜索栏遮挡卡片')
             if self.appear_then_click(DOCK_SEARCH_ACTIVE, interval=2):
                 continue
             if self.handle_popup_confirm():
@@ -101,21 +104,18 @@ class DockScan(Dock):
         self._close_search()
         self.dock_reset()
         self.dock_sort_method_dsc_set(True)
-        expected_count, remaining, capacity = OCR_DOCK_AMOUNT.ocr(self.device.image)
-        if capacity <= 0 or not 0 <= expected_count <= capacity or remaining + expected_count != capacity:
+        # 船坞超容时游戏依然会显示所有船，计算总行数要用当前船数（分子）而不是容量上限。
+        expected_count, remaining, capacity = OCR_DOCK_AMOUNT.ocr(self.device.image, clamp=False)
+        if capacity <= 0 or expected_count < 0 or remaining + expected_count != capacity:
             expected_count = None
-            logger.warning('船坞数量未确认，本轮不能据缺失清空已有记录')
         # 舰船立绘可能与空提示的平均颜色相近，必须核对提示文字。
         if self.appear(DOCK_EMPTY, offset=(20, 20)):
             self._scan_metadata['reached_bottom'] = True
         else:
-            DOCK_SCROLL.set_top(self)
-            if not DOCK_SCROLL.appear(self) or not (DOCK_SCROLL.at_top(self) or DOCK_SCROLL.length == DOCK_SCROLL.total):
-                raise MindCalculatorScanError('未能确认船坞顶部，保留共享扫描数据')
             names = AlOcr(config=self.config, name='ppocr_v6', save_debug_images=False)
             levels = AlOcr(config=self.config, name='azur_lane', save_debug_images=False)
             try:
-                self._scan_pages(names, levels)
+                self._scan_continuous(names, levels, expected_count)
             except MemoryError as exc:
                 raise MindCalculatorScanError('扫描内存不足，保留共享扫描数据') from exc
         if not self.appear(DOCK_SEARCH_CLOSED):
@@ -135,6 +135,61 @@ class DockScan(Dock):
         self._prune_scan_evidence()
         logger.info(f'[船坞扫描] 已读取 {len(snapshot["ships"])} 个物理船位，等待玩家采纳差异；'
                     f'待核对 {snapshot["review_count"]} 条；完整扫描：{snapshot["complete"]}')
+
+    def _check_scan_stop(self):
+        event = self.config.stop_event
+        if event is not None and event.is_set():
+            self.config.task_stop()
+
+    def _scan_continuous(self, names, levels, expected_count):
+        """一路向下拖动截取整个船坞长图并批量识别全部卡片。"""
+        try:
+            pixels = self._capture_dock()
+            boxes = find_card_boxes(Image.fromarray(pixels))
+            logger.attr('船坞长图', f'{pixels.shape[1]}×{pixels.shape[0]}，共检测到 {len(boxes)} 张卡片')
+            if expected_count is not None:
+                logger.attr('船坞容量显示', f'{expected_count} 艘')
+            self._scan_panorama(pixels, boxes, names, levels)
+        except ValueError as exc:
+            raise MindCalculatorScanError(f'船坞连续扫描未完成：{exc}') from exc
+        finally:
+            self.device.stuck_record_clear()
+        self.device.screenshot()
+        self._scan_metadata = dict(reached_bottom=True, physical_count=len(boxes))
+
+    def _capture_dock(self):
+        """与材料仓库共用设备取帧和连续拖动。"""
+        with scroll_capture_device(self.device, '船坞') as (read_frame, touch):
+            return capture(self.device.swipe, read_frame=read_frame, touch=touch, check_stop=self._check_scan_stop)
+
+    def _scan_panorama(self, pixels, boxes, names, levels):
+        slots = []
+        batch_size = 3 * len(COLUMN_LEFTS)
+        for start in range(0, len(boxes), batch_size):
+            self._check_scan_stop()
+            batch = boxes[start:start + batch_size]
+            cards = recognize_cards(pixels, '船坞连续截图', name_ocr=names, level_ocr=levels,
+                                    identity=self._identity, card_boxes=batch)
+            slots.extend((card, int(CARD_GRIDS.origin[1]) + box.row * ROW_PITCH)
+                         for card, box in zip(cards, batch, strict=True))
+            if start % (batch_size * 10) == 0 or len(slots) == len(boxes):
+                logger.attr('船坞识别进度', f'{len(slots)}/{len(boxes)} 张')
+
+        conflicts = {id(card): note for card, note in self._policy.sort_conflicts(slots)}
+        evidence = {}
+        for (card, _), box in zip(slots, boxes, strict=True):
+            note = conflicts.get(id(card), '')
+            if card.ship['review'] or note:
+                if box.row not in evidence:
+                    _, top, _, bottom = box.area
+                    evidence[box.row] = self._save_scan_evidence(Image.fromarray(pixels[top - 2:bottom + 2]))
+                path = evidence[box.row]
+                source = f'第 {box.row + 1} 行第 {box.column + 1} 列'
+                if path:
+                    source += f'；原帧：{path}'
+                card.ship = dict(card.ship, review=True,
+                                 source='；'.join(filter(None, (source, note, card.ship['source'])))[:200])
+        self._store_scan_slots(slots)
 
     @staticmethod
     def _stable_pixels(image):
@@ -189,7 +244,7 @@ class DockScan(Dock):
             logger.warning(f'旧扫描诊断清理失败，已保留扫描结果：{exc}')
 
     def _drag_rows(self, distance):
-        """一次最多拖一排行距，终点按住后释放，截图再确认实际位移。"""
+        """拖动后按住再释放，以相邻截图确认实际位移。"""
         # 游戏开始滚动前会消耗一段触控距离；实机 13px 校正可能完全不动。
         # 小距离增加一次路径点的距离，是否到位仍由下一帧的卡片位置核实。
         supported = self.config.Emulator_ControlMethod in ('minitouch', 'MaaTouch', 'uiautomator2', 'scrcpy', 'nemu_ipc')
@@ -207,13 +262,34 @@ class DockScan(Dock):
             self.device.swipe(start, end, duration=.6, name='船坞扫描三排定位')
         return distance, supported
 
+    def _scan_to_top(self):
+        """大船坞的滑块可能很短，按实际像素确认到顶。"""
+        click = Timer(2)
+        x1, y1, x2, _ = DOCK_SCROLL.area
+        x = (x1 + x2) // 2
+        for _ in self.loop(timeout=15):
+            if not self.appear(page_dock.check_button):
+                self.handle_popup_confirm()
+                continue
+            try:
+                thumb = self._dock_scroll_thumb()
+            except MindCalculatorScanError:
+                continue
+            if thumb[0] <= 3:
+                return
+            if click.reached():
+                y = y1 + int(np.median(thumb))
+                self.device.swipe((x, y), (x, 1), duration=.35, name=DOCK_SCROLL.name)
+                click.reset()
+        raise MindCalculatorScanError('未能确认船坞顶部，保留共享扫描数据')
+
     def _dock_scroll_thumb(self):
         """核实滑块连续性，仅容许一个颜色恰在阈值上的内部采样缺口。"""
-        if not DOCK_SCROLL.appear(self):
-            raise MindCalculatorScanError('无法识别船坞滚动条，保留旧扫描结果')
         mask = np.asarray(DOCK_SCROLL.match_color(self), dtype=bool)
         thumb = np.flatnonzero(mask)
-        if len(thumb):
+        if not len(thumb):
+            raise MindCalculatorScanError('无法识别船坞滚动条，保留旧扫描结果')
+        if len(thumb) >= 5:
             gaps = np.flatnonzero(~mask[thumb[0]:thumb[-1] + 1]) + thumb[0]
             if not len(gaps):
                 return thumb
@@ -226,7 +302,7 @@ class DockScan(Dock):
                 above = np.flatnonzero(scores[0] > DOCK_SCROLL.color_threshold)
                 bridge = np.flatnonzero(scores[1] >= DOCK_SCROLL.color_threshold - 3)
                 below = np.flatnonzero(scores[2] > DOCK_SCROLL.color_threshold)
-                if (scores[1].max() == DOCK_SCROLL.color_threshold
+                if (scores[1].max() >= DOCK_SCROLL.color_threshold - 1
                         and any(np.any(abs(above - col) <= 1) and np.any(abs(below - col) <= 1) for col in bridge)):
                     return np.arange(thumb[0], thumb[-1] + 1)
         raise MindCalculatorScanError('船坞滚动条被遮挡，无法确认底部，保留旧扫描结果')
@@ -272,13 +348,15 @@ class DockScan(Dock):
             connected = np.array([col for col in np.flatnonzero(row) if np.any(abs(connected - col) <= 1)])
         return bool(len(connected))
 
-    def _scan_pages(self, names, levels):
+    def _scan_pages(self, names, levels, *, single_page_count=None, expected_count=None):
         """分段核验三排位移，目标位置连续稳定后识别整页，末页确认到底。"""
         merger = self._make_merger()
         motion, last_drag = ScrollMotion(), None
         motion_retries = scroll_failures = 0
         diagnostic_pages = Path(f'cache/{self.evidence_folder.replace("_", "-")}-diagnostics').is_file()
         policy = getattr(self, '_policy', ScanPolicy(95, 125))
+        long_drag = (expected_count is not None and expected_count >= 100
+                     and self.config.Emulator_ControlMethod in ('minitouch', 'MaaTouch', 'uiautomator2', 'scrcpy', 'nemu_ipc'))
         previous = None
         stable = Timer(.6, count=3).start()
         drag = Timer(.8).start()
@@ -310,14 +388,17 @@ class DockScan(Dock):
                     continue
                 waiting.reset()
                 image = Image.fromarray(self.device.image)
-                try:
-                    thumb = self._dock_scroll_thumb()
-                    scroll_failures = 0
-                except MindCalculatorScanError:
+                if single_page_count is not None:
                     thumb = None
-                    scroll_failures += 1
-                    if scroll_failures in (1, 3):
-                        logger.warning('船坞滚动条暂未确认，继续核验卡片位移，本帧不据此判断到底')
+                else:
+                    try:
+                        thumb = self._dock_scroll_thumb()
+                        scroll_failures = 0
+                    except MindCalculatorScanError:
+                        thumb = None
+                        scroll_failures += 1
+                        if scroll_failures in (1, 3):
+                            logger.warning('船坞滚动条暂未确认，继续核验卡片位移，本帧不据此判断到底')
                 try:
                     moved = merger.advance(image, bounds=motion.bounds(thumb, last_drag), after_drag=last_drag is not None)
                 except ValueError as exc:
@@ -339,7 +420,7 @@ class DockScan(Dock):
                     # 只有已核实的位移才清除连击历史，停滞仍沿用设备检测和超时恢复。
                     self.device.click_record_clear()
                     logger.attr('船坞实际位移', f'{moved:+d}px，累计 {merger.offset}px')
-                at_bottom = self._dock_scroll_at_bottom(thumb)
+                at_bottom = single_page_count is not None or self._dock_scroll_at_bottom(thumb)
                 visible_rows = grid_rows(self.device.image)
                 aligned = (target is not None and len(visible_rows) == 3
                            and abs(visible_rows[0] + merger.offset - origin_y - target) <= 6)
@@ -347,7 +428,16 @@ class DockScan(Dock):
                     try:
                         cards = []
                         try:
-                            cards = self._read_cards(image, f'自动扫描第 {page + 1} 页', names, levels)
+                            source = f'自动扫描第 {page + 1} 页'
+                            if single_page_count is None:
+                                cards = self._read_cards(image, source, names, levels)
+                            else:
+                                layout = top_dock_slots(self.device.image)
+                                if sum(map(len, layout.values())) != single_page_count:
+                                    raise ValueError('船坞单页卡位与容量读数不一致')
+                                cards = self._read_cards(image, source, names, levels, card_layout=layout)
+                                if len(cards) != single_page_count:
+                                    raise ValueError('船坞单页卡位未完整识别')
                             self._check_scan_page(cards, at_bottom)
                         except ValueError:
                             read_attempts += 1
@@ -357,6 +447,8 @@ class DockScan(Dock):
                                 stable.reset()
                                 waiting.reset()
                                 continue
+                            if single_page_count is not None:
+                                raise
                             cards = self._recover_page_cards(image, cards, at_bottom)
                             if cards is None:
                                 raise
@@ -470,9 +562,12 @@ class DockScan(Dock):
                     logger.attr('早停检查', policy.stop_reason(cards, merger.slots))
                     if at_bottom:
                         self._scan_metadata = dict(reached_bottom=True, physical_count=len(merger.slots))
-                        cap_note = '，已核实连通圆角端帽' if thumb[-1] < DOCK_SCROLL.total - 2 else ''
-                        logger.info(f'[{self.scan_label}] 已确认滚动条底部（严格颜色 {thumb[-1] + 1}/{DOCK_SCROLL.total}px'
-                                    f'{cap_note}），扫描结束')
+                        if single_page_count is not None:
+                            logger.info(f'[{self.scan_label}] 单页卡位与船坞容量一致，扫描结束')
+                        else:
+                            cap_note = '，已核实连通圆角端帽' if thumb[-1] < DOCK_SCROLL.total - 2 else ''
+                            logger.info(f'[{self.scan_label}] 已确认滚动条底部（严格颜色 {thumb[-1] + 1}/{DOCK_SCROLL.total}px'
+                                        f'{cap_note}），扫描结束')
                         break
                     rows = sorted({card.y for card in cards})
                     if len(rows) != 3:
@@ -499,7 +594,9 @@ class DockScan(Dock):
                     if attempts >= 8:
                         raise MindCalculatorScanError('船坞三排定位未能停在目标位置，请检查控制方式')
                     remaining = target - merger.offset
-                    last_drag = self._drag_rows(int(np.clip(remaining, -pitch, pitch)))
+                    # 大船坞允许较长拖动，仍保留相邻画面的重叠并逐次核验。
+                    limit = min(380, pitch * 5 // 3) if long_drag else pitch
+                    last_drag = self._drag_rows(int(np.clip(remaining, -limit, limit)))
                     attempts += 1
                     drag.reset()
                     stable.reset()
@@ -510,9 +607,12 @@ class DockScan(Dock):
                 stable.reset()
                 continue
         # 保存按物理位置去重的全部读数；同身份副本由分析层各自归并。
+        self._store_scan_slots(merger.slots)
+        return merger.ships(policy.min_level, policy.max_level)
+
+    def _store_scan_slots(self, slots):
         self._scan_slots = [dict(copy.deepcopy(card.ship),
                                  level=card.ship['level'] if card.level_reliable else 0,
                                  review=card.ship.get('review', False) or not card.level_reliable,
                                  slot=dict(row=int(y), column=card.col))
-                            for card, y in sorted(merger.slots, key=lambda item: (item[1], item[0].col))]
-        return merger.ships(policy.min_level, policy.max_level)
+                            for card, y in sorted(slots, key=lambda item: (item[1], item[0].col))]

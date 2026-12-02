@@ -1,0 +1,82 @@
+.storage-inventory { display: grid; gap: 16px; padding: 16px; color: var(--theme-text); min-width: 0; }
+.inventory-heading, .inventory-toolbar, .inventory-view-controls { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.inventory-heading h3 { margin: 0; font-size: 20px; font-weight: 600; }
+.inventory-heading p { margin: 4px 0 0; color: var(--theme-muted); font-size: 13px; }
+.stat-card.is-folded > .panel > .storage-inventory > :not(.inventory-heading) { display: none; }
+.inventory-summary { display: flex; gap: 24px; padding-bottom: 16px; border-bottom: 1px solid var(--theme-border); }
+.inventory-summary > div { display: grid; gap: 4px; }
+.inventory-summary span, .inventory-summary small, .inventory-result-count { color: var(--theme-muted); font-size: 13px; font-weight: 400; }
+.inventory-summary strong { font-size: 20px; line-height: 1.2; font-weight: 600; font-variant-numeric: tabular-nums; }
+.inventory-filters { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.inventory-search { position: relative; flex: 1; min-width: 200px; }
+.inventory-search > svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--theme-muted); pointer-events: none; }
+.inventory-search input { padding-left: 36px; width: 100%; }
+.inventory-filters > [data-slot=select-trigger] { width: auto; min-width: 128px; }
+.inventory-view-controls > [data-slot=select-trigger] { width: auto; }
+.inventory-view-toggle { display: flex; gap: 4px; }
+/* The warehouse uses the same filter rows and selection behavior as the fleet ledger. */
+.inventory-record-filters { min-width: 0; }
+.inventory-record-filters > summary { cursor: pointer; color: var(--theme-accent); font-size: 13px; font-weight: 600; }
+.inventory-record-filters[open] > summary { margin-bottom: 8px; }
+.storage-inventory .inventory-grid { display: grid; grid-template-columns: repeat(auto-fill, 88px); gap: 8px; align-items: stretch; justify-content: start; }
+.inventory-item { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; padding: 8px; text-align: center; background: var(--theme-surface); border: 1px solid var(--theme-border); border-radius: var(--theme-radius-card); cursor: pointer; user-select: none; }
+.inventory-item:hover { background: var(--theme-surface-muted); }
+.inventory-item:focus-visible { outline: 2px solid var(--theme-focus); outline-offset: 2px; }
+.inventory-artwork { position: relative; display: grid; place-items: center; flex-shrink: 0; width: 64px; height: 64px; margin-bottom: 4px; overflow: hidden; }
+.inventory-artwork > img, .inventory-artwork > .remote-image, .inventory-artwork > .remote-image > img { width: 100%; height: 100%; object-fit: contain; }
+.inventory-artwork .remote-image::before { background: transparent; }
+/* The gift frame overlays the portrait, matching the game's square icon slot. */
+.inventory-artwork > .inventory-gift-portrait { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; }
+.inventory-artwork > .inventory-gift-background, .inventory-artwork > .inventory-gift-frame { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; pointer-events: none; }
+.inventory-artwork > .inventory-gift-frame { z-index: 2; }
+.inventory-artwork > svg { width: 24px; height: 24px; color: var(--theme-muted); }
+.inventory-item-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; width: 100%; min-height: 32px; font-size: 12px; line-height: 16px; font-weight: 600; overflow-wrap: anywhere; }
+.inventory-quantity { font-size: 13px; line-height: 20px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.inventory-quantity.is-unknown { font-size: 12px; font-weight: 400; color: var(--theme-muted); }
+.inventory-empty { display: grid; justify-items: center; gap: 16px; padding: 48px 16px; color: var(--theme-muted); }
+.inventory-table { min-width: 0; border-radius: var(--theme-radius-control); }
+.inventory-table > [data-slot=table-container] { max-height: min(640px, 70vh); overflow: auto; }
+.inventory-table thead { position: sticky; top: 0; z-index: 1; background: var(--theme-surface); }
+.inventory-table-item { display: flex; align-items: center; gap: 12px; text-align: left; cursor: pointer; }
+.inventory-table-item .inventory-artwork { width: 48px; height: 48px; margin: 0; }
+.inventory-table small { display: block; color: var(--theme-muted); font-size: 12px; }
+.inventory-scan-info { color: var(--theme-muted); font-size: 12px; line-height: 1.6; }
+.inventory-scan-info summary { cursor: pointer; }
+.inventory-scan-info p { margin: 12px 0 0; }
+.inventory-detail { display: flex; gap: 24px; align-items: flex-start; }
+.inventory-detail .inventory-artwork { width: 128px; height: 128px; margin: 0; }
+.inventory-detail dl { flex: 1; display: grid; gap: 16px; margin: 0; }
+.inventory-detail dl > div { display: grid; gap: 4px; }
+.inventory-detail dt { color: var(--theme-muted); font-size: 12px; }
+.inventory-detail dd { margin: 0; font-size: 16px; font-weight: 600; }
+@media (max-width: 600px) {
+  .storage-inventory { padding: 12px; gap: 12px; }
+  .inventory-summary { gap: 16px; padding-bottom: 12px; }
+  .inventory-summary strong { font-size: 20px; }
+  .inventory-search { flex-basis: 100%; }
+  .inventory-filters > [data-slot=select-trigger] { flex: 1; min-width: 0; }
+  .inventory-item > .inventory-artwork { width: 56px; height: 56px; }
+  .inventory-quantity { font-size: 13px; }
+  .inventory-detail { gap: 16px; }
+  .inventory-detail .inventory-artwork { width: 96px; height: 96px; }
+}
+@media (max-width: 360px) {
+  .storage-inventory .inventory-grid { grid-template-columns: repeat(auto-fill, 80px); }
+}
+
+.inventory-detail-modal { width: min(960px, calc(100vw - 32px)); max-width: min(960px, calc(100vw - 32px)); }
+.inventory-detail-modal .inventory-detail { align-items: center; }
+.inventory-detail-modal .inventory-detail .inventory-artwork { width: 96px; height: 96px; }
+.inventory-detail-modal .inventory-detail dl { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.inventory-detail-history { display: grid; gap: 16px; min-width: 0; padding-top: 16px; border-top: 1px solid var(--theme-border); }
+.inventory-detail-modal .inventory-detail-history > .panel.statistics-chart { border: 0; border-radius: 0; box-shadow: none; padding: 0; background: transparent; }
+.inventory-detail-modal .statistics-chart:not(.chart-expanded) > .statistics-chart-plot > .chart-canvas { height: 220px; min-height: 0; }
+.inventory-detail-modal .inventory-detail-history .statistics-table { padding: 0; }
+.inventory-detail-modal .inventory-detail-history .statistics-controls { flex-direction: row; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; }
+.inventory-detail-history .period-controls label:has(input[type=month]:disabled) { display: none; }
+@media (max-width: 600px) {
+  .inventory-detail-modal .inventory-detail { gap: 12px; }
+  .inventory-detail-modal .inventory-detail .inventory-artwork { width: 64px; height: 64px; }
+  .inventory-detail-modal .inventory-detail dl { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .inventory-detail-modal .inventory-detail dd { font-size: 14px; }
+}

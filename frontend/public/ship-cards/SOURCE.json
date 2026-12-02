@@ -1,0 +1,70 @@
+{
+  "source": "https://github.com/Fernando2603/AzurLane",
+  "commit": "b2bad4ad4e1ff9e7bafa227812d0cfba3c2ef18c",
+  "paths": [
+    "images/skin/*/shipyard.png",
+    "images/unknown/shipyard.png",
+    "images/type/[0-9]*.png",
+    "images/nationality/*.png",
+    "images/rarity/star_level_card_[1-5].png",
+    "images/rarity/2s.png",
+    "images/rarity/3s.png",
+    "images/rarity/4s.png",
+    "images/rarity/5s.png",
+    "images/rarity/6s.png",
+    "images/rarity/05s.png",
+    "images/rarity/06s.png"
+  ],
+  "processing": "Default and retrofit dock portraits for project ship groups. WebP quality 87; nationality emblems resized to at most 128px. Original game artwork belongs to its respective rights holders. Rarity emblems use lossless WebP with transparent margins trimmed. EN emblem tiers E/SR correspond to ledger SR/SSR.",
+  "metadata": "Ship and equipment images are served remotely. Rarity, type, faction images, the unknown portrait and the retrofit mark remain bundled. Ship identities and attributes use the existing game catalog.",
+  "remote_base": "https://image.azurpilot.com/azurlane/",
+  "localized_rarity": {
+    "client": "CN",
+    "version": "AZL 9.7.456",
+    "source": "https://line3-patch-blhx.bilibiligame.net/android/",
+    "paths": [
+      "shiprarity/2s",
+      "shiprarity/3s",
+      "shiprarity/4s",
+      "shiprarity/5s",
+      "shiprarity/6s",
+      "shiprarity/05s",
+      "shiprarity/06s"
+    ],
+    "processing": "Original client textures; lossless WebP with transparent margins trimmed. Non-English interfaces use these N/R/SR/SSR/UR/PR/DR emblems; English retains the EN originals."
+  },
+  "retrofit_mark": {
+    "type": "custom interface artwork",
+    "text": {
+      "default": "改",
+      "en-US": "RETROFIT"
+    },
+    "style_reference": "Each matching CN rarity emblem: silver, cyan-blue, purple, gold and holographic finishes.",
+    "processing": "Individually authored transparent artwork for each tier and language; display-size downsampling, lossless WebP, alpha preserved.",
+    "locales": {
+      "zh-CN": "retrofit/{tier}-retrofit.webp",
+      "zh-TW": "retrofit/{tier}-retrofit.webp",
+      "ja-JP": "retrofit/{tier}-retrofit.webp",
+      "zh-CN-neko": "retrofit/{tier}-retrofit.webp",
+      "en-US": "retrofit/en/{tier}-retrofit.webp"
+    },
+    "tiers": [
+      "n",
+      "r",
+      "sr",
+      "ssr",
+      "ur",
+      "pr",
+      "dr"
+    ]
+  },
+  "local_filenames": {
+    "unknown_portrait": "unknown-ship.webp",
+    "nationality": "nationality/{faction}.webp",
+    "type": "type/{ship-type}.webp",
+    "rarity_background": "rarity/{tier}-background.webp",
+    "rarity_emblem": "rarity/{tier}-emblem.webp",
+    "cn_rarity_emblem": "rarity/cn/{tier}-emblem.webp",
+    "naming": "Lowercase English names separated by hyphens; tiers use n/r/sr/ssr/ur/pr/dr. Upstream paths above retain their original names."
+  }
+}

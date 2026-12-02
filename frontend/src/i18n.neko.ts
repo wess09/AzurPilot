@@ -1,8 +1,33 @@
+import {warehouseZhCN} from './i18n.warehouse'
 // 由 dev_tools.generate_neko_i18n 维护的猫娘语本地化词典喵~ (ฅ'ω'ฅ)
 // 包含全部 UI 词条，严格 0 Emoji，纯纯的可爱猫娘语气与颜表情！
 import type { UiKey } from "./i18n"
 
 export const zhCNNeko: Record<UiKey, string> = {
+  ...warehouseZhCN,
+  "fleetTech.progressTitle": "科技进度喵",
+  "fleetTech.remainingPoints": "尚可获得喵",
+  "fleetTech.earnedPoints": "已获 / 上限喵",
+  "fleetTech.guide": "这些数字怎么看喵",
+  "fleetTech.pointsHelp": "每艘舰船在获得、满星和120级时分别贡献科技点，勾号是已计入，横线是尚未记录完成喵。",
+  "fleetTech.bonusHelp": "获得和120级还会提供属性加成，舰船与阵营等级的加成和科技点分开统计喵。",
+  "fleetTech.efficiencyHelp": "120级科技点除以100到120级觉醒心智消耗再乘1000，只比较心智效率喵。",
+  "fleetTech.nextSteps": "优先查看喵",
+  "fleetTech.todo120": "已获得待120级喵",
+  "fleetTech.ownedMissingStar": "已获得待满星喵",
+  "fleetTech.filterControls": "筛选条件喵",
+  "fleetTech.showDetails": "完整明细喵",
+  "fleetTech.detailsTitle": "舰船科技明细喵",
+  "fleetTech.pointsLegend": "数字是阶段可得点数；✓ 已计入 · — 未记录完成喵",
+
+  "analysis.view": "显示方式",
+  "analysis.cardsView": "角色卡",
+  "analysis.tableView": "表格",
+  "analysis.sort": "排序依据",
+  "analysis.ascending": "升序",
+  "analysis.descending": "降序",
+  "analysis.editCard": "编辑舰船喵",
+  "analysis.cardHint": "点击编辑舰船，在弹窗中修改并保存喵。",
   "nav.plugins": "猫猫插件喵~",
   "plugins.installed": "已安装插件喵~",
   "plugins.import": "导入 .apu喵~",
@@ -1100,13 +1125,13 @@ export const zhCNNeko: Record<UiKey, string> = {
   "updater.androidManaged": "安卓小手机版会在 App 启动时自动检查整包大换装，底层源码、漂亮网页和兼容清单会一并同步升级，请彻底划掉退出并重新开门进 App 检查更新喵~ (*^▽^*)",
   "updater.mirrorchyan.title": "Mirror 酱更新",
   "updater.mirrorchyan.badge": "推荐",
-  "updater.mirrorchyan.desc": "推荐使用 Mirror 酱更新喵，下载更快也更稳定！",
   "updater.mirrorchyan.toggle": "启用",
   "updater.mirrorchyan.cdkPlaceholder": "输入 Mirror 酱 CDK",
   "updater.mirrorchyan.cdkSaved": "已配置 CDK（留空保持不变）",
   "updater.mirrorchyan.getCdk": "获取 CDK",
   "updater.mirrorchyan.save": "保存",
   "updater.mirrorchyan.saved": "已保存喵~",
+  "updater.mirrorchyan.openSettings": "去设置 CDK 喵",
   "edit.draftReadError": "浏览器草稿被猫爪抓花了读不出来，请保持页面打开直到保存完成喵呜……(つд⊂)",
   "edit.draftPersistError": "浏览器小抽屉卡住了存不下草稿，请保持页面打开直到保存完成喵！(•̀_•́)",
   "table.horizontalScroll": "横向滑动表格喵~",

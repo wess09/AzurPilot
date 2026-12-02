@@ -61,9 +61,9 @@ export function createCardModel({layout, chainData, editMode, ui, applyLayout}: 
     const chartKey = cardKey(page, 'chart')
     const plotKey = cardKey(page, 'chart:plot')
     const rawKey = cardKey(page, 'raw')
-    const cardKeys = report ? [...(report.metrics.length ? [metricsKey] : []), ...(report.series.length ? [chartKey, rawKey] : []), ...tableKeys] : []
+    const cardKeys = report ? [...(report.metrics.length ? [metricsKey] : []), ...(page === 'storage' ? tableKeys : []), ...(page !== 'storage' && report.series.length ? [chartKey, rawKey] : []), ...(page === 'storage' ? [] : tableKeys)] : []
     /* 默认连成一条，还原原版行为：图表与其原始记录表始终相连，紧凑外壳下其余表格也相连。 */
-    const defaultChains = report?.series.length ? [[chartKey, rawKey]] : []
+    const defaultChains = page !== 'storage' && report?.series.length ? [[chartKey, rawKey]] : []
     return {metricsKey, chartKey, plotKey, rawKey, tableKeys, cardKeys, defaultChains}
   }
 

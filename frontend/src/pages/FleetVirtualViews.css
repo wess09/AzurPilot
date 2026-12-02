@@ -1,0 +1,3 @@
+.ledger-card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 16px; align-items: start; }
+.ledger-card-virtual { position: relative; min-width: 0; overflow-anchor: none; }
+.ledger-card-virtual-row { position: absolute; top: 0; left: 0; width: 100%; }

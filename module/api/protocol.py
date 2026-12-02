@@ -327,6 +327,8 @@ class StatisticsReportParams(InstanceParams):
     task: StrictStr | None = Field(default=None, pattern=r'^[a-z][a-z0-9_]{0,40}$')
     # 图表与原始记录都被隐藏时前端传 false，后端跳过序列的查询与构造
     include_series: StrictBool = True
+    # 仓库物品详情：与库存表图标列相同的稳定标识，不按显示名称匹配。
+    storage_item: StrictStr | None = None
 
 
 class ResourceFlowsParams(InstanceParams):

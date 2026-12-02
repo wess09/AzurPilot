@@ -6,18 +6,21 @@ import numpy as np
 
 import module.config.server as server
 from module.base.timer import Timer
+from module.device.scroll_capture import scroll_capture_device
 from module.exception import StorageStatisticsError
 from module.logger import logger
 from module.statistics.storage_snapshot import save_snapshot
 from module.storage.assets import MATERIAL_STATISTICS_SCROLL
+from module.storage.statistics_capture import capture_materials
 from module.storage.statistics_recognition import (StorageCatalog, StorageRecognitionError,
     StorageTraversal, calibrate_scroll, detect_rows, is_purple, recognize_rows, verify_targets)
 from module.storage.ui import StorageUI
+from module.ui.page import page_main, page_storage
 from module.ui.scroll import Scroll
 
 
 class StorageStatistics(StorageUI):
-    """材料仓库金/彩区域按三行扫描；跳过单格错误，无法继续浏览才保留旧快照。"""
+    """连续扫描材料仓库；无法确认完整列表时保留旧快照。"""
 
     def _scroll_materials(self, start, end):
         """精确拖动列表；不支持拖拽的后端只滑动，避免设备层回退点击物品。"""
@@ -27,7 +30,66 @@ class StorageStatistics(StorageUI):
         else:
             self.device.swipe(start, end, duration=.3, name='StorageStatistics', distance_check=False)
 
+    def _supports_continuous_capture(self, catalog):
+        return catalog.full and self.device.serial != 'azurpilot_android' and not self.device.is_over_http
+
     def _scan_pass(self, catalog):
+        if not self._supports_continuous_capture(catalog):
+            return self._scan_paged(catalog)
+        first, rows, single_screen = self._material_top()
+        traversal = StorageTraversal()
+        if single_screen:
+            traversal.append(recognize_rows(first, catalog, rows=rows, target_only=True), at_bottom=True)
+            return traversal
+        pixels, rows = self._capture_materials(first, rows)
+        for row in rows:
+            self._check_scan_stop()
+            recognize_rows(pixels, catalog, rows=[row], target_only=True)
+        traversal.append(rows, at_bottom=True, row_start=0)
+        return traversal
+
+    def _check_scan_stop(self):
+        event = self.config.stop_event
+        if event is not None and event.is_set():
+            self.config.task_stop()
+
+    def _material_top(self):
+        """确认重新进入仓库后的顶部网格已稳定。"""
+        previous = None
+        for image in self.loop(skip_first=False, timeout=15):
+            self._check_scan_stop()
+            if self.handle_info_bar() or not self._storage_in_material():
+                previous = None
+                continue
+            try:
+                rows = detect_rows(image, single_screen=True)
+                single = True
+            except StorageRecognitionError:
+                try:
+                    rows = detect_rows(image)
+                except StorageRecognitionError:
+                    previous = None
+                    continue
+                single = False
+            if not 82 <= rows[0][0].area[1] <= 91:
+                previous = None
+                continue
+            layout = (single, tuple(tuple((card.area, card.present) for card in row) for row in rows))
+            if layout == previous:
+                return image, rows, single
+            previous = layout
+        raise StorageRecognitionError('材料仓库未显示可扫描的卡片')
+
+    def _capture_materials(self, first, rows):
+        device = self.device
+        with scroll_capture_device(device, '仓库') as (read_frame, touch):
+            pixels, rows, last = capture_materials(first, rows, read_frame, touch, self._check_scan_stop)
+        device.image = last
+        if not self._storage_in_material():
+            raise StorageRecognitionError('滑动结束时已不在仓库材料页面')
+        return pixels, rows
+
+    def _scan_paged(self, catalog):
         """标定滚动条后按三行定位；单格失败继续，页面或定位失效时退出。
 
         Pages:
@@ -54,6 +116,7 @@ class StorageStatistics(StorageUI):
         last_error = '等待材料仓库稳定'
         regular_seen = False
         x = (scroll.area[0] + scroll.area[2]) // 2
+        calibration_y = (541, 340)
         for image in self.loop(skip_first=False):
             action_ready = action.reached()
             if timeout.reached():
@@ -65,22 +128,30 @@ class StorageStatistics(StorageUI):
                 continue
             mask = scroll.match_color(self)
             pixels = np.flatnonzero(mask)
-            if not len(pixels):
-                raise StorageRecognitionError('无法确认仓库滚动条位置')
-            if pixels[-1] - pixels[0] + 1 != len(pixels):
+            has_scroll = bool(len(pixels))
+            if not has_scroll and (phase != 'top' or calibrated):
+                last_error = '无法确认仓库滚动条位置'
+                layout = previous = None
+                continue
+            # 圆角边缘会因像素相位少一行命中，滑块仍可用两端定位。
+            if has_scroll and pixels[-1] - pixels[0] + 1 - len(pixels) > 1:
                 if previous is not None:
                     raise StorageRecognitionError('同页核对期间滚动条被遮挡')
                 last_error = '仓库滚动条被光点或遮挡干扰'
                 layout = previous = None
                 continue
-            thumb = scroll.area[1] + float(np.mean(pixels))
-            at_top = pixels[0] <= 1
-            at_bottom = pixels[-1] >= scroll.total - 2
+            thumb = scroll.area[1] + float(np.mean(pixels)) if has_scroll else None
+            at_top = not has_scroll or pixels[0] <= 1
+            # 滚动条滑块底部的圆角末端有两行像素偏暗，允许最多差 3 像素判定到底。
+            at_bottom = not has_scroll or pixels[-1] >= scroll.total - 3
             single_page = at_top and at_bottom
+            if phase == 'calibrate' and thumb <= origin_thumb:
+                last_error = '仓库滚动条标定未确认向下移动'
+                layout = None
+                continue
             if phase == 'top' and not at_top or phase == 'position' and not (
                     at_bottom if goal_bottom else abs(thumb - goal_thumb) <= 1.5):
-                if previous is not None:
-                    raise StorageRecognitionError('同页核对期间滚动条位置变化')
+                layout = previous = None
                 if action_ready:
                     if attempts >= 3:
                         raise StorageRecognitionError('滚动条未到达指定三行位置')
@@ -92,7 +163,7 @@ class StorageStatistics(StorageUI):
                     layout = previous = None
                 continue
             try:
-                rows = detect_rows(image)
+                rows = detect_rows(image, single_screen=single_page)
             except StorageRecognitionError as error:
                 # 页面切换动画和点击反馈会短暂破坏方框轮廓；在统一超时内等待
                 # 下一帧重新推导网格，不能把首帧未稳定的画面当成永久布局故障。
@@ -101,8 +172,7 @@ class StorageStatistics(StorageUI):
                 continue
             current_layout = (tuple(row[0].area[1] for row in rows), tuple(pixels))
             if current_layout != layout:
-                if previous is not None:
-                    raise StorageRecognitionError('同页核对期间材料位置变化')
+                # 拖拽松手后可能还有一个像素的取整变化，重新建立同页复核基准。
                 layout, previous = current_layout, None
                 settle.reset()
                 continue
@@ -113,9 +183,9 @@ class StorageStatistics(StorageUI):
                     raise StorageRecognitionError('滚动条标定需要至少两行完整材料')
                 origin_rows, origin_thumb, origin_y = rows, thumb, rows[0][0].area[1]
                 origin_length = scroll.length
-                # 只在开扫时标定一次：用重叠行测实际响应，不用最小滑块长度推算内容。
-                delta = max(12, round(scroll.length * .22))
-                self._scroll_materials((x, round(thumb)), (x, round(thumb + delta)))
+                # 滑块有最小长度，拖动它十几个像素在大仓库可能直接跨过多行。
+                # 在列表内只拖约一行，保留完整重叠格来测量滑块响应。
+                self._scroll_materials((1160, calibration_y[0]), (1160, calibration_y[1]))
                 phase = 'calibrate'
                 layout = previous = None
                 action.reset()
@@ -124,7 +194,8 @@ class StorageStatistics(StorageUI):
             if phase == 'calibrate':
                 if abs(scroll.length - origin_length) > 2:
                     raise StorageRecognitionError('标定期间滚动条长度变化，无法确认材料行距')
-                pitch, scale = calibrate_scroll(origin_rows, rows, thumb - origin_thumb)
+                pitch, scale = calibrate_scroll(origin_rows, rows, thumb - origin_thumb,
+                                                drag_distance=calibration_y[0] - calibration_y[1])
                 logger.attr('仓库滚动标定', f'行距 {pitch:.0f}px，三行滑块距离 {3 * pitch / scale:.2f}px')
                 calibrated = True
                 phase = 'top'
@@ -163,7 +234,7 @@ class StorageStatistics(StorageUI):
                 raise StorageRecognitionError('只有确认到底后的末行才允许空格')
             # Lua 材料排序为 order 降序、rarity 降序、id 升序；目录目标均为 order=0。
             # 前面的活动紫色礼物不可作终点，已读普通目标后的整页紫色才确认金/彩区结束。
-            if regular_seen and all(is_purple(card.image) for row in rows for card in row if card.present):
+            if not catalog.full and regular_seen and all(is_purple(card.image) for row in rows for card in row if card.present):
                 logger.info('仓库金/彩材料区域已完整读取，整页紫色物品不再识别')
                 return traversal
             if previous is None:
@@ -179,7 +250,7 @@ class StorageStatistics(StorageUI):
                 scale = (row_start * pitch + origin_y - rows[0][0].area[1]) / (thumb - origin_thumb)
             self.device.click_record_clear()
             regular_seen = regular_seen or any(card.identifier for row in rows for card in row)
-            logger.attr('仓库扫描', f'第 {traversal.pages} 页，累计 {len(traversal.rows)} 行，仅识别金/彩目标')
+            logger.attr('仓库扫描', f'第 {traversal.pages} 页，累计 {len(traversal.rows)} 行')
             if at_bottom:
                 return traversal
             goal_thumb = origin_thumb + len(traversal.rows) * pitch / scale
@@ -210,21 +281,24 @@ class StorageStatistics(StorageUI):
             catalog = StorageCatalog()
             if server.server not in catalog.servers:
                 raise StorageRecognitionError('当前仓库模板仅经国服截图验证，尚不支持此服务器')
+            if self._supports_continuous_capture(catalog):
+                self.device.screenshot()
+                if self.ui_page_appear(page_storage):
+                    self.ui_ensure(page_main)
             self.ui_goto_storage()
             # ui_goto_storage 的末帧只证明已到仓库页；这里重新截图再判断材料栏，
             # 避免默认停留在装备页或切换动画时把旧画面误判为材料页。
             self._storage_enter_material(skip_first_screenshot=False)
             scan = self._scan_pass(catalog)
-            skipped = sum(card.error is not None for row in scan.rows for card in row)
-            if skipped:
-                logger.warning(f'仓库扫描完成，{skipped} 个物品格未能确认，相关数量保存为未知')
+            cards = [card for row in scan.rows for card in row if card.present]
+            logger.attr('仓库识别', f'共 {len(cards)} 个材料格，成功读取 {sum(card.amount is not None for card in cards)} 格数量')
             items = catalog.snapshot_items(scan.rows)
             save_snapshot(self.config.config_name, server.server, items,
                           started_at=started_at, pages=scan.pages, catalog_version=catalog.version)
             from module.statistics.resource_flow import observe, session_for
             if session_for(self.config) is not None:
                 for item in items:
-                    if item['amount'] is not None:
+                    if item['id'] in catalog.tracked_ids and item['amount'] is not None:
                         observe(self.config, item['id'], item['amount'])
         except (ValueError, sqlite3.Error, OSError) as error:
             self.config.task_delay(success=False)
