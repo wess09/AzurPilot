@@ -6,7 +6,7 @@
 .config-head {display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 12px}
 .config-head-summary {font-size: 13px; color: var(--muted)}
 .config-head > :last-child {margin-left: auto}
-.config-grid {display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: var(--config-card-gap, 12px)}
+.ledger-card-grid.config-grid {grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: var(--config-card-gap, 12px); align-items: stretch}
 .config-group.config-card {display: flex; flex-direction: column; padding: 16px 18px 14px; gap: 10px; margin-bottom: 0}
 .config-card-head {display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0}
 .config-card-head h2 {font-size: 16px; font-weight: 600; color: var(--text); margin: 0; overflow-wrap: anywhere}
@@ -19,5 +19,5 @@
 .config-card-foot > .button {flex: 1 1 92px; min-width: 0; padding: 0 8px}
 .config-empty {display: flex; flex-direction: column; align-items: center; gap: 6px}
 .config-empty-actions {justify-content: center}
-@media (max-width: 950px) {.config-grid {grid-template-columns: 1fr}}
+@media (max-width: 950px) {.ledger-card-grid.config-grid {grid-template-columns: 1fr}}
 .config-groups {min-width: 0}

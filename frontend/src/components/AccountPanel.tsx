@@ -3,6 +3,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import {FleetVirtualList} from '../pages/FleetVirtualViews'
 import { ApiError, api } from '../api/client'
 import type { Parameters } from '../api/generated'
 import { useApp, useConnection } from '../app/context'
@@ -117,13 +118,14 @@ export function AccountPanel({instance}: {instance: string}) {
         <div className="field-row"><p>{text.hidden}</p></div>
         {status.profiles && <>
           {!status.profiles.length && <div className="field-row"><p>{text.empty}</p></div>}
-          {status.profiles.map(profile => <div className="field-row" key={profile.id}>
+          <FleetVirtualList items={status.profiles} getKey={profile => profile.id} label={text.list}
+            rowHeight={70} renderItem={profile => <div className="field-row" key={profile.id}>
             <div className="field-label"><span className="field-name">{profile.label}{status.selected === profile.id && ` · ${text.selected}`}</span>{profile.users.map(user => <p key={user.uid}>{user.name} · UID {user.uid}</p>)}</div>
             <div className="field-control" style={{display: 'flex', flexWrap: 'wrap', gap: 8}}>
               <button className="button primary" disabled={disabled} onClick={() => ask('select', text.switch, {profile: profile.id})}>{text.switch}</button>
               <button className="button" disabled={disabled} onClick={() => ask('delete', text.delete, {profile: profile.id})}>{text.delete}</button>
             </div>
-          </div>)}
+          </div>}/>
           <div className="field-row"><button className="button" onClick={hide}>{text.hide}</button></div>
         </>}
       </>}

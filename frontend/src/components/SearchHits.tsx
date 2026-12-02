@@ -13,9 +13,11 @@ import { useApp, useConnection } from '../app/context'
 import { setSearchTarget } from '../app/searchTarget'
 import { ownerTaskOf, ownerTaskOfGroup } from './taskNavItems'
 import type { SearchContentHit } from '../api/types'
+import {FleetVirtualList} from '../pages/FleetVirtualViews'
 
 /** 命中项分两类：卡片（三级标题）与配置项；卡片命中没有配置项键。 */
 type Hit = SearchContentHit & {card?: boolean}
+const hitKey = (hit: Hit) => `${hit.card ? 'group' : 'option'}.${hit.task}.${hit.key}`
 
 /** 侧栏搜索的配置项命中列表：关键词防抖 200ms 后查后端索引，点击命中跳到所属任务页并定位。查询失败静默清空；关键词为空或无命中时不渲染。 */
 export function SearchHits({search, onNavigate}: {search: string; onNavigate?: () => void}) {
@@ -56,9 +58,10 @@ export function SearchHits({search, onNavigate}: {search: string; onNavigate?: (
   return (
     <div className="nav-search-hits">
       <div className="sidebar-label">{ui('nav.searchConfigGroup')}</div>
-      {hits.map(hit => (
+      <FleetVirtualList items={hits} getKey={hitKey} rowHeight={64} gap={2} resetKey={keyword}
+        className="nav-search-hit-scroll" label={ui('nav.searchConfigGroup')} renderItem={hit => (
         <button
-          key={`${hit.card ? 'group' : 'option'}.${hit.task}.${hit.key}`}
+          key={hitKey(hit)}
           type="button"
           className="nav-search-hit"
           onClick={() => openHit(hit)}
@@ -67,7 +70,7 @@ export function SearchHits({search, onNavigate}: {search: string; onNavigate?: (
           <span className="nav-search-hit-path">{hit.card ? hit.task : `${hit.task}.${hit.key}`}</span>
           {hit.help && <span className="nav-search-hit-help">{hit.help}</span>}
         </button>
-      ))}
+      )}/>
     </div>
   )
 }

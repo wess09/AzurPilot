@@ -182,7 +182,7 @@ export function ScanUpdate({instance, report, locked, onReport, onBusy}: {instan
         <ActionGroup><Button variant="outline" onClick={() => setBatchRevision(null)}>{ui('common.cancel')}</Button>
           <Button variant="destructive" disabled={disabled} onClick={() => void applyPending()}>{ui('analysis.confirmApplyPending')}</Button></ActionGroup>
       </Modal>}
-      {pending.length ? <FleetVirtualList items={pending} rowHeight={170} label={ui('analysis.pending')} renderItem={item =>
+      {pending.length ? <FleetVirtualList items={pending} getKey={item => item.id} rowHeight={170} label={ui('analysis.pending')} renderItem={item =>
         <article className="ledger-difference" key={item.id}>
           <h3>{item.name || ui(item.kind === 'technology' ? 'analysis.technologyKind' : item.kind === 'nation' ? 'analysis.nationKind' : 'analysis.shipKind')} · {ui(operationLabels[item.operation])}</h3>
           <p>{ui('analysis.before')}: {text(item.before)}</p>

@@ -2,7 +2,7 @@
  * @fileoverview 指挥喵评分结果详情与洗点推荐面板组件。
  */
 
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { Cat, ChevronDown, FileText, PawPrint, RefreshCw, Sparkles, Trash2, TriangleAlert } from 'lucide-react'
 import { ApiError, api } from '../api/client'
 import type { MeowfficerAdvice, MeowfficerCat, MeowfficerRubric, MeowfficerScoreReport, MeowfficerTalent } from '../api/types'
@@ -10,6 +10,7 @@ import { useApp, useConnection } from '../app/context'
 import { Empty, ErrorBox, Modal, Panel, PanelHeading } from './ui'
 import {LoadBoundary} from './ui/load-boundary'
 import {usePageRead} from '../app/usePageRead'
+import {FleetVirtualList} from '../pages/FleetVirtualViews'
 import './MeowfficerScorePanel.css'
 
 /** 档位文案由后端按攻略口径给出（中文），这里只按关键词上色，未知档位走中性样式。 */
@@ -109,7 +110,7 @@ function AdviceBlock({advice}: {advice: MeowfficerAdvice}) {
   </div>
 }
 
-function CatCard({cat}: {cat: MeowfficerCat}) {
+function CatCard({cat, expanded, setExpanded}: {cat: MeowfficerCat; expanded: boolean; setExpanded: (open: boolean) => void}) {
   const {ui} = useApp()
   const talents = cat.talents ?? []
   const rubrics = cat.rubrics ?? []
@@ -138,7 +139,7 @@ function CatCard({cat}: {cat: MeowfficerCat}) {
     </div>}
     {primary && <div className="meow-primary"><RubricDetail rubric={primary}/></div>}
     {cat.advice && <AdviceBlock advice={cat.advice}/>}
-    {!!others.length && <details className="meow-others">
+    {!!others.length && <details className="meow-others" open={expanded} onToggle={event => setExpanded(event.currentTarget.open)}>
       <summary><ChevronDown size={14}/>{ui('meow.otherRubrics', {count: others.length})}</summary>
       <div className="meow-others-body">{others.map(rubric => <div className="meow-rubric-minor" key={rubric.key ?? rubric.label}>
         <div className="meow-rubric-head">
@@ -159,7 +160,12 @@ function CatCard({cat}: {cat: MeowfficerCat}) {
 
 /** 报告列表本体，与取数逻辑分开，便于单独渲染检查。 */
 export function MeowfficerScoreList({report}: {report: MeowfficerScoreReport}) {
-  return <div className="meow-cats">{report.cats.map((cat, index) => <CatCard key={`${index}-${cat.cat}`} cat={cat}/>)}</div>
+  const {ui} = useApp()
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({})
+  const items = useMemo(() => report.cats.map((cat, index) => ({cat, id: `${index}-${cat.cat}`})), [report.cats])
+  return <div className="meow-cats"><FleetVirtualList items={items} getKey={item => item.id} label={ui('meow.title')}
+    rowHeight={240} gap={14} renderItem={({id, cat}) => <CatCard key={id} cat={cat} expanded={expanded[id] ?? false}
+      setExpanded={open => setExpanded(current => Boolean(current[id]) === open ? current : {...current, [id]: open})}/>}/></div>
 }
 
 /**

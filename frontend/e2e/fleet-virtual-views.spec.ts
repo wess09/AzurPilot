@@ -177,3 +177,44 @@ test('large scan differences mount only nearby cards and preserve target choices
   expect(applied).toEqual([{instance, revision: 'saved', pending_revision: 'pending'}])
   expect(errors).toEqual([])
 })
+
+test('technology and cultivation window large tables while deep links and totals use all records', async ({page}, info) => {
+  const instance = `virtual-analysis-${info.repeatEachIndex}-${info.retry}`
+  await page.addInitScript(() => {
+    if (location.protocol === 'http:') localStorage.setItem('azurpilot.language', 'zh-CN')
+  })
+  await page.goto('/')
+  await rpc(page, 'instances.create', {name: instance})
+  const catalog = await rpc(page, 'fleetTech.catalog', {instance})
+  const ships = catalog.ships.filter(ship => ship.technology)
+  const unique = [...new Map(ships.map(ship => [ship.group_type, ship])).values()]
+  const sample = unique.filter(ship => ['N', 'R', 'SR', 'SSR', 'UR'].includes(ship.rarity)).slice(0, 120)
+  expect(sample).toHaveLength(120)
+  const dock = await rpc(page, 'dock.report', {instance})
+  const saved = await rpc(page, 'dock.patch', {instance, revision: dock.revision, changes: sample.map(ship => ({
+    group_type: ship.group_type, name: ship.name, level: 110, rarity: ship.rarity, base_rarity: ship.rarity, extra_exp: 0,
+  }))})
+  const plan = await rpc(page, 'mind.plan', {instance, revision: saved.revision, ship_ids: saved.ships.map(ship => ship.id), target_level: 120})
+
+  const base = `/#/i/${instance}/task/FleetAnalysis`
+  const target = unique.reduce((last, ship) => ship.code > last.code ? ship : last)
+  await page.goto('about:blank')
+  await page.goto(`${base}?tab=technology&group=${target.group_type}`)
+  const technology = page.getByRole('region', {name: '舰队科技', exact: true})
+  await expect(technology.locator(`#technology-${target.group_type}`)).toBeInViewport()
+  await expect.poll(async () => Number(await technology.locator('tbody').getAttribute('data-item-count'))).toBeGreaterThan(400)
+  expect(await technology.locator('tbody tr[data-group]').count()).toBeLessThan(30)
+
+  await page.getByRole('tab', {name: '养成计算', exact: true}).click()
+  const cultivation = page.getByRole('region', {name: '养成计算', exact: true})
+  await expect(cultivation.getByRole('table')).toHaveAttribute('aria-rowcount', '121')
+  await expect(page.getByText(`计入 ${plan.included - plan.unknown} 种舰船`, {exact: false})).toBeVisible()
+  expect(await cultivation.locator('tr[data-index]').count()).toBeLessThan(30)
+  await cultivation.evaluate(element => {
+    element.scrollIntoView({block: 'center'})
+    element.scrollTop = element.scrollHeight
+  })
+  await expect(cultivation.locator('tr[aria-rowindex="121"]')).toBeInViewport()
+  await page.getByRole('checkbox', {name: '全选当前筛选'}).uncheck()
+  await expect(page.getByText(/计入 0 种舰船/)).toBeVisible()
+})
