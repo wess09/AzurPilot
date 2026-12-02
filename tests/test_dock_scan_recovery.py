@@ -27,7 +27,8 @@ def repeat_frame(offset):
 class ScanStartupTests(unittest.TestCase):
     def run_startup(self, pixels, count):
         scanner = DockScan.__new__(DockScan)
-        scanner.config = SimpleNamespace(config_name='testpilot', Dock_MinLevel=1, Dock_MaxLevel=125)
+        scanner.config = SimpleNamespace(config_name='testpilot', Dock_MinLevel=1, Dock_MaxLevel=125,
+                                         Dock_OverwriteScan=False)
         scanner.device = Mock(image=pixels)
         scanner.ui_ensure = scanner._close_search = scanner.dock_reset = Mock()
         scanner.dock_sort_method_dsc_set = scanner._prune_scan_evidence = Mock()

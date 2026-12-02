@@ -2588,6 +2588,9 @@ Dock:
   ScanSkills:
     type: checkbox
     value: true
+  OverwriteScan:
+    type: checkbox
+    value: false
 
 FleetRotation:
   Enabled: false

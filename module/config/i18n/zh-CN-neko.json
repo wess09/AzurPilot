@@ -7051,6 +7051,10 @@
     "ScanSkills": {
       "name": "扫描技能等级",
       "help": "关闭后会保留已保存的技能等级喵。"
+    },
+    "OverwriteScan": {
+      "name": "覆盖扫描",
+      "help": "扫完整个船坞后，用这次读到的数据替换舰船台账喵。"
     }
   },
   "FleetRotation": {

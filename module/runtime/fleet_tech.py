@@ -147,9 +147,9 @@ def scan_summary(ships, *, min_level, max_level, reached_bottom, filters_clear,
         if (ship.get('review') or type(gid) is not int or gid not in known
                 or type(level) is not int or not 1 <= level <= 125):
             reviews += 1
-    complete = (min_level == 1 and max_level == 125 and reached_bottom and filters_clear
-                and type(expected_count) is int and physical_count == expected_count == len(ships) and not reviews)
-    return dict(complete=bool(complete), review_count=reviews)
+    covered = (min_level == 1 and max_level == 125 and reached_bottom and filters_clear
+               and type(expected_count) is int and physical_count == expected_count == len(ships))
+    return dict(complete=bool(covered and not reviews), covered=bool(covered), review_count=reviews)
 
 
 def ship_type(value):

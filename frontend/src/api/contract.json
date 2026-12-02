@@ -509,6 +509,11 @@
             "default": null,
             "title": "Scan Skills",
             "type": "boolean"
+          },
+          "overwrite_scan": {
+            "default": null,
+            "title": "Overwrite Scan",
+            "type": "boolean"
           }
         },
         "required": [

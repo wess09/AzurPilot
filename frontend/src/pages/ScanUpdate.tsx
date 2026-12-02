@@ -52,7 +52,7 @@ export function ScanUpdate({instance, report, locked, onReport, onBusy}: {instan
   const publish = (value: DockReport) => {if (alive.current) onReport(value)}
   const {ui, instances, notify} = useApp(), connection = useConnection()
   const [min, setMin] = useFleetPreference<string>(instance, 'scan.min', '1'), [max, setMax] = useFleetPreference<string>(instance, 'scan.max', '125'), [error, setError] = useState(''), [progress, setProgress] = useState('')
-  const [passes, setPasses] = useState<Pick<DockReport, 'scan_attributes' | 'scan_skills'>>({})
+  const [options, setOptions] = useState<Pick<DockReport, 'scan_attributes' | 'scan_skills' | 'overwrite_scan'>>({})
   const [targets, setTargets] = useState<Record<string, string>>({}), [removal, setRemoval] = useState('')
   // 新一轮待确认差异到达后，旧的目标卡片选择与移除确认全部作废。
   useEffect(() => {setTargets({}); setRemoval('')}, [report?.pending_revision])
@@ -60,7 +60,9 @@ export function ScanUpdate({instance, report, locked, onReport, onBusy}: {instan
   const pending = report?.pending_changes ?? [], safe = safeScanChanges(pending)
   const reading = report?.pending_read
   const disabled = locked || connection !== 'ready' || !report
-  const startReason = pending.length ? ui('analysis.pendingBlock') : !current || current.status === 'running' || current.status === 'updating' ? ui('mind.scanRunning') : current.region && current.region !== 'cn' ? ui('mind.scanUnsupported') : ''
+  const overwrite = options.overwrite_scan ?? report?.overwrite_scan ?? false
+  const taskBlock = !current || current.status === 'running' || current.status === 'updating' ? ui('mind.scanRunning') : current.region && current.region !== 'cn' ? ui('mind.scanUnsupported') : ''
+  const startReason = taskBlock || (pending.length && !overwrite ? ui('analysis.pendingBlock') : '')
   async function action(work: () => Promise<void>) {
     if (disabled) return
     onBusy(true); setError('')
@@ -69,11 +71,11 @@ export function ScanUpdate({instance, report, locked, onReport, onBusy}: {instan
   async function run() {
     if (startReason) return
     await action(async () => {
-      const low = Number(min), high = Number(max)
-      if (!min.trim() || !max.trim() || !Number.isInteger(low) || !Number.isInteger(high) || low < 1 || high > 125 || low > high) throw new Error(ui('mind.invalidRange'))
-      publish(await api.request('dock.configure', {instance, min_level: low, max_level: high, ...passes}))
+      const low = overwrite ? 1 : Number(min), high = overwrite ? 125 : Number(max)
+      if (!overwrite && (!min.trim() || !max.trim() || !Number.isInteger(low) || !Number.isInteger(high) || low < 1 || high > 125 || low > high)) throw new Error(ui('mind.invalidRange'))
+      publish(await api.request('dock.configure', {instance, min_level: low, max_level: high, ...options}))
       if (!alive.current) return
-      setPasses({})
+      setOptions({})
       await api.request('tasks.run', {instance, task: 'DockScan'}); notify(ui('mind.scanStarted'))
     })
   }
@@ -140,20 +142,22 @@ export function ScanUpdate({instance, report, locked, onReport, onBusy}: {instan
   }
   return <div className="fleet-ledger">
     {error && <ErrorBox message={error}/>}{!report && <LoadBoundary ready={false}/>}
-    <Panel><PanelHeading title={`1. ${ui('analysis.startRead')}`}/><PanelBody className="scan-panel-body"><p>{ui('analysis.readFields')}</p><p>{ui('analysis.scanHint')}</p>
-      <div className="mind-toolbar"><label>{ui('mind.minLevel')}<Input type="number" min={1} max={125} value={min} disabled={disabled || !!startReason} onChange={e => setMin(e.target.value)}/></label><label>{ui('mind.maxLevel')}<Input type="number" min={1} max={125} value={max} disabled={disabled || !!startReason} onChange={e => setMax(e.target.value)}/></label><Button disabled={disabled || !!startReason} title={startReason} onClick={() => void run()}>{ui('analysis.scan')}</Button>{scanning && <Button variant="outline" disabled={disabled} onClick={() => void action(async () => {await api.request('scheduler.stop', {instance})})}>{ui('mind.stop')}</Button>}</div>
+    <Panel><PanelHeading title={`1. ${ui('analysis.startRead')}`}/><PanelBody className="scan-panel-body">{!overwrite && <p>{ui('analysis.readFields')}</p>}<p>{ui(overwrite ? 'analysis.overwriteHint' : 'analysis.scanHint')}</p>
+      <div className="mind-toolbar"><label>{ui('mind.minLevel')}<Input type="number" min={1} max={125} value={overwrite ? '1' : min} disabled={disabled || !!startReason || overwrite} onChange={e => setMin(e.target.value)}/></label><label>{ui('mind.maxLevel')}<Input type="number" min={1} max={125} value={overwrite ? '125' : max} disabled={disabled || !!startReason || overwrite} onChange={e => setMax(e.target.value)}/></label><Button disabled={disabled || !!startReason} title={startReason} onClick={() => void run()}>{ui('analysis.scan')}</Button>{scanning && <Button variant="outline" disabled={disabled} onClick={() => void action(async () => {await api.request('scheduler.stop', {instance})})}>{ui('mind.stop')}</Button>}</div>
       <div className="flex flex-wrap gap-x-6 gap-y-2">
         {([['scan_attributes', 'analysis.scanAttributes'], ['scan_skills', 'analysis.scanSkills']] as const).map(([key, label]) =>
-          <label className="flex items-center gap-2" key={key}><Checkbox checked={passes[key] ?? report?.[key] ?? true} disabled={disabled || !!startReason}
-            onCheckedChange={checked => setPasses(previous => ({...previous, [key]: checked === true}))}/>{ui(label)}</label>)}
+          <label className="flex items-center gap-2" key={key}><Checkbox checked={options[key] ?? report?.[key] ?? true} disabled={disabled || !!startReason}
+            onCheckedChange={checked => setOptions(previous => ({...previous, [key]: checked === true}))}/>{ui(label)}</label>)}
+        <label className="flex items-center gap-2"><Checkbox checked={overwrite} disabled={disabled || !!taskBlock}
+          onCheckedChange={checked => setOptions(previous => ({...previous, overwrite_scan: checked === true}))}/>{ui('analysis.overwriteScan')}</label>
       </div>
       <div className="mind-toolbar"><Button type="button" variant="outline" disabled={disabled || !!pending.length} onClick={() => importInput.current?.click()}>{ui('mind.import')}</Button><input ref={importInput} type="file" accept=".json,.csv,.xlsx" multiple hidden disabled={disabled || !!pending.length} onChange={event => void upload(event, false)}/><Button type="button" variant="outline" disabled={disabled || !!pending.length} onClick={() => screenshotInput.current?.click()}>{ui('mind.screenshots')}</Button><input ref={screenshotInput} type="file" accept="image/*" multiple hidden disabled={disabled || !!pending.length} onChange={event => void upload(event, true)}/><Button variant="outline" disabled={disabled} title={ui('analysis.exportHint')} onClick={() => void exportShips()}>{ui('analysis.exportJson')}</Button></div>
       <p>{ui('analysis.exportHint')}</p>
-      {!!pending.length && <p role="status">{ui('analysis.pendingBlock')}</p>}
+      {!!pending.length && !overwrite && <p role="status">{ui('analysis.pendingBlock')}</p>}
       <details><summary>{ui('analysis.importLegacy')}</summary><p>{ui('analysis.legacyHint')}</p><Button variant="outline" disabled={disabled || !!pending.length || report?.legacy_imported} onClick={() => void action(async () => {if (!report) return; publish(await api.request('dock.importLegacy', {instance, revision: report.revision})); setProgress(ui('analysis.received'))})}>{ui(report?.legacy_imported ? 'analysis.legacyImported' : 'analysis.importLegacy')}</Button></details>
     </PanelBody></Panel>
-    <Panel><PanelHeading title={`2. ${ui('analysis.progress')}`}/><PanelBody className="scan-panel-body"><p role="status">{scanning ? ui('mind.scanInProgress') : pending.length ? ui('analysis.received') : reading ? ui('analysis.readSaved') : progress || ui('analysis.empty')}</p><p>{ui('analysis.readCount')}: {reading?.observed_count ?? '—'} · {ui('analysis.review')}: {reading?.review_count ?? '—'} · {ui(reading?.complete ? 'analysis.complete' : 'analysis.partial')}</p>{reading && <p>{ui('analysis.time')}: {reading.updated_at} · {reading.source}</p>}<p>{ui('analysis.confirmedCount')}: {report?.ships.length ?? 0} · {ui('analysis.pendingCount')}: {pending.length}</p></PanelBody></Panel>
-    <Panel><PanelHeading title={`3. ${ui('analysis.pending')}`}/><PanelBody className="scan-panel-body"><p>{ui('analysis.pendingHint')}</p>
+    <Panel><PanelHeading title={`2. ${ui('analysis.progress')}`}/><PanelBody className="scan-panel-body"><p role="status">{scanning ? ui('mind.scanInProgress') : pending.length ? ui('analysis.received') : reading ? ui('analysis.readSaved') : progress || ui('analysis.empty')}</p><p>{ui('analysis.readCount')}: {reading?.observed_count ?? '—'} · {ui('analysis.review')}: {reading?.review_count ?? '—'} · {ui(reading?.complete ? 'analysis.complete' : 'analysis.partial')}</p>{reading && <p>{ui('analysis.time')}: {reading.updated_at} · {reading.source === 'overwrite' ? ui('analysis.overwriteScan') : reading.source}</p>}<p>{ui('analysis.confirmedCount')}: {report?.ships.length ?? 0} · {ui('analysis.pendingCount')}: {pending.length}</p></PanelBody></Panel>
+    <Panel><PanelHeading title={`3. ${ui('analysis.pending')}`}/><PanelBody className="scan-panel-body">{!overwrite && <p>{ui('analysis.pendingHint')}</p>}
       <p>{Object.entries(operationLabels).map(([operation, label]) => `${ui(label)}: ${pending.filter(item => item.operation === operation).length}`).join(' · ')}</p>
       <div className="mind-toolbar"><Button disabled={disabled || !safe.length} onClick={() => void review(true, safe)}>{ui('analysis.safeAccept')} ({safe.length})</Button><Button variant="outline" disabled={disabled || !pending.length} onClick={() => void review(false, pending)}>{ui('analysis.rejectAll')}</Button></div>
       {!pending.length && <p>{ui('analysis.noPending')}</p>}

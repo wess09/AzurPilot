@@ -80,7 +80,7 @@ class ScanFailureTests(unittest.TestCase):
         database.review([dict(id=row['id'], accept=True) for row in pending['pending_changes']],
                         dock_data.read_snapshot(pending)['revision'], pending['pending_revision'])
         database_before = database.path.read_bytes()
-        config = SimpleNamespace(config_name='testpilot', Dock_MinLevel=95, Dock_MaxLevel=120,
+        config = SimpleNamespace(config_name='testpilot', Dock_MinLevel=95, Dock_MaxLevel=120, Dock_OverwriteScan=False,
                                  data={'MindCalculatorScan': {'MindCalculator': {'Result': {'ships': [
                                      {'name': '拉菲', 'level': 100, 'source': '旧清单'}]}}}}, modified={})
         previous = copy.deepcopy(config.data)

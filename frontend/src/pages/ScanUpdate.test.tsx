@@ -45,6 +45,30 @@ it('saves the selected scan passes before starting DockScan', async () => {
   expect(api.request).toHaveBeenNthCalledWith(2, 'tasks.run', {instance: 'test', task: 'DockScan'})
 })
 
+it('starts an overwrite of the full dock with pending ship differences', async () => {
+  connection.hasInstance = true
+  localStorage.setItem('azurpilot.fleet-view.v1.test.scan.min', JSON.stringify('95'))
+  const pending: DockReport = {...report, pending_revision: 'pending', pending_changes: [{
+    id: 'ship:1', kind: 'ship', operation: 'remove', ship_id: 1, group_type: 10117,
+    name: '拉菲', before: null, after: null, fields: [], candidates: [],
+  }]}
+  vi.mocked(api.request).mockResolvedValueOnce({...pending, overwrite_scan: true}).mockResolvedValueOnce({} as never)
+  page(pending)
+  const start = screen.getByRole<HTMLButtonElement>('button', {name: '扫描船坞'})
+  const overwrite = screen.getByRole('checkbox', {name: '覆盖扫描'})
+  const minimum = screen.getByRole<HTMLInputElement>('spinbutton', {name: translateUi('zh-CN', 'mind.minLevel')})
+  expect(overwrite.getAttribute('aria-checked')).toBe('false')
+  expect(minimum.value).toBe('95')
+  expect(start.disabled).toBe(true)
+  fireEvent.click(overwrite)
+  expect(minimum.value).toBe('1')
+  expect(start.disabled).toBe(false)
+  fireEvent.click(start)
+  await waitFor(() => expect(api.request).toHaveBeenCalledTimes(2))
+  expect(api.request).toHaveBeenNthCalledWith(1, 'dock.configure', {instance: 'test', min_level: 1, max_level: 125, overwrite_scan: true})
+  expect(api.request).toHaveBeenNthCalledWith(2, 'tasks.run', {instance: 'test', task: 'DockScan'})
+})
+
 describe('ship imports', () => {
   it.each([
     {label: '导入舰船清单', accept: '.json,.csv,.xlsx', filename: 'ships.json', method: 'mind.import'},

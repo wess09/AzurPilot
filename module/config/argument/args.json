@@ -21457,6 +21457,10 @@
       "ScanSkills": {
         "type": "checkbox",
         "value": true
+      },
+      "OverwriteScan": {
+        "type": "checkbox",
+        "value": false
       }
     },
     "Storage": {

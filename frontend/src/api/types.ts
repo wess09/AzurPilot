@@ -207,7 +207,7 @@ export interface DockReport {
   pending_revision: string | null; pending_changes: LedgerDifference[]
   legacy_imported?: boolean
   scan_range?: {min_level: number; max_level: number}
-  scan_attributes?: boolean; scan_skills?: boolean
+  scan_attributes?: boolean; scan_skills?: boolean; overwrite_scan?: boolean
   instance: string; revision: string; updated_at: string | null; min_level: number; max_level: number
   ships: DockCard[]; complete: boolean; review_count: number; source: string
 }

@@ -29,6 +29,8 @@ export const zhCNNeko: Record<UiKey, string> = {
   "analysis.editCard": "编辑舰船喵",
   "analysis.shipDetails": "舰船详情", "analysis.actions": "操作",
   "analysis.stars": "星级", "analysis.scanAttributes": "扫描基础属性", "analysis.scanSkills": "扫描技能等级",
+  "analysis.overwriteScan": "覆盖扫描",
+  "analysis.overwriteHint": "扫完整个船坞后，用本次读到的舰船和详情替换旧数据。退役舰船和旧的待确认舰船差异也会移除喵。",
   "analysis.affinity": "好感度", "analysis.oil": "油耗", "analysis.power": "综合性能",
   "analysis.baseStats": "基础属性", "analysis.skillLevels": "技能等级", "analysis.detailTime": "详情读取时间",
   "analysis.durability": "耐久", "analysis.cannon": "炮击", "analysis.torpedo": "雷击", "analysis.air": "航空",

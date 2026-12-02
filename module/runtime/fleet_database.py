@@ -1,4 +1,4 @@
-"""玩家编辑的舰船数据；设备读取仅产生待确认更新。"""
+"""持久化舰船台账、待确认更新和累计科技。"""
 import json
 import os
 import sqlite3
@@ -485,11 +485,15 @@ class FleetDatabase:
         for key, value in (nations or {}).items():
             ledger.integer(value, '阵营等级', nullable=True)
             connection.execute('INSERT INTO pending_nations VALUES (?, ?)', (key, value))
-        connection.execute('UPDATE fleet_info SET reading_count=?, reading_review_count=?, reading_complete=? WHERE id=1',
-                           (len(rows), sum(ledger.card(row)['review'] for row in rows), int(complete)))
-        connection.execute('UPDATE fleet_info SET pending_source=?, pending_updated_at=? WHERE id=1',
-                           (source, updated_at))
+        self._record_reading(connection, len(rows), sum(ledger.card(row)['review'] for row in rows),
+                             complete, source, updated_at)
         self._prune_pending(connection)
+
+    @staticmethod
+    def _record_reading(connection, count, reviews, complete, source, updated_at):
+        connection.execute('UPDATE fleet_info SET reading_count=?, reading_review_count=?, reading_complete=?, '
+                           'pending_source=?, pending_updated_at=? WHERE id=1',
+                           (count, reviews, int(complete), source, updated_at))
 
     def _prune_pending(self, connection):
         visible = {row['id'] for row in self._differences(connection)}
@@ -500,8 +504,8 @@ class FleetDatabase:
                     connection.execute(f'DELETE FROM {table} WHERE {key}=?', (value,))
         connection.execute('UPDATE fleet_info SET pending_revision=? WHERE id=1', (tech.revision(uuid4().hex) if visible else None,))
 
-    def save_scan(self, snapshot, expected_revision):
-        """A completed reading stages differences, never overwrites the player's ledger."""
+    def save_scan(self, snapshot, expected_revision, *, overwrite=False, expected_pending_revision=None):
+        """Stage a normal reading or replace the ship ledger after a verified full-dock scan."""
         metadata = {field: snapshot.get(field, default) for field, default in (
             ('min_level', 1), ('max_level', 125), ('reached_bottom', False), ('filters_clear', False),
             ('physical_count', len(snapshot['ships'])), ('expected_count', None), ('updated_at', ''))}
@@ -516,10 +520,28 @@ class FleetDatabase:
                 if not (type(row.get('level')) is int and 1 <= row['level'] <= 125
                         and not metadata['min_level'] <= row['level'] <= metadata['max_level'])]
         summary = tech.scan_summary(rows, **{key: value for key, value in metadata.items() if key != 'updated_at'})
+        if overwrite and not summary['covered']:
+            raise ValueError('覆盖扫描需要完整读取全船坞，已保留原舰船数据')
         with self._transaction() as connection:
             self._check_revision(connection, expected_revision)
-            self._stage(connection, rows, complete=summary['complete'],
-                        source='scan', updated_at=metadata['updated_at'])
+            if not overwrite:
+                self._stage(connection, rows, complete=summary['complete'],
+                            source='scan', updated_at=metadata['updated_at'])
+                return
+            if self._info(connection)['pending_revision'] != expected_pending_revision:
+                raise FleetDatabaseConflict('扫描期间待确认数据已变化，已保留原舰船数据')
+
+            # 船位已全部读到，待核对的卡也原样保留在台账里。
+            cards = [ledger.card(row) for row in rows]
+            connection.execute('DELETE FROM pending_ships')
+            connection.execute('DELETE FROM ships')
+            for card in cards:
+                self._insert_card(connection, card)
+            self._record_reading(connection, len(cards), sum(card['review'] for card in cards),
+                                 True, 'overwrite', metadata['updated_at'])
+            self._prune_pending(connection)
+            self._initialize_technology(connection)
+            self._touch(connection)
 
     def stage_import(self, rows, expected_revision):
         if not isinstance(rows, list) or not 1 <= len(rows) <= 5000:

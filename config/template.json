@@ -3986,7 +3986,8 @@
       "MinLevel": 1,
       "MaxLevel": 125,
       "ScanAttributes": true,
-      "ScanSkills": true
+      "ScanSkills": true,
+      "OverwriteScan": false
     },
     "Storage": {
       "Storage": {}

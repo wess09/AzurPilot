@@ -7051,6 +7051,10 @@
     "ScanSkills": {
       "name": "扫描技能等级",
       "help": "关闭后保留已保存的技能等级。"
+    },
+    "OverwriteScan": {
+      "name": "覆盖扫描",
+      "help": "扫描完整船坞后，使用本次读取的数据替换舰船台账。"
     }
   },
   "FleetRotation": {

@@ -1214,6 +1214,7 @@ class GeneratedConfig:
     Dock_MaxLevel = 125
     Dock_ScanAttributes = True
     Dock_ScanSkills = True
+    Dock_OverwriteScan = False
 
     # 配置组 `FleetRotation`
     FleetRotation_Enabled = False

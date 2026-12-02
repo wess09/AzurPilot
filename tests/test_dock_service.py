@@ -148,14 +148,16 @@ class SharedAnalysisTests(unittest.TestCase):
         router = Router(self.configs, Mock())
         original = self.dock.report('testpilot')
         self.assertTrue(original['scan_attributes'] and original['scan_skills'])
+        self.assertFalse(original['overwrite_scan'])
         params = dict(instance='testpilot', min_level=1, max_level=125)
         with self.assertRaises(ValidationError):
             router.dispatch('dock.configure', dict(params, scan_skills='false'))
-        router.dispatch('dock.configure', dict(params, scan_attributes=False))
+        router.dispatch('dock.configure', dict(params, scan_attributes=False, overwrite_scan=True))
         saved = router.dispatch('dock.configure', dict(params, scan_skills=False))
         self.assertFalse(saved['scan_attributes'] or saved['scan_skills'])
         reopened = self.dock.report('testpilot')
         self.assertFalse(reopened['scan_attributes'] or reopened['scan_skills'])
+        self.assertTrue(reopened['overwrite_scan'])
 
     def test_detail_contract_validates_json_and_import_preserves_observed_fields(self):
         name = 'testpilot'

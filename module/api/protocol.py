@@ -141,6 +141,7 @@ class DockConfigureParams(InstanceParams):
     max_level: int = Field(ge=1, le=125, strict=True)
     scan_attributes: StrictBool = None
     scan_skills: StrictBool = None
+    overwrite_scan: StrictBool = None
 
 
 NonNegativeInt = Annotated[StrictInt, Field(ge=0)]

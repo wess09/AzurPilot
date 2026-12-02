@@ -282,6 +282,36 @@ class FleetDatabaseTest(unittest.TestCase):
         self.assertEqual([row['name'] for row in self.db.load()['snapshot']['ships']], ['未识别舰船'])
         self.assertTrue(self.db.load()['technology']['progress']['10102']['lv120'])
 
+    def test_overwrite_replaces_all_ship_slots_and_stale_differences_after_full_capture(self):
+        self.seed()
+        self.db.stage_import([dict(name='拉菲', group_type=10117, level=100)], self.current_revision())
+        before = self.db.load(include_pending=True)
+        replacement = snapshot('latest')
+        replacement['ships'] = [replacement['ships'][1], replacement['ships'][2]]
+        replacement.update(reached_bottom=True, filters_clear=True, physical_count=2, expected_count=3)
+        with self.assertRaisesRegex(ValueError, '完整读取全船坞'):
+            self.db.save_scan(replacement, self.current_revision(), overwrite=True,
+                              expected_pending_revision=before['pending_revision'])
+        self.assertEqual(self.db.load(include_pending=True), before)
+
+        replacement['expected_count'] = 2
+        with self.assertRaises(FleetDatabaseConflict):
+            self.db.save_scan(replacement, self.current_revision(), overwrite=True)
+        self.assertEqual(self.db.load(include_pending=True), before)
+        self.db.save_scan(replacement, self.current_revision(), overwrite=True,
+                          expected_pending_revision=before['pending_revision'])
+        latest = self.db.load(include_pending=True)
+        self.assertEqual([row['name'] for row in latest['snapshot']['ships']], ['卡辛', '未识别舰船'])
+        self.assertEqual(latest['snapshot']['review_count'], 1)
+        self.assertEqual(latest['technology'], before['technology'])
+        self.assertIsNone(latest['pending_revision'])
+        self.assertEqual(latest['pending_changes'], [])
+        self.assertEqual(latest['pending_read']['source'], 'overwrite')
+
+        replacement.update(ships=[], physical_count=0, expected_count=0)
+        self.db.save_scan(replacement, self.current_revision(), overwrite=True)
+        self.assertEqual(self.db.load()['snapshot']['ships'], [])
+
     def test_review_batch_failure_rolls_back_cards_and_pending_deletions(self):
         self.db.save_scan(snapshot(), self.current_revision())
         committed = self.db.load(include_pending=True)

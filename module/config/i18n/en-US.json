@@ -7051,6 +7051,10 @@
     "ScanSkills": {
       "name": "Scan skill levels",
       "help": "Turning this off keeps the saved skill levels."
+    },
+    "OverwriteScan": {
+      "name": "Replace with scan",
+      "help": "After a full dock scan, replace the saved ships and details with the newly read data."
     }
   },
   "FleetRotation": {

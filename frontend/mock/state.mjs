@@ -642,7 +642,9 @@ export function createMockState({ empty = false } = {}) {
       case 'dock.configure': {
         if (params.min_level > params.max_level) fail('INVALID_PARAMS', '最低等级不能大于最高等级')
         if (get(name).status === 'running') fail('INSTANCE_RUNNING', '实例运行中')
-        Object.assign(get(name).values.DockScan.Dock, {MinLevel: params.min_level, MaxLevel: params.max_level})
+        const dock = get(name).values.DockScan.Dock
+        Object.assign(dock, {MinLevel: params.min_level, MaxLevel: params.max_level})
+        if (params.overwrite_scan !== undefined) dock.OverwriteScan = params.overwrite_scan
         return dispatch('dock.report', {instance: name})
       }
       case 'dock.report': return fleetStatePython('dock.report', params)

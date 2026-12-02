@@ -25,7 +25,7 @@ from module.retire.dock_capture import capture, dock_top
 from module.retire.dock_card_grid import COLUMN_LEFTS, ROW_PITCH, find_card_boxes
 from module.retire.dock_stars import read_stars
 from module.runtime import dock_data
-from module.runtime.fleet_database import FleetDatabase, FleetDatabaseConflict
+from module.runtime.fleet_database import FleetDatabase
 from module.runtime.fleet_tech_identity import FleetTechIdentity
 from module.runtime.mind_recognition import Card, ScanMerger, ScanPolicy, ScrollMotion, grid_rows, recognize_cards, top_dock_slots
 from module.ui.page import page_dock, page_main
@@ -76,7 +76,7 @@ class DockScan(Dock):
                 continue
 
     def run(self):
-        """完成后事务保存待确认差异；不执行养成、退役、换船或战斗。
+        """读取船坞后保存待确认差异，或以全船坞读数覆盖舰船台账。
 
         Pages:
             in: Any
@@ -89,8 +89,10 @@ class DockScan(Dock):
         if server.server != 'cn':
             raise MindCalculatorScanError('共享船坞自动扫描当前仅支持国服')
         logger.hr('共享船坞扫描', level=0)
+        overwrite = self.config.Dock_OverwriteScan
+        min_level, max_level = (1, 125) if overwrite else (self.config.Dock_MinLevel, self.config.Dock_MaxLevel)
         try:
-            self._policy = ScanPolicy(self.config.Dock_MinLevel, self.config.Dock_MaxLevel, sorted_desc=True)
+            self._policy = ScanPolicy(min_level, max_level, sorted_desc=True)
         except ValueError as exc:
             raise MindCalculatorScanError(str(exc)) from exc
         self._identity = FleetTechIdentity()
@@ -99,7 +101,7 @@ class DockScan(Dock):
         self._scan_metadata = dict(reached_bottom=False, physical_count=0)
         database = FleetDatabase(filepath_config(self.config.config_name))
         state = database.load()
-        if state.get('pending_revision') is not None:
+        if not overwrite and state.get('pending_revision') is not None:
             raise MindCalculatorScanError('仍有待确认更新，请先采纳或忽略后再开始扫描')
         original = dock_data.read_snapshot(state)
         logger.attr('船坞扫描等级范围', f'{self._policy.min_level}–{self._policy.max_level}（含边界）')
@@ -130,12 +132,16 @@ class DockScan(Dock):
             with config_transaction(filepath_config(self.config.config_name)):
                 if not Path(filepath_config(self.config.config_name)).is_file():
                     raise MindCalculatorScanError('实例配置已删除，未保存本次扫描')
-                database.save_scan(snapshot, expected_revision=original['revision'])
-        except FleetDatabaseConflict as exc:
+                if overwrite:
+                    self._check_scan_stop()
+                database.save_scan(snapshot, expected_revision=original['revision'], overwrite=overwrite,
+                                   expected_pending_revision=state.get('pending_revision'))
+        except ValueError as exc:
             raise MindCalculatorScanError(str(exc)) from exc
         self._prune_scan_evidence()
-        logger.info(f'[船坞扫描] 已读取 {len(snapshot["ships"])} 个物理船位，等待玩家采纳差异；'
-                    f'待核对 {snapshot["review_count"]} 条；完整扫描：{snapshot["complete"]}')
+        outcome = '已覆盖舰船数据' if overwrite else '等待玩家采纳差异'
+        logger.info(f'[船坞扫描] 已读取 {len(snapshot["ships"])} 个物理船位，{outcome}；'
+                    f'待核对 {snapshot["review_count"]} 条；完整扫描：{snapshot["complete"] or overwrite}')
 
     def _check_scan_stop(self):
         event = self.config.stop_event
