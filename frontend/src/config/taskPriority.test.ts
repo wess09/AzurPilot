@@ -36,7 +36,7 @@ describe('taskPriority 纯函数工具', () => {
   })
 
   it('提取可调度任务、按默认邻位补齐新任务并过滤废弃任务', () => {
-    const args: Schema['args'] = {
+    const args = {
       General: {
         YukikazeTaskManager: {
           TaskPriorityAdjustment: {
@@ -50,7 +50,7 @@ describe('taskPriority 纯函数工具', () => {
       Tactical: { Scheduler: { Command: { type: 'input', value: 'Tactical' } } },
       Main: { Scheduler: { Command: { type: 'input', value: 'Main' } } },
       NewExtraTask: { Scheduler: { Command: { type: 'input', value: 'NewExtraTask' } } },
-    }
+    } satisfies Schema['args']
     const menu: Schema['menu'] = {
       Alas: { menu: 'collapse', page: 'setting', tasks: ['Alas', 'General', 'Restart'] },
       Reward: { menu: 'collapse', page: 'setting', tasks: ['Commission', 'Tactical'] },

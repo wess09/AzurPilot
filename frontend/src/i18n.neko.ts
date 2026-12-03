@@ -1,3 +1,4 @@
+import {priorityZhCN} from './task-priority-i18n'
 import {warehouseZhCN} from './i18n.warehouse'
 // 由 dev_tools.generate_neko_i18n 维护的猫娘语本地化词典喵~ (ฅ'ω'ฅ)
 // 包含全部 UI 词条，严格 0 Emoji，纯纯的可爱猫娘语气与颜表情！
@@ -5,6 +6,7 @@ import type { UiKey } from "./i18n"
 
 export const zhCNNeko: Record<UiKey, string> = {
   ...warehouseZhCN,
+  ...priorityZhCN,
   "fleetTech.progressTitle": "科技进度喵",
   "fleetTech.remainingPoints": "尚可获得喵",
   "fleetTech.earnedPoints": "已获 / 上限喵",

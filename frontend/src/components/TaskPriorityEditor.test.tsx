@@ -43,7 +43,7 @@ const sampleSchema: Schema = {
   translations: {},
 }
 
-const taskLabelsByLang: Record<Language, Record<string, string>> = {
+const taskLabelsByLang: Record<Exclude<Language, 'zh-CN-neko'>, Record<string, string>> = {
   'zh-CN': {
     'Menu.Alas.name': '系统',
     'Menu.Reward.name': '自动收获',
@@ -96,7 +96,7 @@ function Harness({
   onChangeSpy?: (value: string) => void
 }) {
   const [value, setValue] = useState(initial)
-  const dict = taskLabelsByLang[language]
+  const dict = taskLabelsByLang[language === 'zh-CN-neko' ? 'zh-CN' : language]
   const ctx = {
     schema: sampleSchema,
     language,
@@ -111,7 +111,7 @@ function Harness({
         label="任务优先级调整"
         type="task_priority"
         value={value}
-        defaultValue={sampleSchema.args.General.YukikazeTaskManager.TaskPriorityAdjustment.value}
+        defaultValue={sampleSchema.args.General!.YukikazeTaskManager!.TaskPriorityAdjustment!.value}
         onChange={next => {
           const text = String(next)
           setValue(text)

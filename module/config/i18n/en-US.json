@@ -1641,7 +1641,7 @@
       "coalition_20251120": "DATE A LANE",
       "coalition_20260122": "Light & Shadow Fashion Shoot!",
       "coalition_20260723": "Authentic Horror Story",
-      "coalition_20261124": "The Transfer Student at Veritas Academy",
+      "coalition_20261124": "The Transfer Student of Veritas Academy",
       "event_20200227_cn": "Northern Overture",
       "event_20200312_cn": "The Solomon Ranger Rerun",
       "event_20200326_cn": "Microlayer Medley",
@@ -2437,7 +2437,7 @@
     "UnifiedEvent": {
       "name": "Unified Event",
       "help": "Automatically selects the latest event. When multiple selective rerun events are open, switch once here to sync across Event maps, Event Daily/SP, GemsFarming, ThreeOilLowCost, and non-archive OperationHandover.",
-      "campaign_main": "campaign_main",
+      "campaign_main": "Main Campaign",
       "event_20200227_cn": "Northern Overture",
       "event_20200312_cn": "The Solomon Ranger Rerun",
       "event_20200326_cn": "Microlayer Medley",

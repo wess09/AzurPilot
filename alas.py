@@ -125,7 +125,7 @@ class AzurLaneAutoScript:
         self._scheduled_restart_in_progress = False
         self._scheduled_restart_pending = None
         self._scheduled_restart_done = None
-        # 别处登录冷却截止时间（UTC datetime）；非 None 时在调度循环顶部等待到期后重启模拟器
+        # 别处登录冷却截止时间（本地 datetime）；非 None 时在调度循环顶部等待到期后重启模拟器
         self._logged_in_elsewhere_until = None
         # 任务预热实测耗时（秒）；None 表示尚无实测，用配置 WarmupMinutes 兜底。
         # 「冷启动（模拟器曾关闭）」与「仅启动游戏（模拟器保持运行）」耗时差异大，分别记录。
@@ -925,14 +925,13 @@ class AzurLaneAutoScript:
         wait_minutes = self._get_logged_in_elsewhere_wait_minutes()
         now_local = current_time()
         resume_local = now_local + timedelta(minutes=wait_minutes)
-        resume_utc = schedule_utc(resume_local)
         logger.hr('[AzurPilot] 检测到账号在别处登录', level=1)
         logger.warning(
             f'[AzurPilot] 任务 `{task_name}` 检测到「您在别处登录」弹窗，'
             f'将关闭模拟器并等待 {wait_minutes} 分钟（预计 {resume_local.strftime("%Y-%m-%d %H:%M:%S")} 后重启模拟器进入游戏）'
         )
         self._stop_emulator_for_logged_in_elsewhere()
-        self._logged_in_elsewhere_until = resume_utc
+        self._logged_in_elsewhere_until = resume_local
         return 'logged_in_elsewhere'
 
     def _wait_logged_in_elsewhere_cooldown(self):
@@ -940,8 +939,7 @@ class AzurLaneAutoScript:
         target = self.__dict__.get('_logged_in_elsewhere_until')
         if target is None:
             return False
-        target = schedule_utc(target)
-        while schedule_utc(current_time()) < target:
+        while current_time() < target:
             waited = self.wait_until(target)
             if not waited:
                 del_cached_property(self, 'config')

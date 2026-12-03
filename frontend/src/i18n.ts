@@ -10,11 +10,6 @@ import {fleetTechZhCN, fleetTechZhTW, fleetTechEnUS, fleetTechJaJP} from './flee
 import {mindZhCN, mindZhTW, mindEnUS, mindJaJP} from './mind/i18n'
 import {warehouseZhCN, warehouseZhTW, warehouseEnUS, warehouseJaJP} from './i18n.warehouse'
 import {priorityZhCN, priorityZhTW, priorityEnUS, priorityJaJP} from './task-priority-i18n'
-/**
- * @fileoverview 前端国际化 (i18n) 语言包、文案翻译器与语言检测。
- */
-
-import { developerEnUS, developerJaJP, developerZhCN, developerZhTW } from './i18n.dev'
 import {resourceZhCN, resourceZhTW, resourceEnUS, resourceJaJP} from './i18n.resources'
 import {colorZhCN, colorZhTW, colorEnUS, colorJaJP} from './i18n.colors'
 import {zhCNNeko} from './i18n.neko'

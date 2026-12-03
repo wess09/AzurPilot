@@ -716,6 +716,10 @@ class IslandFishery(Island, WarehouseOCR, LoginHandler, IslandFishMeatExchange):
             logger.info("[岛屿-渔场] 首轮渔场岗位检查没有发现可收取鱼获")
 
         if self.direct_production:
+            self._run_fish_meat_exchange()
+            self.goto_postmanage()
+            self.post_manage_mode(POST_MANAGE_PRODUCTION)
+            self.post_close()
             self.to_plant_list = []
             logger.info("[岛屿-渔场] 直产模式：按配置轮养，跳过鱼获库存扫描")
         else:
