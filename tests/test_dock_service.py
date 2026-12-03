@@ -313,7 +313,9 @@ class SharedAnalysisTests(unittest.TestCase):
                 [FleetTechChange(group_type=10102, **{field: False})], {})
             row = next(row for row in corrected['ships'] if row['group_type'] == 10102)
             self.assertFalse(row[field])
-            self.assertEqual(self.dock.report('testpilot')['ships'], snapshot['ships'])
+            # dock.report adds display-only names per language; the stored ship facts must be unchanged
+            self.assertEqual([{key: value for key, value in ship.items() if key != 'names'}
+                              for ship in self.dock.report('testpilot')['ships']], snapshot['ships'])
             self.assertEqual(self.tech.report('testpilot'), corrected)
         self.dock.patch('testpilot', self.dock.report('testpilot')['revision'],
                         [dict(id=card_id, delete=True)])

@@ -261,7 +261,8 @@ class FleetTechIdentityTests(unittest.TestCase):
         from module.config.config import TaskEnd
         from module.ui.page import page_dock, page_main
         scanner = object.__new__(DockScan)
-        scanner.config = SimpleNamespace(config_name='testpilot', Dock_MinLevel=98, Dock_MaxLevel=125, data={})
+        scanner.config = SimpleNamespace(config_name='testpilot', Dock_MinLevel=98, Dock_MaxLevel=125,
+                                         Dock_OverwriteScan=False, data={})
         scanner.device = SimpleNamespace(image=None)
         scanner.ui_ensure = scanner._close_search = scanner.dock_reset = scanner.dock_sort_method_dsc_set = lambda *args: None
         scanner.ui_ensure = Mock()

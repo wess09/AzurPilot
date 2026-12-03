@@ -216,24 +216,63 @@ def _fleet_label():
     return np.array(Image.open(Path(__file__).parents[2] / 'assets/ship/dock_fleet_label.png').convert('L'))
 
 
-def _fleet_number(binary, reader):
+@lru_cache(maxsize=4)
+def _fleet_reader(language):
+    """上传截图使用独立的区服模板，不改动调度器共享的资源状态。"""
+    from module.base.template import Template
+    from module.base.resource import Resource
+    from module.retire.scanner import FleetScanner
+    reader = FleetScanner()
+    reader.templates = {Template(file=Resource.parse_property(template.raw_file, language)): fleet
+                        for template, fleet in reader.templates.items()}
+    reader.language = language
+    return reader
+
+
+def _fleet_number(binary, reader, region=None):
     """比较全部编号模板；拒绝相近候选，避免首个过线模板抢先返回。"""
     scores = sorted((cv2.minMaxLoc(cv2.matchTemplate(binary, template.image, cv2.TM_CCOEFF_NORMED))[1], fleet)
                     for template, fleet in reader.templates.items())
     best, fleet = scores[-1]
     if best <= reader.TEMPLATE_SIMILARITY:
         return 0
-    return fleet if best - scores[-2][0] >= .05 else -1
+    if best - scores[-2][0] >= .05:
+        return fleet
+    if region is not None and {fleet, scores[-2][1]} == {5, 6}:
+        return _fleet_badge_5_or_6(region, getattr(reader, 'language', None))
+    return -1
+
+
+def _fleet_badge_5_or_6(region, language=None):
+    """国际服 5/6 号数字字形过近，仅在二者相持时用徽章底色区分。
+
+    实机 EN 船坞：5 号为橙色徽章（HSV 色相 12–13），6 号为红色徽章（色相 2–3）。
+    国服保持原有的拒绝逻辑；色相不集中时仍返回 -1 待核对。
+    """
+    import module.config.server as server
+    if (language or server.server) != 'en':
+        return -1
+    hsv = cv2.cvtColor(region, cv2.COLOR_RGB2HSV)
+    hue = hsv[..., 0][(hsv[..., 1] > 90) & (hsv[..., 2] > 120)]
+    if hue.size < 300:
+        return -1
+    orange = np.count_nonzero((hue >= 8) & (hue <= 18)) / hue.size
+    red = np.count_nonzero((hue <= 6) | (hue >= 175)) / hue.size
+    if orange >= .6 and red < .2:
+        return 5
+    if red >= .6 and orange < .2:
+        return 6
+    return -1
 
 
 def fleet_status(region, reader):
     """复用编号与文字模板；冲突保留未知，不凭卡框颜色判断。"""
     binary = reader.pre_process(region)
-    fleet = _fleet_number(binary, reader)
+    fleet = _fleet_number(binary, reader, region)
     # 透明蓝色徽标叠在立绘上时，绿通道会把背景连进数字；补读白字，
     # 仍使用原编号模板与相似度，不把蓝色背景或排序关系当作编队证据。
     white = cv2.threshold(region.min(axis=2), 205, 255, cv2.THRESH_BINARY)[1]
-    white_fleet = _fleet_number(cv2.merge([white, white, white]), reader)
+    white_fleet = _fleet_number(cv2.merge([white, white, white]), reader, region)
     if fleet < 0 or white_fleet < 0 or fleet > 0 and white_fleet > 0 and fleet != white_fleet:
         return -1
     if fleet or white_fleet:
@@ -339,7 +378,7 @@ def aircraft_icon(pixels, x, y):
 
 
 def recognize_cards(image, source='', *, name_ocr=None, level_ocr=None, row_origins=None, identity=None,
-                    card_layout=None, card_boxes=None):
+                    card_layout=None, card_boxes=None, language=None):
     """用物理卡框或原生截图网格读取舰船，复用名单与等级校验。"""
     from module.ocr.al_ocr import AlOcr, OcrSettings
     from module.retire.dock import CARD_GRIDS
@@ -348,7 +387,7 @@ def recognize_cards(image, source='', *, name_ocr=None, level_ocr=None, row_orig
     # 连续扫描不逐字图写盘；需要诊断时可显式传入保留调试图的识别器。
     name_ocr = name_ocr or AlOcr(name='ppocr_v6', settings=settings, save_debug_images=False)
     level_ocr = level_ocr or AlOcr(name='azur_lane', settings=settings, save_debug_images=False)
-    _, _, fleet_reader = _scanners()
+    fleet_reader = _fleet_reader(language) if language else _scanners()[2]
     level_reader = dock_level_reader()
     regions = []
     if card_boxes is None:

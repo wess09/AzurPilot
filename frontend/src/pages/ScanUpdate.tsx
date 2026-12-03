@@ -16,6 +16,7 @@ import {Checkbox} from '../components/official-ui/checkbox'
 import type {MindShip} from '../mind/types'
 import type {UiKey} from '../i18n'
 import {useFleetPreference} from '../fleet-tech/preferences'
+import {shipName, type ShipNames} from '../fleet-tech/shipNames'
 import {skillLevelLabel, statLabels} from './FleetShipDetails'
 import {FleetVirtualList} from './FleetVirtualViews'
 
@@ -37,6 +38,24 @@ function isDisplayField(key: string): key is keyof typeof fieldLabels {
  * 筛出可整批接受的安全变更（只含 add/update），对应「确认无歧义的新增和更新」按钮；
  * resolve 要逐条指定目标卡片、remove 要二次确认，都不进这一批。
  */
+type SaveFileHandle = {name: string; createWritable: () => Promise<{write: (data: Blob) => Promise<void>; close: () => Promise<void>}>}
+type SaveFilePicker = (options: {suggestedName: string; types: {description: string; accept: Record<string, string[]>}[]}) => Promise<SaveFileHandle>
+
+/**
+ * 打开浏览器的「另存为」窗口选择导出位置。
+ * 返回文件句柄；用户取消返回 null；浏览器不支持（无 showSaveFilePicker）返回 undefined，由调用方改为下载。
+ */
+export async function chooseSaveFile(suggestedName: string): Promise<SaveFileHandle | null | undefined> {
+  const picker = (window as unknown as {showSaveFilePicker?: SaveFilePicker}).showSaveFilePicker
+  if (typeof picker !== 'function') return undefined
+  try {
+    return await picker.call(window, {suggestedName, types: [{description: 'JSON', accept: {'application/json': ['.json']}}]})
+  } catch (error) {
+    if ((error as {name?: string})?.name === 'AbortError') return null
+    throw error
+  }
+}
+
 export function safeScanChanges(changes: LedgerDifference[]) {return changes.filter(item => item.operation === 'add' || item.operation === 'update')}
 /**
  * 船坞扫描更新页：三段式流程——开始读取（扫描/导入）、读取进度、逐条确认待确认差异。
@@ -51,7 +70,7 @@ export function ScanUpdate({instance, report, locked, onReport, onBusy}: {instan
   const importInput = useRef<HTMLInputElement>(null), screenshotInput = useRef<HTMLInputElement>(null)
   useEffect(() => {alive.current = true; return () => {alive.current = false}}, [])
   const publish = (value: DockReport) => {if (alive.current) onReport(value)}
-  const {ui, instances, notify} = useApp(), connection = useConnection()
+  const {ui, language, instances, notify} = useApp(), connection = useConnection()
   const [min, setMin] = useFleetPreference<string>(instance, 'scan.min', '1'), [max, setMax] = useFleetPreference<string>(instance, 'scan.max', '125'), [error, setError] = useState(''), [progress, setProgress] = useState('')
   const [options, setOptions] = useState<Pick<DockReport, 'scan_attributes' | 'scan_skills' | 'overwrite_scan'>>({})
   const [targets, setTargets] = useState<Record<string, string>>({}), [removal, setRemoval] = useState('')
@@ -66,7 +85,7 @@ export function ScanUpdate({instance, report, locked, onReport, onBusy}: {instan
   const reading = report?.pending_read
   const disabled = locked || connection !== 'ready' || !report
   const overwrite = options.overwrite_scan ?? report?.overwrite_scan ?? false
-  const taskBlock = !current || current.status === 'running' || current.status === 'updating' ? ui('mind.scanRunning') : current.region && current.region !== 'cn' ? ui('mind.scanUnsupported') : ''
+  const taskBlock = !current || current.status === 'running' || current.status === 'updating' ? ui('mind.scanRunning') : current.region && !['cn', 'en'].includes(current.region) ? ui('mind.scanUnsupported') : ''
   const startReason = taskBlock || (pending.length && !overwrite ? ui('analysis.pendingBlock') : '')
   async function action(work: () => Promise<void>) {
     if (disabled) return
@@ -86,15 +105,28 @@ export function ScanUpdate({instance, report, locked, onReport, onBusy}: {instan
   }
   async function exportShips() {
     await action(async () => {
+      const exportedAt = new Date().toISOString()
+      const filename = `${instance}-ships-${exportedAt.replace(/[:.]/g, '-')}.json`
+      // 支持「另存为」的浏览器先选保存位置（需在点击后立即调用）；取消则不导出。
+      // 不支持时（如非安全来源）沿用浏览器下载。
+      const target = await chooseSaveFile(filename)
+      if (target === null) return
       // 导出前重新拉一次报告：不沿用页面上的旧快照，文件里始终是最新确认结果。
       const latest = await api.request('dock.report', {instance})
       if (!alive.current) return
       publish(latest)
-      const exportedAt = new Date().toISOString()
+      // 保留各服显示名（names）便于阅读；导回时忽略该字段，仍按国服目录名与群组识别。
       const blob = new Blob([JSON.stringify({version: 1, exported_at: exportedAt, ...latest}, null, 2) + '\n'], {type: 'application/json;charset=utf-8'})
+      if (target) {
+        const writable = await target.createWritable()
+        await writable.write(blob)
+        await writable.close()
+        setProgress(`${ui('analysis.exportSaved')}: ${target.name}`)
+        return
+      }
       const url = URL.createObjectURL(blob), link = document.createElement('a')
       link.href = url
-      link.download = `${instance}-ships-${exportedAt.replace(/[:.]/g, '-')}.json`
+      link.download = filename
       document.body.appendChild(link)
       // 回收 blob URL 延后到下一个事件循环：下载请求还没发完就被回收可能截断下载。
       try {link.click()} finally {link.remove(); setTimeout(() => URL.revokeObjectURL(url), 0)}
@@ -150,7 +182,7 @@ export function ScanUpdate({instance, report, locked, onReport, onBusy}: {instan
     if (!value) return '—'
     return Object.entries(value).flatMap(([key, item]) => isDisplayField(key)
       && (!['affinity', 'oil', 'power', 'skills', 'base_stats'].includes(key) || item != null)
-      ? [`${ui(fieldLabels[key])}: ${fieldValue(key, item)}`] : []).join(' / ')
+      ? [`${ui(fieldLabels[key])}: ${key === 'name' && typeof item === 'string' ? shipName({name: item, names: value.names as ShipNames | undefined}, language) : fieldValue(key, item)}`] : []).join(' / ')
   }
   return <div className="fleet-ledger">
     {error && <ErrorBox message={error}/>}{!report && <LoadBoundary ready={false}/>}
@@ -184,10 +216,10 @@ export function ScanUpdate({instance, report, locked, onReport, onBusy}: {instan
       </Modal>}
       {pending.length ? <FleetVirtualList items={pending} getKey={item => item.id} rowHeight={170} label={ui('analysis.pending')} renderItem={item =>
         <article className="ledger-difference" key={item.id}>
-          <h3>{item.name || ui(item.kind === 'technology' ? 'analysis.technologyKind' : item.kind === 'nation' ? 'analysis.nationKind' : 'analysis.shipKind')} · {ui(operationLabels[item.operation])}</h3>
+          <h3>{(item.name && shipName(item, language)) || ui(item.kind === 'technology' ? 'analysis.technologyKind' : item.kind === 'nation' ? 'analysis.nationKind' : 'analysis.shipKind')} · {ui(operationLabels[item.operation])}</h3>
           <p>{ui('analysis.before')}: {text(item.before)}</p>
           <p>{ui('analysis.after')}: {text(item.after)}</p>
-          {item.operation === 'resolve' && <label>{ui('analysis.target')}<Select disabled={disabled} value={targets[item.id] || '__choose__'} onValueChange={value => setTargets({...targets, [item.id]: value === '__choose__' ? '' : value})}><SelectTrigger aria-label={`${ui('analysis.target')} ${item.id}`}><SelectValue/></SelectTrigger><SelectContent><SelectItem value="__choose__">{ui('analysis.chooseTarget')}</SelectItem><SelectItem value="new">{ui('analysis.addAsNew')}</SelectItem>{item.candidates.map(candidate => <SelectItem key={candidate.id} value={String(candidate.id)}>{candidate.name} #{candidate.id} · Lv.{candidate.level}</SelectItem>)}</SelectContent></Select></label>}
+          {item.operation === 'resolve' && <label>{ui('analysis.target')}<Select disabled={disabled} value={targets[item.id] || '__choose__'} onValueChange={value => setTargets({...targets, [item.id]: value === '__choose__' ? '' : value})}><SelectTrigger aria-label={`${ui('analysis.target')} ${item.id}`}><SelectValue/></SelectTrigger><SelectContent><SelectItem value="__choose__">{ui('analysis.chooseTarget')}</SelectItem><SelectItem value="new">{ui('analysis.addAsNew')}</SelectItem>{item.candidates.map(candidate => <SelectItem key={candidate.id} value={String(candidate.id)}>{shipName(candidate, language)} #{candidate.id} · Lv.{candidate.level}</SelectItem>)}</SelectContent></Select></label>}
           {item.operation === 'remove' && <p>{ui('analysis.retireHint')}</p>}
           <Button disabled={disabled || item.operation === 'resolve' && !targets[item.id]} aria-label={`${ui('analysis.accept')} ${item.id}`} onClick={() => {if (item.operation === 'remove' && removal !== item.id) setRemoval(item.id); else void review(true, [item])}}>{ui(item.operation === 'remove' && removal === item.id ? 'analysis.retireConfirm' : 'analysis.accept')}</Button>{' '}
           <Button variant="outline" disabled={disabled} onClick={() => void review(false, [item])}>{ui('analysis.reject')}</Button>

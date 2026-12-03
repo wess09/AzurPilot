@@ -39,15 +39,44 @@ def aviation_icon(pixels, x, y):
     return cv2.minMaxLoc(cv2.matchTemplate(white, _aircraft_icon(), cv2.TM_CCOEFF_NORMED))[1] >= .8
 
 
+@lru_cache(maxsize=1)
+def _retrofit_local_names():
+    """改造舰的各服名称：{群组: [{语言: 名称}]}，来自共享舰船资料的改造行。"""
+    import json
+    shared = json.loads((Path(__file__).parents[2] / 'assets/ship/ship_data.json').read_text(encoding='utf-8'))
+    names = defaultdict(list)
+    for row in shared.values():
+        if row['is_retrofit'] and row['group_type'] is not None:
+            names[row['group_type']].append(row['name'])
+    return names
+
+
+@lru_cache(maxsize=4)
+def _local_names(language):
+    """本服舰船名单（assets/ship/ship_names.json）。"""
+    from module.retire.ship_name import ShipNameMatcher
+    return frozenset(ShipNameMatcher._load_names(language))
+
+
 class FleetTechIdentity:
     """按群组建立多值名称索引，图标只消除有正向依据的舰种歧义。"""
-    def __init__(self):
+    # 只在实机核对过船坞名称条的服务器上加入本服名称
+    LOCAL_LANGUAGES = ('en',)
+
+    def __init__(self, language=None):
+        if language is None:
+            import module.config.server as server
+            language = server.server
+        self.language = language if language in self.LOCAL_LANGUAGES else 'cn'
+        self._raw_length = {}
         self.ships = {row['group_type']: row for row in catalog()['ships']}
         self.names = defaultdict(list)
         for row in self.ships.values():
             self.names[name_key(row['name'])].append((row['group_type'], False))
             for name in row['retrofit_names']:
                 self.names[name_key(name)].append((row['group_type'], True))
+        if self.language != 'cn':
+            self._add_local_names()
         self.families = defaultdict(set)
         self.ii_families = {key[:-2] for key in self.names if key.endswith('ii') and key[:-2] in self.names}
         for key, identities in self.names.items():
@@ -55,6 +84,65 @@ class FleetTechIdentity:
             if any(self.ships[gid]['variant'] == 'child' for gid, _ in identities):
                 stem = stem.removeprefix('小')
             self.families[stem].update(gid for gid, _ in identities)
+
+    def _add_local_names(self):
+        """加入本服舰名（如 EN 的 "Belfast" / "Belfast (Retrofit)"），身份仍指向同一群组。"""
+        self._raw_length = {}
+
+        def add(local, identity):
+            key = name_key(local)
+            self._raw_length[key] = max(self._raw_length.get(key, 0), len(local))
+            if identity not in self.names[key]:
+                self.names[key].append(identity)
+
+        for gid, row in self.ships.items():
+            local = (row.get('names') or {}).get(self.language)
+            if local:
+                add(local, (gid, False))
+            retrofits = [names.get(self.language) for names in _retrofit_local_names().get(gid, [])]
+            base = (row.get('names') or {}).get(self.language)
+            if row['retrofit_names'] and base and self.language == 'en':
+                # 部分改造舰在共享资料中只有国服“改”名；EN 名单统一写作 "X (Retrofit)"，
+                # 只采用本服名单中确实存在的名称
+                retrofits.append(f'{base.strip()} (Retrofit)' if f'{base.strip()} (Retrofit)' in _local_names(
+                    self.language) else None)
+            for local in retrofits:
+                if local:
+                    add(local, (gid, True))
+
+    def _local_identities(self, text):
+        """本服名称条：精确名、截断名的唯一前缀补全，返回 (身份列表, 是否截断)。
+
+        EN 船坞名称条约 11 个字符后显示 "..": "Belfast (Re.." 只可能是 Belfast (Retrofit)；
+        前缀对应多个名称时全部返回，由后续群组判断要求人工核对，不按顺序猜测。
+        """
+        text = str(text)
+        cut = re.search(r'\.\.|…|⋯', text)
+        if not cut:
+            key = name_key(text)
+            if key not in self.names and re.fullmatch(r'1\d+', key) and 'i' + key[1:] in self.names:
+                # "I-404" 的细 I 常被读作 1；舰名不以数字 1 开头，只在原读数无匹配时替换
+                key = 'i' + key[1:]
+            return self.names.get(key, []), False
+        prefix = name_key(text[:cut.start()])
+        if len(prefix) < 3:
+            return [], True
+        # 出现 ".." 说明全名比可见部分更长："San Diego (.." 不能是 "San Diego"。
+        # 按游戏原文字符数比较（含空格）："Helena META " 带尾随空格，名称条显示为 "Helena META.."
+        shown = len(text[:cut.start()].rstrip())
+        found = [identity for key, identities in self.names.items()
+                 if key.startswith(prefix) and self._raw_length.get(key, len(key)) > shown
+                 for identity in identities]
+        return list(dict.fromkeys(found)), True
+
+    def _local_retrofit(self, gid, local, frame_rarity):
+        """同一群组改造前后都匹配时：完整名称读数优先，其次卡框稀有度，否则待核对。"""
+        full = {retrofit for identities, cut in local if not cut for item_gid, retrofit in identities
+                if item_gid == gid}
+        if len(full) == 1:
+            return full.pop()
+        by_frame = [retrofit for retrofit in (False, True) if self._info(gid, retrofit)['rarity'] == frame_rarity]
+        return by_frame[0] if frame_rarity and len(by_frame) == 1 else None
 
     def needs_retry(self, info):
         key = name_key(info['name'])
@@ -88,7 +176,12 @@ class FleetTechIdentity:
     def match(self, texts, frame_rarity='', *, ellipsis=False, meta_frame=False,
               aviation=False, surface=False, fuzzy=False, portrait=None):
         reads = [name_key(text) for text in texts]
+        local = [self._local_identities(text) for text in texts] if self.language != 'cn' else []
         require_meta = meta_frame or any(re.search(r'met[a-z0-9]?$', read) for read in reads)
+        # 截断名补全后只剩 META 舰（"Glorious ME.."）同样要求 META 身份
+        require_meta = require_meta or any(
+            cut and identities and all(self.ships[gid]['nationality'] == 97 for gid, _ in identities)
+            for identities, cut in local)
         require_retrofit = any(read.endswith('改') for read in reads)
         require_mu = any('μ' in read or '兵装' in read for read in reads)
         ordinary_small = any(any(self.ships[gid]['variant'] != 'child' for gid, _ in self.names.get(read, []))
@@ -98,7 +191,10 @@ class FleetTechIdentity:
         roman_uncertain = (not require_ii and any(
             read.endswith('i') and not self.names.get(read) and read.rstrip('i') in self.ii_families
             and not re.search(r'(?<!i)ii$', read) for read in reads))
-        exact = Counter((gid, retrofit) for read in reads for gid, retrofit in self.names.get(read, []))
+        if local:
+            exact = Counter(identity for identities, _ in local for identity in identities)
+        else:
+            exact = Counter((gid, retrofit) for read in reads for gid, retrofit in self.names.get(read, []))
 
         def eligible(gid, retrofit):
             row = self.ships[gid]
@@ -117,6 +213,8 @@ class FleetTechIdentity:
         if portrait is not None:
             from module.runtime.ship_portraits import match_portrait
             groups = set(self.candidates(texts, ellipsis=ellipsis))
+            # 本服名称（含截断名补全）给出的群组同样交给立绘比对；国服 local 为空，不受影响
+            groups.update(gid for identities, _ in local for gid, _ in identities)
             if ellipsis or roman_uncertain:
                 for read in reads:
                     stem = read.rstrip('i') if roman_uncertain and not self.names.get(read) else read
@@ -133,7 +231,8 @@ class FleetTechIdentity:
             return None, '罗马后缀未确认，待核对'
 
         chosen = {(gid, retrofit) for gid, retrofit in exact if eligible(gid, retrofit)}
-        if len({name_key(self.ships[gid]['name']) for gid, _ in chosen}) > 1 and frame_rarity:
+        if (not any(cut for _, cut in local)
+                and len({name_key(self.ships[gid]['name']) for gid, _ in chosen}) > 1 and frame_rarity):
             compatible = {item for item in chosen if self._info(*item)['base_rarity'] == frame_rarity}
             if len({gid for gid, _ in compatible}) == 1 and sum(exact[item] for item in compatible) >= 2:
                 chosen = compatible
@@ -146,13 +245,21 @@ class FleetTechIdentity:
         if len(gids) == 1:
             gid = next(iter(gids))
             retrofit = any(item[0] == gid and item[1] for item in chosen)
+            if local and {(gid, False), (gid, True)} <= chosen:
+                retrofit = self._local_retrofit(gid, local, frame_rarity)
+                if retrofit is None:
+                    return None, '截断名称无法区分改造前后，待核对'
             info = self._info(gid, retrofit)
             if len({item[0] for item in exact}) > 1 and sum(exact[item] for item in chosen) < 2:
                 return None, '多轮身份后缀不一致，待核对'
-            if ellipsis and self.needs_retry(info) and not (require_mu or require_child or require_ii):
+            # 本服截断名已枚举全部同前缀名称，唯一群组即可确认；国服仍按原规则核对特殊版本
+            if (not local and ellipsis and self.needs_retry(info)
+                    and not (require_mu or require_child or require_ii)):
                 return None, '截断名称存在特殊版本候选，待核对'
             return info, f'群组 {gid}，船名与舰种证据确认'
-        if not fuzzy:
+        if not fuzzy or local:
+            # 本服名称不做模糊匹配：相似度阈值按国服汉字名标定，英文截断名会误配到其他舰
+
             return None, '舰船群组未能唯一确认'
         ranked = []
         for key, identities in self.names.items():

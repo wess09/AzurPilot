@@ -10,7 +10,8 @@ import {FleetLedger} from './FleetLedger'
 import {ScanUpdate, safeScanChanges} from './ScanUpdate'
 
 vi.mock('../api/client', () => ({api: {request: vi.fn()}}))
-vi.mock('../app/context', () => ({useConnection: () => 'ready', useApp: () => ({language: 'zh-CN', ui: (key: Parameters<typeof translateUi>[1]) => translateUi('zh-CN', key), instances: [], notify: vi.fn()})}))
+const app = vi.hoisted(() => ({language: 'zh-CN'}))
+vi.mock('../app/context', () => ({useConnection: () => 'ready', useApp: () => ({language: app.language, ui: (key: Parameters<typeof translateUi>[1]) => translateUi('zh-CN', key), instances: [], notify: vi.fn()})}))
 const report: DockReport = {instance: 'test', revision: 'r1', updated_at: null, min_level: 1, max_level: 125, complete: false, review_count: 0, source: 'manual', pending_revision: 'p1', pending_changes: [], ships: [1, 2].map(id => ({id, name: '重复舰船', group_type: 100, level: 120, rarity: 'SSR', base_rarity: 'SSR', extra_exp: null, review: false, source: 'manual'}))}
 const catalog: MindCatalog = {updated_at: '', ships: [{name: '重复舰船', group_type: 100, rarity: 'SSR', base_rarity: 'SSR', base_name: '重复舰船', group: '', type: '驱逐', nationality: 1}]}
 function ledger(value: DockReport | undefined, entry = '?tab=data') {
@@ -24,6 +25,7 @@ afterAll(() => {
   delete (Element.prototype as {scrollIntoView?: Element['scrollIntoView']}).scrollIntoView
 })
 beforeEach(() => {
+  app.language = 'zh-CN'
   sessionStorage.clear()
   localStorage.clear()
   localStorage.setItem('azurpilot.fleet-view.v1.test.ledger.view', JSON.stringify('table'))
@@ -172,3 +174,93 @@ describe('current ships and scan separation', () => {
     expect(screen.getByRole<HTMLInputElement>('searchbox').value).toBe('其他舰船')
   })
 })
+
+describe('ship names in the interface language', () => {
+  const ship = {id: 1, name: '贝尔法斯特', group_type: 20212, level: 120, rarity: 'SSR', base_rarity: 'SSR', extra_exp: null, review: false, source: 'scan'}
+  const local: DockReport = {...report, pending_revision: null, ships: [ship, {...ship, id: 2, name: '标枪', group_type: 20121, rarity: 'SR', base_rarity: 'SR'}]}
+  const named: MindCatalog = {updated_at: '', ships: [
+    {name: '贝尔法斯特', group_type: 20212, rarity: 'SSR', base_rarity: 'SSR', base_name: '贝尔法斯特', group: '', type: '轻巡', nationality: 2, names: {cn: '贝尔法斯特', en: 'Belfast'}},
+    {name: '标枪', group_type: 20121, rarity: 'SR', base_rarity: 'SR', base_name: '标枪', group: '', type: '驱逐', nationality: 2, names: {cn: '标枪', en: 'Javelin'}},
+  ]}
+
+  it('shows EN names and saves the catalog name when renamed by an EN name', async () => {
+    app.language = 'en-US'
+    const onReport = vi.fn()
+    vi.mocked(api.request).mockResolvedValueOnce(named).mockResolvedValueOnce(local)
+    render(<MemoryRouter><FleetLedger instance="test" report={local} onReport={onReport} onBusy={vi.fn()}/></MemoryRouter>)
+    const name = await screen.findByLabelText<HTMLInputElement>('舰名 · Belfast #1')
+    expect(name.value).toBe('Belfast')
+    fireEvent.change(name, {target: {value: 'Javelin'}})
+    expect(screen.getByLabelText<HTMLInputElement>('舰名 · Javelin #1').value).toBe('Javelin')
+    fireEvent.click(screen.getByRole('button', {name: translateUi('zh-CN', 'analysis.save')}))
+    await waitFor(() => expect(onReport).toHaveBeenCalledOnce())
+    expect(api.request).toHaveBeenLastCalledWith('dock.patch', expect.objectContaining({changes: [expect.objectContaining({
+      id: 1, name: '标枪', group_type: 20121, review: false,
+    })]}))
+  })
+
+  it('keeps the typed catalog name until editing finishes', async () => {
+    app.language = 'en-US'
+    const retrofit = {...named.ships[0]!, name: '贝尔法斯特·改', group: '改造', names: {cn: '贝尔法斯特·改', en: 'Belfast (Retrofit)'}}
+    vi.mocked(api.request).mockResolvedValueOnce({...named, ships: [...named.ships, retrofit]})
+    render(<MemoryRouter><FleetLedger instance="test" report={local} onReport={vi.fn()} onBusy={vi.fn()}/></MemoryRouter>)
+    const input = await screen.findByLabelText<HTMLInputElement>('舰名 · Belfast #1')
+    fireEvent.focus(input)
+    fireEvent.change(input, {target: {value: '贝尔法斯特'}})
+    expect(input.value).toBe('贝尔法斯特')
+    fireEvent.change(input, {target: {value: `${input.value}·改`}})
+    expect(input.value).toBe('贝尔法斯特·改')
+    fireEvent.blur(input)
+    expect(input.value).toBe('Belfast (Retrofit)')
+  })
+
+  it('finds ships by their EN name', async () => {
+    app.language = 'en-US'
+    vi.mocked(api.request).mockResolvedValueOnce(named)
+    render(<MemoryRouter><FleetLedger instance="test" report={local} onReport={vi.fn()} onBusy={vi.fn()}/></MemoryRouter>)
+    await screen.findByLabelText('舰名 · Belfast #1')
+    fireEvent.change(screen.getByRole('searchbox'), {target: {value: 'belf'}})
+    expect(screen.getByLabelText('舰名 · Belfast #1')).toBeTruthy()
+    expect(screen.queryByLabelText('舰名 · Javelin #2')).toBeNull()
+  })
+})
+
+describe('removing spare copies', () => {
+  const ships = [
+    {id: 1, name: '武藏', group_type: 30701, level: 125, rarity: 'UR', base_rarity: 'UR', extra_exp: null, review: false, source: 'scan'},
+    {id: 2, name: '武藏', group_type: 30701, level: 1, rarity: 'UR', base_rarity: 'UR', extra_exp: null, review: false, source: 'scan'},
+    {id: 3, name: '武藏', group_type: 30701, level: 1, rarity: 'UR', base_rarity: 'UR', extra_exp: null, review: false, source: 'scan'},
+    {id: 4, name: '标枪', group_type: 20121, level: 120, rarity: 'SR', base_rarity: 'SR', extra_exp: null, review: false, source: 'scan'},
+  ]
+  const local: DockReport = {...report, pending_revision: null, ships}
+  const named: MindCatalog = {updated_at: '', ships: [
+    {name: '武藏', group_type: 30701, rarity: 'UR', base_rarity: 'UR', base_name: '武藏', group: '', type: '战列', nationality: 3},
+    {name: '标枪', group_type: 20121, rarity: 'SR', base_rarity: 'SR', base_name: '标枪', group: '', type: '驱逐', nationality: 2},
+  ]}
+  const ui = (key: Parameters<typeof translateUi>[1]) => translateUi('zh-CN', key)
+
+  it('selects every copy except the best one and deletes them only when saved', async () => {
+    const onReport = vi.fn()
+    vi.mocked(api.request).mockResolvedValueOnce(named).mockResolvedValueOnce(local)
+    render(<MemoryRouter><FleetLedger instance="test" report={local} onReport={onReport} onBusy={vi.fn()}/></MemoryRouter>)
+    fireEvent.click(await screen.findByRole('button', {name: ui('analysis.batch')}))
+    fireEvent.click(screen.getByRole('button', {name: `${ui('analysis.selectSpares')} (2)`}))
+    fireEvent.click(screen.getByRole('button', {name: `${ui('analysis.deleteSelected')} (2)`}))
+    expect(api.request).toHaveBeenCalledTimes(1)
+    fireEvent.click(screen.getByRole('button', {name: ui('analysis.save')}))
+    await waitFor(() => expect(onReport).toHaveBeenCalledOnce())
+    expect(api.request).toHaveBeenLastCalledWith('dock.patch', {instance: 'test', revision: 'r1', changes: [{id: 2, delete: true}, {id: 3, delete: true}]})
+  })
+
+  it('discard brings the deleted spares back', async () => {
+    vi.mocked(api.request).mockResolvedValueOnce(named)
+    render(<MemoryRouter><FleetLedger instance="test" report={local} onReport={vi.fn()} onBusy={vi.fn()}/></MemoryRouter>)
+    fireEvent.click(await screen.findByRole('button', {name: ui('analysis.batch')}))
+    fireEvent.click(screen.getByRole('button', {name: `${ui('analysis.selectSpares')} (2)`}))
+    fireEvent.click(screen.getByRole('button', {name: `${ui('analysis.deleteSelected')} (2)`}))
+    expect(screen.getByRole('button', {name: `${ui('analysis.selectSpares')} (0)`})).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', {name: ui('analysis.discard')}))
+    expect(screen.getByRole('button', {name: `${ui('analysis.selectSpares')} (2)`})).toBeTruthy()
+  })
+})
+
