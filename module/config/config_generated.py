@@ -1319,6 +1319,8 @@ class GeneratedConfig:
     EmulatorManagement_ForceScheduledRestart = False
     EmulatorManagement_RestartIntervalHours = 4
     EmulatorManagement_DeepRestartAfterFailures = 0
+    EmulatorManagement_LoggedInElsewhereEnable = False
+    EmulatorManagement_LoggedInElsewhereWaitMinutes = 30
 
     # 配置组 `EmulatorManager`
     EmulatorManager_EnableRemoteSSH = False  # True, False

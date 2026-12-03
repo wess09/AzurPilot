@@ -927,6 +927,18 @@
           0,
           10
         ]
+      },
+      "LoggedInElsewhereEnable": {
+        "type": "checkbox",
+        "value": false
+      },
+      "LoggedInElsewhereWaitMinutes": {
+        "type": "input",
+        "value": 30,
+        "validate": [
+          1,
+          1440
+        ]
       }
     },
     "Storage": {

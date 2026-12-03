@@ -125,6 +125,8 @@ class AzurLaneAutoScript:
         self._scheduled_restart_in_progress = False
         self._scheduled_restart_pending = None
         self._scheduled_restart_done = None
+        # 别处登录冷却截止时间（UTC datetime）；非 None 时在调度循环顶部等待到期后重启模拟器
+        self._logged_in_elsewhere_until = None
         # 任务预热实测耗时（秒）；None 表示尚无实测，用配置 WarmupMinutes 兜底。
         # 「冷启动（模拟器曾关闭）」与「仅启动游戏（模拟器保持运行）」耗时差异大，分别记录。
         self._warmup_measured_cold_seconds = None       # 模拟器曾关闭（冷启动）
@@ -403,6 +405,8 @@ class AzurLaneAutoScript:
                 status = 'recoverable'
             elif success == 'scheduled_restart':
                 status = 'scheduled_restart'
+            elif success == 'logged_in_elsewhere':
+                status = 'logged_in_elsewhere'
             else:
                 status = 'failed'
             finished_at = current_time()
@@ -833,6 +837,124 @@ class AzurLaneAutoScript:
             logger.warning('[AzurPilot] 计划的模拟器重启失败，交由后续调度继续处理')
         self.config.task_call('Restart')
         return 'scheduled_restart'
+
+    def _get_logged_in_elsewhere_wait_minutes(self):
+        """读取别处登录后的等待分钟数，非法值回退默认值 30。"""
+        try:
+            minutes = int(self.config.EmulatorManagement_LoggedInElsewhereWaitMinutes)
+        except (TypeError, ValueError, AttributeError):
+            return 30
+        if minutes < 1:
+            return 1
+        return min(minutes, 1440)
+
+    def _stop_emulator_for_logged_in_elsewhere(self):
+        """别处登录后立即关闭模拟器并释放当前设备连接。"""
+        logger.info('[AzurPilot] 正在关闭模拟器（别处登录冷却期间不重新登录）...')
+        try:
+            device = self.__dict__.get('device', None)
+            if device is None:
+                from module.device.platform import Platform
+                device = Platform(self.config, connect=False)
+            self._emulator_op_with_timeout(
+                device.emulator_stop,
+                timeout=RESTART_EMULATOR_OP_TIMEOUT,
+                operation_name='模拟器停止',
+            )
+            logger.info('[AzurPilot] 模拟器已关闭')
+            stopped = True
+        except EmulatorOpBusy as e:
+            logger.warning(f'[AzurPilot] 上一轮模拟器启停仍在进行，跳过本次停止：{e}')
+            stopped = False
+        except Exception as e:
+            logger.exception_context(
+                title='别处登录关闭模拟器失败',
+                exc=e,
+                impact='仍将进入冷却等待，到期后再尝试重启模拟器。',
+                action='检查模拟器进程权限与模拟器管理配置。',
+            )
+            stopped = False
+        finally:
+            if 'device' in self.__dict__:
+                try:
+                    self.device.release_resource()
+                except Exception:
+                    pass
+                del_cached_property(self, 'device')
+        return stopped
+
+    def _start_emulator_after_logged_in_elsewhere(self):
+        """别处登录等待结束后重新启动模拟器并重置设备会话。"""
+        logger.info('[AzurPilot] 正在重新启动模拟器...')
+        try:
+            device = self.__dict__.get('device', None)
+            if device is None:
+                from module.device.platform import Platform
+                device = Platform(self.config, connect=False)
+            self._emulator_op_with_timeout(
+                partial(device.emulator_start, deep=False, failures=0),
+                timeout=RESTART_EMULATOR_OP_TIMEOUT,
+                operation_name='模拟器启动',
+            )
+            logger.info('[AzurPilot] 模拟器重启完成')
+            if 'device' in self.__dict__:
+                try:
+                    self.device.release_resource()
+                except Exception:
+                    pass
+                del_cached_property(self, 'device')
+            self.consecutive_adb_offline = 0
+            self.consecutive_game_not_running = 0
+            self.last_emulator_restart_time = time.monotonic()
+            return True
+        except EmulatorOpBusy as e:
+            logger.warning(f'[AzurPilot] 上一轮模拟器重启仍在进行，放弃本轮启动：{e}')
+            return False
+        except Exception as e:
+            logger.exception_context(
+                title='别处登录冷却结束后启动模拟器失败',
+                exc=e,
+                impact='已安排 Restart 任务，后续调度将继续尝试恢复。',
+                action='检查模拟器进程权限、ADB 服务和模拟器管理配置。',
+            )
+            return False
+
+    def _handle_logged_in_elsewhere_interrupt(self, command, exc=None):
+        """处理账号在别处登录中断：关闭模拟器、记录等待截止时间，不计入报错。"""
+        task_name = inflection.camelize(inflection.underscore(command)) if command else 'Alas'
+        wait_minutes = self._get_logged_in_elsewhere_wait_minutes()
+        now_local = current_time()
+        resume_local = now_local + timedelta(minutes=wait_minutes)
+        resume_utc = schedule_utc(resume_local)
+        logger.hr('[AzurPilot] 检测到账号在别处登录', level=1)
+        logger.warning(
+            f'[AzurPilot] 任务 `{task_name}` 检测到「您在别处登录」弹窗，'
+            f'将关闭模拟器并等待 {wait_minutes} 分钟（预计 {resume_local.strftime("%Y-%m-%d %H:%M:%S")} 后重启模拟器进入游戏）'
+        )
+        self._stop_emulator_for_logged_in_elsewhere()
+        self._logged_in_elsewhere_until = resume_utc
+        return 'logged_in_elsewhere'
+
+    def _wait_logged_in_elsewhere_cooldown(self):
+        """在调度循环顶部执行别处登录冷却等待，到期后重启模拟器并安排 Restart。"""
+        target = self.__dict__.get('_logged_in_elsewhere_until')
+        if target is None:
+            return False
+        target = schedule_utc(target)
+        while schedule_utc(current_time()) < target:
+            waited = self.wait_until(target)
+            if not waited:
+                del_cached_property(self, 'config')
+                if not getattr(self.config, 'EmulatorManagement_LoggedInElsewhereEnable', False):
+                    logger.info('[AzurPilot] 别处登录等待期间该功能已关闭，提前结束等待并重启模拟器')
+                    break
+        self._logged_in_elsewhere_until = None
+        logger.hr('[AzurPilot] 别处登录等待结束，重启模拟器进入游戏', level=1)
+        self._start_emulator_after_logged_in_elsewhere()
+        self.is_first_task = False
+        self.config.task_call('Restart')
+        del_cached_property(self, 'config')
+        return True
 
     def _watchdog_recover(self, elapsed, reason='task_timeout', task_name=''):
         """运行监护恢复动作：强制杀死模拟器进程以中断任务。
@@ -1292,6 +1414,7 @@ class AzurLaneAutoScript:
                 False — 不可恢复的失败，计入连续失败限制。
                 'recoverable' — 可恢复的失败，不计入连续失败限制。
                 'scheduled_restart' — 定时重启模拟器引起的计划中断，不算成功也不计入故障。
+                'logged_in_elsewhere' — 检测到别处登录弹窗，已关闭模拟器等待冷却后重启。
         """
         from module.runtime.preview import set_task
         command = inflection.underscore(command)
@@ -1361,6 +1484,8 @@ class AzurLaneAutoScript:
             return False
         except TaskEnd:
             return True
+        except GameLoggedInElsewhereError as e:
+            return self._handle_logged_in_elsewhere_interrupt(command, e)
         except GameNotRunningError as e:
             if self._consume_scheduled_restart(e) is not None:
                 return self._handle_scheduled_restart_interrupt(command, e)
@@ -2786,6 +2911,10 @@ class AzurLaneAutoScript:
                         logger.info(f"[AzurPilot] [{self.config_name}] 已退出。原因: 更新 | Reason: Update")
                         self._stop_daily_summary_scheduler()
                         break
+                # 若上次任务因检测到「您在别处登录」而关闭模拟器，
+                # 在调度循环顶部（运行监护未激活状态）等待冷却结束，到期后重启模拟器并安排 Restart。
+                if self._wait_logged_in_elsewhere_cooldown():
+                    continue
                 # 检查游戏服务器维护
                 self.checker.wait_until_available()
                 if self.checker.is_recovered():
@@ -2882,8 +3011,8 @@ class AzurLaneAutoScript:
                 self.is_first_task = False
 
                 # 每任务推送通知（须在 config_generated 刷新前读取）
-                # 定时重启引起的计划中断既不算成功也不算故障，不发错误/失败推送。
-                if success is not None and success != 'scheduled_restart':
+                # 定时重启或别处登录引起的计划中断既不算成功也不算故障，不发错误/失败推送。
+                if success is not None and success not in ('scheduled_restart', 'logged_in_elsewhere'):
                     try:
                         if getattr(self.config, 'Scheduler_PushNotification', False):
                             if success == True:
@@ -2923,6 +3052,9 @@ class AzurLaneAutoScript:
                 elif success == 'scheduled_restart':
                     # 定时重启模拟器引起的计划中断，不增加失败计数，也不视为成功
                     logger.info(f'[AzurPilot] 任务 `{task}` 因定时重启模拟器中断，不计入失败限制')
+                elif success == 'logged_in_elsewhere':
+                    # 别处登录中断已关闭模拟器并进入冷却，不增加失败计数，也不视为成功
+                    logger.info(f'[AzurPilot] 任务 `{task}` 因别处登录中断，不计入失败限制')
                 elif success == 'recoverable':
                     # 可恢复错误（如 GameStuckError），不增加失败计数
                     # 但也不重置，保持之前的计数
@@ -2953,7 +3085,7 @@ class AzurLaneAutoScript:
                     )
                     exit(1)
 
-                if success not in (True, 'scheduled_restart') and not self.config.Error_HandleError:
+                if success not in (True, 'scheduled_restart', 'logged_in_elsewhere') and not self.config.Error_HandleError:
                     self._stop_daily_summary_scheduler()
                     return False
 
@@ -3003,6 +3135,10 @@ class AzurLaneAutoScript:
                     # 定时重启模拟器已完成重启并安排 Restart，刷新配置后直接进入下一轮
                     del_cached_property(self, 'config')
                     continue
+                elif success == 'logged_in_elsewhere':
+                    # 别处登录已关闭模拟器并记录冷却截止时间，下一轮循环顶部将执行等待与重启
+                    del_cached_property(self, 'config')
+                    continue
                 elif success == 'recoverable' or self.config.Error_HandleError:
                     # 可恢复错误或启用了错误处理，刷新配置后继续循环
                     del_cached_property(self, 'config')
@@ -3017,6 +3153,11 @@ class AzurLaneAutoScript:
             # 唯一例外是 ScriptError（开发者代码错误），其在 run() 中已限制连续 3 次后退出。
             # 敏感任务失败由 _check_sensitive_exit 处理，仍会主动退出。
             except Exception as e:
+                if isinstance(e, GameLoggedInElsewhereError):
+                    self.is_first_task = False
+                    self._handle_logged_in_elsewhere_interrupt(task or 'Alas', e)
+                    del_cached_property(self, 'config')
+                    continue
                 if self._consume_scheduled_restart(e) is not None:
                     self.is_first_task = False
                     self._handle_scheduled_restart_interrupt(task or 'Alas', e)

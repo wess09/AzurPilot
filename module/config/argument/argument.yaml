@@ -2802,6 +2802,10 @@ EmulatorManagement:
   DeepRestartAfterFailures:
     value: 0
     validate: [0, 10]
+  LoggedInElsewhereEnable: false
+  LoggedInElsewhereWaitMinutes:
+    value: 30
+    validate: [1, 1440]
 EmulatorManager:
   EnableRemoteSSH:
     type: checkbox

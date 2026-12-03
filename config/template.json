@@ -167,7 +167,9 @@
       "ScheduledEmulatorRestart": false,
       "ForceScheduledRestart": false,
       "RestartIntervalHours": 4,
-      "DeepRestartAfterFailures": 0
+      "DeepRestartAfterFailures": 0,
+      "LoggedInElsewhereEnable": false,
+      "LoggedInElsewhereWaitMinutes": 30
     },
     "Storage": {
       "Storage": {}

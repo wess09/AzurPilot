@@ -215,6 +215,8 @@ class SchedulerRuntime:
             status, reason = 'completed', ''
         elif success == 'scheduled_restart':
             status, reason = 'yielded', '定时重启模拟器'
+        elif success == 'logged_in_elsewhere':
+            status, reason = 'yielded', '账号在别处登录，已关闭模拟器等待重启'
         elif success == 'recoverable':
             status, reason = 'recoverable', ''
         else:
