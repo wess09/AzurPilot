@@ -4974,11 +4974,16 @@
       "Aluminium": "Bauxite Ore",
       "Iron": "Iron Ore",
       "Sulphur": "Sulfur",
-      "Silver": "Silver Ore"
+      "Silver": "Silver Ore",
+      "Coal": "Coal"
     },
     "WorkerFilter": {
       "name": "Mine worker filter",
       "help": "Connect with >, e.g. ChaoHo > NewJersey > Amagi_chan\nSaratoga > Akashi > Tashkent > YingSwei\nLeMalin > Unicorn > Shimakaze > Cheshire\nChenHai > WilliamDPorter\nHelena > Friedrich > Atago\nYixian > August > Eugen > Hood > Javelin > Laffey > Explorer > Navigator > OceanCrosser > FeiYun > Takao > Anchorage > Belfast > ChangFeng > Mogador > RoyalFortune > DaVinci > Taihou > Nagato > Agir > HwahJah > Argus > Ognevoy\nOnly recognizes the first two rows in default order. If the specified character is unavailable, falls back to WorkerJuu."
+    },
+    "MinCoal": {
+      "name": "Coal min stock",
+      "help": "Restock Coal below this value; each run yields 8. Default-product positions may still mine Coal when this threshold is met. In direct mode, a positive value includes Coal in the rotation."
     },
     "MinCopper": {
       "name": "Copper Ore min stock",
@@ -6096,7 +6101,7 @@
     },
     "Products": {
       "name": "Production order",
-      "help": "Products to make, in order, separated by \">\" (e.g. \"paper > notebook\"); the next one is tried when materials run short. Empty: the built-in rule. The Island Production Planner writes it. Products: file_cabinet, paper, notebook, chair_desk"
+      "help": "Products to make, in order, separated by \">\" (e.g. \"paper > notebook\"); the next one is tried when materials run short. Empty: the built-in rule. The Island Production Planner writes it. Products: file_cabinet, paper, notebook, chair_desk, choice_wooden_barrel, ornamental_painting"
     }
   },
   "ElectronicProcessing": {
@@ -6113,7 +6118,7 @@
     },
     "Products": {
       "name": "Production order",
-      "help": "Products to make, in order, separated by \">\" (e.g. \"paper > notebook\"); the next one is tried when materials run short. Empty: the built-in rule. The Island Production Planner writes it. Products: filter_element, ink_cartridge, battery"
+      "help": "Products to make, in order, separated by \">\" (e.g. \"paper > notebook\"); the next one is tried when materials run short. Empty: the built-in rule. The Island Production Planner writes it. Products: filter_element, ink_cartridge, clock, battery"
     }
   },
   "Industrial": {
@@ -6147,7 +6152,7 @@
     },
     "Products": {
       "name": "Production order",
-      "help": "Products to make, in order, separated by \">\" (e.g. \"paper > notebook\"); the next one is tried when materials run short. Empty: the built-in rule. The Island Production Planner writes it. Products: leather, boot, peanut_oil, cloth, rope, shepherd_purse, summer_bouquet, plum_blossom_sachet, winter_bouquet"
+      "help": "Products to make, in order, separated by \">\" (e.g. \"paper > notebook\"); the next one is tried when materials run short. Empty: the built-in rule. The Island Production Planner writes it. Products: leather, boot, peanut_oil, cloth, rope, shepherd_purse, summer_bouquet, plum_blossom_sachet, winter_bouquet, gloves, aroma_sachet"
     }
   },
   "IslandAirDrop": {

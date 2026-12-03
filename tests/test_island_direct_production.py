@@ -131,7 +131,7 @@ def test_direct_mine_and_forest_use_configured_items_at_idle_posts():
     task.check_inventory_and_prepare_lists.assert_not_called()
     assert [call.args[1] for call in task.post_plant.call_args_list] == ['Copper', 'Raw', 'Iron', 'Raw']
     assert {item['name'] for item in task.inventory_config['mine']['items']} == {
-        'Copper', 'Aluminium', 'Iron', 'Sulphur', 'Silver',
+        'Copper', 'Aluminium', 'Iron', 'Sulphur', 'Silver', 'Coal',
     }
     assert task._units_per_run('Raw') == 8
 

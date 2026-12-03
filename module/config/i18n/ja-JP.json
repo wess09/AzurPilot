@@ -4974,11 +4974,16 @@
       "Aluminium": "アルミ鉱石",
       "Iron": "鉄鉱石",
       "Sulphur": "硫黄鉱石",
-      "Silver": "銀鉱石"
+      "Silver": "銀鉱石",
+      "Coal": "石炭"
     },
     "WorkerFilter": {
       "name": "鉱山作業員フィルター",
       "help": ">で接続。例：ChaoHo > NewJersey > Amagi_chan\nSaratoga > Akashi > Tashkent > YingSwei\nLeMalin > Unicorn > Shimakaze > Cheshire\nChenHai > WilliamDPorter\nHelena > Friedrich > Atago\nYixian > August > Eugen > Hood > Javelin > Laffey > Explorer > Navigator > OceanCrosser > FeiYun > Takao > Anchorage > Belfast > ChangFeng > Mogador > RoyalFortune > DaVinci > Taihou > Nagato > Agir > HwahJah > Argus > Ognevoy\nデフォルト順の先頭2行のみ認識します。指定キャラクターが使用できない場合は WorkerJuu にフォールバックします。"
+    },
+    "MinCoal": {
+      "name": "石炭最低在庫",
+      "help": "在庫がこの値を下回ると石炭を補充します（1回8個）。既定製品の枠では在庫到達後も採掘します。直接生産では正数で輪番に含めます。"
     },
     "MinCopper": {
       "name": "銅鉱石最低在庫",
@@ -6096,7 +6101,7 @@
     },
     "Products": {
       "name": "生産順序",
-      "help": "生産する品目を順番に「>」で区切って指定します（例「paper > notebook」）。材料が足りないときは次の品目を試します。空欄は既定のルール。島生産プランナーが書き込みます。品目：file_cabinet, paper, notebook, chair_desk"
+      "help": "生産する品目を順番に「>」で区切って指定します（例「paper > notebook」）。材料が足りないときは次の品目を試します。空欄は既定のルール。島生産プランナーが書き込みます。品目：file_cabinet, paper, notebook, chair_desk, choice_wooden_barrel, ornamental_painting"
     }
   },
   "ElectronicProcessing": {
@@ -6113,7 +6118,7 @@
     },
     "Products": {
       "name": "生産順序",
-      "help": "生産する品目を順番に「>」で区切って指定します（例「paper > notebook」）。材料が足りないときは次の品目を試します。空欄は既定のルール。島生産プランナーが書き込みます。品目：filter_element, ink_cartridge, battery"
+      "help": "生産する品目を順番に「>」で区切って指定します（例「paper > notebook」）。材料が足りないときは次の品目を試します。空欄は既定のルール。島生産プランナーが書き込みます。品目：filter_element, ink_cartridge, clock, battery"
     }
   },
   "Industrial": {
@@ -6147,7 +6152,7 @@
     },
     "Products": {
       "name": "生産順序",
-      "help": "生産する品目を順番に「>」で区切って指定します（例「paper > notebook」）。材料が足りないときは次の品目を試します。空欄は既定のルール。島生産プランナーが書き込みます。品目：leather, boot, peanut_oil, cloth, rope, shepherd_purse, summer_bouquet, plum_blossom_sachet, winter_bouquet"
+      "help": "生産する品目を順番に「>」で区切って指定します（例「paper > notebook」）。材料が足りないときは次の品目を試します。空欄は既定のルール。島生産プランナーが書き込みます。品目：leather, boot, peanut_oil, cloth, rope, shepherd_purse, summer_bouquet, plum_blossom_sachet, winter_bouquet, gloves, aroma_sachet"
     }
   },
   "IslandAirDrop": {
