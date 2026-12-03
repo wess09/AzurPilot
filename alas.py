@@ -1195,6 +1195,9 @@ class AzurLaneAutoScript:
             rotation_context.clear()
             rotation_context['task'] = inflection.camelize(command)
         try:
+            # 外部任务仍在同一 run/loop 边界内，但不能先操作 AL 的截图或输入。
+            if command == 'phone_maa':
+                return self.phone_maa()
             # Restart 的职责就是把游戏从“未运行/未出首帧”恢复起来。
             # Android 虚拟屏在没有实际内容提交前不会产生可读帧；若这里先截图，
             # screencap 会 no-frame，导致永远执行不到 restart() -> app_restart()。
@@ -1650,6 +1653,24 @@ class AzurLaneAutoScript:
                 logger.error(f"[AzurPilot] 保存错误日志失败: {e}")
                 
             self.cleanup_error_logs(config_folder)
+
+    def phone_maa(self):
+        """在现有调度任务内交接 Android 设备，保留独立的业务结果与安全恢复状态。"""
+        from module.device.method.azurpilot_android import AzurPilotAndroid
+        from module.phone_maa.phone_maa import PhoneMaa
+
+        task = PhoneMaa(self.config, AzurPilotAndroid(), self.stop_event)
+        result = task.run()
+        self._phone_maa_blocked = not task.safe_to_resume
+        if result is False or self._phone_maa_blocked:
+            message = task.error or '交接未确认释放；请检查 Android 桥和 Maa 授权，手动恢复后再运行。'
+            try:
+                handle_notify(self.config.Error_OnePushConfig, title='PhoneMaa 需要检查', content=message)
+                notify_webui(self.config_name, title='PhoneMaa 需要检查', content=message)
+            except Exception:
+                # 通知失效不能触发 AL 通用恢复，更不能改变交接占用门禁。
+                logger.warning('PhoneMaa 通知失败；交接状态与任务结果保持不变')
+        return result
 
     def restart(self):
         """执行游戏客户端重启任务。"""
@@ -2716,9 +2737,10 @@ class AzurLaneAutoScript:
                         self.wait_until(min(deadline, current_time() + timedelta(seconds=4)))
                         continue
                     self.task_restart_delays.pop(task, None)
-                # 初始化设备并更改服务器
-                _ = self.device
-                self.device.config = self.config
+                # PhoneMaa 不初始化识图/输入设备；先通过既有 Android 桥校验授权。
+                if task != 'PhoneMaa':
+                    _ = self.device
+                    self.device.config = self.config
                 # 跳过第一次重启
                 runtime = self.__dict__.get('_program_runtime')
                 if self.is_first_task and task == 'Restart' and (runtime is None or runtime.mode == 'native'):
@@ -2729,12 +2751,12 @@ class AzurLaneAutoScript:
 
                 # 运行
                 logger.info(f'[AzurPilot] 调度器: 开始任务 `{task}`')
-                self.device.stuck_record_clear()
-                self.device.click_record_clear()
+                if task != 'PhoneMaa':
+                    self.device.stuck_record_clear()
+                    self.device.click_record_clear()
                 logger.hr(task, level=0)
-                # 激活运行监护：任务执行期间监测日志心跳和运行时间
-                # 防止主线程卡死在 I/O 调用中或陷入逻辑死循环
-                self._watchdog_active = True
+                # PhoneMaa 自带有界截止时间；AL 监护不能在交接期间重建输入/截图资源。
+                self._watchdog_active = task != 'PhoneMaa'
                 self._watchdog_task_start = time.monotonic()
                 self._watchdog_task_name = task
                 task_started_at = current_time()
@@ -2760,7 +2782,8 @@ class AzurLaneAutoScript:
                 # 每任务推送通知（须在 config_generated 刷新前读取）
                 if success is not None:
                     try:
-                        if getattr(self.config, 'Scheduler_PushNotification', False):
+                        if (getattr(self.config, 'Scheduler_PushNotification', False)
+                                and not (task == 'PhoneMaa' and (success is False or self._phone_maa_blocked))):
                             if success == True:
                                 status = '成功'
                             elif success == 'recoverable':
@@ -2802,6 +2825,12 @@ class AzurLaneAutoScript:
                 else:
                     failed = failed + 1  # 不可恢复错误，增加计数
                 deep_set(self.failure_record, keys=task, value=failed)
+
+                # 已结算本轮业务结果，但未知 drain / 失权时不得进入 AL 的恢复重试。
+                # 保留全局失败和 TaskRestartLimit 口径；这里只停止当前 worker。
+                if task == 'PhoneMaa' and self._phone_maa_blocked:
+                    self._stop_daily_summary_scheduler()
+                    return False
 
                 strict_restart = failed >= 1 and self._is_strict_restart(task)
                 if strict_restart:

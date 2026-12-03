@@ -1,0 +1,75 @@
+{
+  "version": 1,
+  "projects": [
+    {
+      "id": "maa_kes",
+      "display_name": "Maa_Kes v1.5.3",
+      "icon": "icons/kes.svg",
+      "enabled": true,
+      "game": {
+        "package": "com.tencent.czn",
+        "activity": "kr.supercreative.ssr.SuperActivity",
+        "force_stop_before": true,
+        "force_stop_after": true
+      },
+      "host": {
+        "package": "com.maafw.mq.vero",
+        "entry": "com.aliothmoon.maafw.external.ExternalRunActivity",
+        "args": {
+          "profile": "",
+          "tasks": [
+            "进入游戏",
+            "日常-喝咖啡",
+            "日常-疗愈中心",
+            "日常-政策审阅",
+            "日常-约会",
+            "日常-模拟-战斗训练",
+            "日常-领奖",
+            "关闭游戏"
+          ],
+          "options": {
+            "进入游戏": {
+              "模拟器自启动游戏": "Yes",
+              "模拟器包名启动": "国服"
+            }
+          }
+        }
+      },
+      "run": {
+        "mode": "activity",
+        "timeout_s": 1800,
+        "wait_for": "broadcast"
+      },
+      "pre": [],
+      "post": []
+    },
+    {
+      "id": "demo",
+      "display_name": "Disabled registry-only example",
+      "icon": "icons/demo.svg",
+      "enabled": false,
+      "game": {
+        "package": "org.example.game",
+        "activity": "org.example.game.MainActivity",
+        "force_stop_before": true,
+        "force_stop_after": true
+      },
+      "host": {
+        "package": "org.example.maa",
+        "entry": "com.aliothmoon.maafw.external.ExternalRunActivity",
+        "args": {
+          "profile": "",
+          "tasks": ["ExampleTask"],
+          "options": {}
+        }
+      },
+      "run": {
+        "mode": "activity",
+        "timeout_s": 60,
+        "wait_for": "broadcast"
+      },
+      "pre": [],
+      "post": []
+    }
+  ]
+}
