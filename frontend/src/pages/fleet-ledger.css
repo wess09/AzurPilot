@@ -53,7 +53,16 @@
 .ledger-card-record { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px; font-size: var(--fleet-font-note, 12px); }
 .ledger-card-record small { color: var(--theme-muted); font-variant-numeric: tabular-nums; }
 .ledger-card-review { color: var(--theme-warning); font-weight: 600; }
-.ledger-card-star { margin: 0; color: var(--theme-muted); font-size: var(--fleet-font-note, 12px); }
+.ledger-card-star { display: flex; align-items: center; gap: 6px; min-height: 18px; margin: 0; color: var(--theme-muted); font-size: var(--fleet-font-note, 12px); }
+.ledger-card-stars { display: inline-flex; align-items: center; gap: 2px; flex-wrap: nowrap; }
+.ledger-star-icon { flex-shrink: 0; }
+.ledger-star-lit { fill: #f5c538; stroke: #8a5508; stroke-width: 1.5; filter: drop-shadow(0 1px 1px rgb(138 85 8 / .25)); }
+.dark .ledger-star-lit { fill: #ffe066; stroke: #7a4b06; }
+.ledger-star-dim { fill: #cbd5e1; stroke: #64748b; stroke-width: 1.4; }
+.dark .ledger-star-dim { fill: #2c3e50; stroke: #52687d; }
+.ledger-card-star-count { margin-left: auto; font-variant-numeric: tabular-nums; font-weight: 600; }
+.ledger-card-star-count.is-full { color: #b47808; }
+.dark .ledger-card-star-count.is-full { color: #f6cf55; }
 .ledger-card-edit-button { width: 100%; height: auto; min-height: 36px; padding: 8px 12px; border-top: 1px solid var(--theme-border); border-radius: 0; color: var(--theme-accent); }
 .ledger-card-actions, .ledger-table-actions { display: flex; align-items: stretch; justify-content: center; }
 .ledger-card-actions .ledger-card-edit-button { flex: 1; min-width: 0; padding-inline: 4px; white-space: normal; overflow-wrap: anywhere; }

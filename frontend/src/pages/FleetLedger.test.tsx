@@ -17,12 +17,18 @@ const catalog: MindCatalog = {updated_at: '', ships: [{name: '重复舰船', gro
 function ledger(value: DockReport | undefined, entry = '?tab=data') {
   return render(<MemoryRouter initialEntries={[entry]}><FleetLedger instance="test" report={value} onReport={vi.fn()} onBusy={vi.fn()}/></MemoryRouter>)
 }
-// jsdom 没实现 scrollIntoView；页面聚焦深链行时会调用它，这里只桩不验证。
+// jsdom 没实现 scrollIntoView 和 IntersectionObserver；卡片与深链行会调用它们，这里只桩不验证。
+const originalIntersectionObserver = globalThis.IntersectionObserver
 beforeAll(() => {
   Object.defineProperty(Element.prototype, 'scrollIntoView', {configurable: true, value: vi.fn()})
+  Object.defineProperty(globalThis, 'IntersectionObserver', {
+    configurable: true,
+    value: class {observe() {} unobserve() {} disconnect() {}},
+  })
 })
 afterAll(() => {
   delete (Element.prototype as {scrollIntoView?: Element['scrollIntoView']}).scrollIntoView
+  Object.defineProperty(globalThis, 'IntersectionObserver', {configurable: true, value: originalIntersectionObserver})
 })
 beforeEach(() => {
   app.language = 'zh-CN'
@@ -172,6 +178,31 @@ describe('current ships and scan separation', () => {
     const target = await screen.findByRole('spinbutton', {name: '等级 · 重复舰船 #2'})
     expect(target.closest('tr')?.classList.contains('ledger-highlight')).toBe(true)
     expect(screen.getByRole<HTMLInputElement>('searchbox').value).toBe('其他舰船')
+  })
+
+  it('renders star icons directly on ship cards without single-star placeholders', async () => {
+    localStorage.setItem('azurpilot.fleet-view.v1.test.ledger.view', JSON.stringify('cards'))
+    vi.mocked(api.request).mockResolvedValueOnce(catalog)
+    ledger({
+      ...report,
+      ships: [
+        {...report.ships[0]!, stars: 4, max_stars: 6, full_star: false},
+        {...report.ships[1]!, full_star: true},
+        {...report.ships[1]!, id: 3, full_star: false},
+      ],
+    })
+    const firstCard = await screen.findByRole('article', {name: '重复舰船 #1'})
+    expect(firstCard.querySelectorAll('.ledger-star-lit')).toHaveLength(4)
+    expect(firstCard.querySelectorAll('.ledger-star-dim')).toHaveLength(2)
+    expect(firstCard.textContent).toContain('4/6')
+
+    const secondCard = screen.getByRole('article', {name: '重复舰船 #2'})
+    expect(secondCard.querySelectorAll('.ledger-star-lit')).toHaveLength(6)
+    expect(secondCard.textContent).toContain(translateUi('zh-CN', 'analysis.fullStarYes'))
+
+    const thirdCard = screen.getByRole('article', {name: '重复舰船 #3'})
+    expect(thirdCard.querySelectorAll('.ledger-star-icon')).toHaveLength(0)
+    expect(thirdCard.textContent).toContain(`${translateUi('zh-CN', 'analysis.breakthrough')}: ${translateUi('zh-CN', 'analysis.fullStarNo')}`)
   })
 })
 
