@@ -119,6 +119,12 @@ class AzurLaneAutoScript:
         self._watchdog_thread = None
         self._watchdog_task_start = 0.0  # 当前任务开始时间（monotonic）
         self._watchdog_task_name = ''    # 当前任务名
+        # 强制定时重启（运行监护主动停止模拟器）的计划中断状态：
+        # 用于区分主动定时重启引起的设备断连与真实模拟器异常。
+        self._scheduled_restart_lock = threading.Lock()
+        self._scheduled_restart_in_progress = False
+        self._scheduled_restart_pending = None
+        self._scheduled_restart_done = None
         # 任务预热实测耗时（秒）；None 表示尚无实测，用配置 WarmupMinutes 兜底。
         # 「冷启动（模拟器曾关闭）」与「仅启动游戏（模拟器保持运行）」耗时差异大，分别记录。
         self._warmup_measured_cold_seconds = None       # 模拟器曾关闭（冷启动）
@@ -395,6 +401,8 @@ class AzurLaneAutoScript:
                 status = 'success'
             elif success == 'recoverable':
                 status = 'recoverable'
+            elif success == 'scheduled_restart':
+                status = 'scheduled_restart'
             else:
                 status = 'failed'
             finished_at = current_time()
@@ -428,7 +436,7 @@ class AzurLaneAutoScript:
             return False
         return self.consecutive_adb_offline >= threshold
 
-    def _try_restart_emulator(self, *, notify_offline=False):
+    def _try_restart_emulator(self, planned=False, *, notify_offline=False):
         """
         尝试重启模拟器。永不放弃，一直重试。
 
@@ -438,22 +446,25 @@ class AzurLaneAutoScript:
 
         Args:
             notify_offline (bool): 本次由模拟器离线触发，推送尝试开始及结果。
+            planned (bool): True 表示计划中的定时重启，不计入离线失败次数、
+                不打印离线告警，也不触发失败退避或深度重启。
 
         Returns:
             bool: 重启成功返回 True，本次重启失败返回 False（调度器会继续尝试）。
         """
-        self.consecutive_adb_offline += 1
-        limit = int(self.config.Error_AdbOfflineThreshold)
-        logger.warning(f'[AzurPilot] EmulatorNotRunningError: 连续次数 {self.consecutive_adb_offline}/{limit}')
+        if not planned:
+            self.consecutive_adb_offline += 1
+            limit = int(self.config.Error_AdbOfflineThreshold)
+            logger.warning(f'[AzurPilot] EmulatorNotRunningError: 连续次数 {self.consecutive_adb_offline}/{limit}')
 
-        # 超过阈值时不放弃，仅增加等待间隔后继续重试
-        if self.consecutive_adb_offline > limit:
-            wait_seconds = min(300, 30 * (self.consecutive_adb_offline - limit + 1))
-            logger.warning(
-                f'[AzurPilot] 已超过重启阈值 {limit}，'
-                f'等待 {wait_seconds} 秒后继续重试（永不放弃）'
-            )
-            time.sleep(wait_seconds)
+            # 超过阈值时不放弃，仅增加等待间隔后继续重试
+            if self.consecutive_adb_offline > limit:
+                wait_seconds = min(300, 30 * (self.consecutive_adb_offline - limit + 1))
+                logger.warning(
+                    f'[AzurPilot] 已超过重启阈值 {limit}，'
+                    f'等待 {wait_seconds} 秒后继续重试（永不放弃）'
+                )
+                time.sleep(wait_seconds)
 
         logger.hr('[AzurPilot] 正在重启模拟器', level=1)
         if notify_offline:
@@ -473,7 +484,7 @@ class AzurLaneAutoScript:
                 device = Platform(self.config, connect=False)
 
             # 连续失败够多次就改用深度重启（结束 MuMu 全部进程）
-            deep = self._deep_restart_enabled()
+            deep = False if planned else self._deep_restart_enabled()
             if deep:
                 logger.warning(
                     f'[AzurPilot] 连续重启失败 {self.consecutive_adb_offline} 次，'
@@ -496,7 +507,7 @@ class AzurLaneAutoScript:
                 partial(
                     device.emulator_start,
                     deep=deep,
-                    failures=max(0, self.consecutive_adb_offline - 1),
+                    failures=0 if planned else max(0, self.consecutive_adb_offline - 1),
                 ),
                 timeout=RESTART_EMULATOR_OP_TIMEOUT,
                 operation_name='模拟器启动',
@@ -708,11 +719,11 @@ class AzurLaneAutoScript:
                         interval = EMULATOR_RESTART_INTERVAL_HOURS_DEFAULT
                     elapsed_hours = (time.monotonic() - self.last_emulator_restart_time) / 3600
                     if elapsed_hours >= interval:
-                        logger.critical(
+                        logger.info(
                             f'[AzurPilot][监护] 模拟器已运行 {elapsed_hours:.1f} 小时'
                             f'（超过 {interval} 小时），开启强制定时重启，'
                             f'当前任务 `{self._watchdog_task_name}` 为非敏感任务，'
-                            f'强制杀死模拟器进程以中断任务'
+                            f'停止模拟器进程以中断任务并执行定时重启'
                         )
                         self._watchdog_recover(
                             elapsed_hours * 3600,
@@ -745,10 +756,90 @@ class AzurLaneAutoScript:
                             task_name=self._watchdog_task_name,
                         )
 
+    def _get_scheduled_restart_lock(self):
+        lock = self.__dict__.get('_scheduled_restart_lock')
+        if lock is None:
+            lock = threading.Lock()
+            self._scheduled_restart_lock = lock
+        return lock
+
+    @staticmethod
+    def _is_scheduled_restart_exception(exc):
+        """判断异常是否属于强制定时重启停止模拟器引起的预期中断。
+
+        仅匹配设备断连/游戏进程消失及底层设备重试耗尽引发的中断；
+        不得借计划中断标记吞掉 ScriptError、业务识别异常或未知脚本错误。
+        """
+        if isinstance(exc, (EmulatorNotRunningError, GameNotRunningError)):
+            return True
+        if isinstance(exc, RequestHumanTakeover) and not isinstance(
+            exc, (MindCalculatorScanError, FleetManagementError, HardNotSatisfied)
+        ):
+            return True
+        return False
+
+    def _begin_scheduled_restart(self, task_name=''):
+        """登记运行监护发起的强制定时重启，用于主线程识别计划中断。"""
+        with self._get_scheduled_restart_lock():
+            self._scheduled_restart_in_progress = True
+            self._scheduled_restart_pending = {
+                'task': task_name,
+                'started_at': time.monotonic(),
+            }
+            done = threading.Event()
+            self._scheduled_restart_done = done
+
+    def _end_scheduled_restart(self, *, cancel=False):
+        """结束运行监护停止模拟器阶段；未实际停止时可撤销待处理标记。"""
+        with self._get_scheduled_restart_lock():
+            self._scheduled_restart_in_progress = False
+            if cancel:
+                self._scheduled_restart_pending = None
+            done = self.__dict__.get('_scheduled_restart_done')
+            if done is not None:
+                done.set()
+
+    def _wait_scheduled_restart_stop(self):
+        """等待运行监护的模拟器停止操作收尾，避免与主线程重启争抢启停互斥锁。"""
+        done = self.__dict__.get('_scheduled_restart_done')
+        if done is not None and not done.is_set():
+            done.wait(timeout=RESTART_EMULATOR_OP_TIMEOUT)
+
+    def _consume_scheduled_restart(self, exc=None):
+        """原子消费待处理的定时重启计划中断标记。"""
+        if self.__dict__.get('_scheduled_restart_pending') is None:
+            return None
+        if exc is not None and not self._is_scheduled_restart_exception(exc):
+            return None
+        with self._get_scheduled_restart_lock():
+            pending = self.__dict__.get('_scheduled_restart_pending')
+            if pending is None:
+                return None
+            self._scheduled_restart_pending = None
+            return pending
+
+    def _handle_scheduled_restart_interrupt(self, command, exc=None):
+        """按计划中断处理强制定时重启：不保存错误日志、不计数报错、不发错误推送。"""
+        self._wait_scheduled_restart_stop()
+        task_name = inflection.camelize(inflection.underscore(command)) if command else 'Alas'
+        logger.hr('[AzurPilot] 计划的模拟器重启', level=1)
+        logger.info(
+            f'[AzurPilot] 任务 `{task_name}` 因强制定时重启模拟器中断，'
+            f'按正常定时重启流程重启模拟器并安排 Restart'
+        )
+        if self._try_restart_emulator(planned=True):
+            self.last_emulator_restart_time = time.monotonic()
+        else:
+            logger.warning('[AzurPilot] 计划的模拟器重启失败，交由后续调度继续处理')
+        self.config.task_call('Restart')
+        return 'scheduled_restart'
+
     def _watchdog_recover(self, elapsed, reason='task_timeout', task_name=''):
         """运行监护恢复动作：强制杀死模拟器进程以中断任务。
 
         异常处理关闭时，任务超时只停止当前 worker，保留模拟器现场。
+        强制定时重启不受异常处理开关限制，并标记为计划中断，不产生错误日志
+        也不计入故障次数。
         任务陷入逻辑死循环（如 story_skip 不断点击但剧情无法跳过），
         日志仍在更新但任务无法自然退出。杀死模拟器进程会同时杀死
         atx-agent，使主线程的下次 I/O 调用因连接断开而失败并抛出异常，
@@ -761,10 +852,11 @@ class AzurLaneAutoScript:
 
         Args:
             elapsed (float): 已经过的秒数。
-            reason (str): 触发原因，当前仅支持 'task_timeout'。
+            reason (str): 触发原因（'task_timeout' 或 'force_scheduled_restart'）。
             task_name (str): 当前任务名。
         """
-        if reason != 'force_scheduled_restart' and not self.config.Error_HandleError:
+        is_scheduled = reason == 'force_scheduled_restart'
+        if not is_scheduled and not self.config.Error_HandleError:
             logger.critical(
                 f'[AzurPilot][监护] 任务 `{task_name}` 运行超时，异常处理已关闭，'
                 f'停止当前 AzurPilot 进程，保留模拟器现场'
@@ -783,40 +875,54 @@ class AzurLaneAutoScript:
                 f'（超过 {timeout_min} 分钟），判定逻辑死循环，'
                 f'强制杀死模拟器进程以中断任务'
             )
-        elif reason == 'force_scheduled_restart':
-            logger.critical(
+        elif is_scheduled:
+            logger.info(
                 f'[AzurPilot][监护] 任务 `{task_name}` 执行期间触发强制定时重启，'
-                f'强制杀死模拟器进程以中断任务'
+                f'正在停止模拟器进程以中断任务'
             )
-            # 更新重启时间戳，避免恢复后立即重复触发
+            # 更新重启时间戳，避免恢复后立即重复触发；在停止前先登记计划中断，
+            # 防止主线程在 shutdown_player 尚未返回时先命中断连而被误判为报错。
             self.last_emulator_restart_time = time.monotonic()
+            self._begin_scheduled_restart(task_name)
         else:
             logger.critical(
                 f'[AzurPilot][监护] 检测到异常（reason={reason}），'
                 f'强制杀死模拟器进程以中断任务'
             )
 
+        cancel_scheduled = False
         try:
             from module.device.platform import Platform
             platform = Platform(self.config, connect=False)
             self._emulator_op_with_timeout(
                 platform.emulator_stop,
                 timeout=RESTART_EMULATOR_OP_TIMEOUT,
-                operation_name='[监护] 强制停止模拟器',
+                operation_name='[监护] 定时重启停止模拟器' if is_scheduled else '[监护] 强制停止模拟器',
             )
-            logger.info(
-                '[AzurPilot][监护] 已强制停止模拟器，主线程的下次 I/O 调用将失败并触发恢复'
-            )
+            if is_scheduled:
+                logger.info(
+                    '[AzurPilot][监护] 已停止模拟器，等待主线程按定时重启流程完成恢复'
+                )
+            else:
+                logger.info(
+                    '[AzurPilot][监护] 已强制停止模拟器，主线程的下次 I/O 调用将失败并触发恢复'
+                )
         except EmulatorOpBusy as e:
+            cancel_scheduled = True
             logger.warning(
                 f'[AzurPilot][监护] 上一轮模拟器重启仍在进行，本次不再插手：{e}'
             )
         except TimeoutError:
+            # 停止线程仍在后台运行并可能随时停掉模拟器，保留计划中断标记。
             logger.warning(
                 '[AzurPilot][监护] 强制停止模拟器超时，等待下个周期重试'
             )
         except Exception as e:
+            cancel_scheduled = True
             logger.warning(f'[AzurPilot][监护] 强制停止模拟器失败: {e}')
+        finally:
+            if is_scheduled:
+                self._end_scheduled_restart(cancel=cancel_scheduled)
 
     def _start_emulator_after_long_wait(self):
         """
@@ -983,6 +1089,8 @@ class AzurLaneAutoScript:
             device = Device(config=self.config, auto_start_emulator=False)
             return device
         except EmulatorNotRunningError as e:
+            if self.__dict__.get('_scheduled_restart_pending') is not None:
+                raise
             if self.config.Error_HandleError:
                 # loop() 会在 run() 之前初始化设备，同样必须遵守敏感任务保护。
                 self._check_sensitive_exit(self.config.task.command, e)
@@ -1183,6 +1291,7 @@ class AzurLaneAutoScript:
                 True — 任务成功完成。
                 False — 不可恢复的失败，计入连续失败限制。
                 'recoverable' — 可恢复的失败，不计入连续失败限制。
+                'scheduled_restart' — 定时重启模拟器引起的计划中断，不算成功也不计入故障。
         """
         from module.runtime.preview import set_task
         command = inflection.underscore(command)
@@ -1253,6 +1362,8 @@ class AzurLaneAutoScript:
         except TaskEnd:
             return True
         except GameNotRunningError as e:
+            if self._consume_scheduled_restart(e) is not None:
+                return self._handle_scheduled_restart_interrupt(command, e)
             self._check_error_recovery(command, e)
             # 游戏未运行先重启游戏；反复退出说明仅重启游戏未能恢复环境。
             logger.error_context(
@@ -1414,6 +1525,8 @@ class AzurLaneAutoScript:
             self.config.task_call('Restart')
             return 'recoverable'
         except EmulatorNotRunningError as e:
+            if self._consume_scheduled_restart(e) is not None:
+                return self._handle_scheduled_restart_interrupt(command, e)
             self._check_error_recovery(command, e)
             # 模拟器离线或死机，尝试自动重启，永不退出
             logger.error_context(
@@ -1430,6 +1543,8 @@ class AzurLaneAutoScript:
             self.config.task_call('Restart')
             return 'recoverable'
         except RequestHumanTakeover as e:
+            if self._consume_scheduled_restart(e) is not None:
+                return self._handle_scheduled_restart_interrupt(command, e)
             self._check_error_recovery(command, e)
             # 几乎所有报错都应通过重启模拟器/游戏解决，不再直接终止
             logger.error_context(
@@ -2678,6 +2793,14 @@ class AzurLaneAutoScript:
                     del_cached_property(self, 'config')
                     logger.info('[AzurPilot] 服务器或网络已恢复。重启游戏客户端')
                     self.config.task_call('Restart')
+                # 若运行监护已触发强制定时重启但上一任务恰好在断连前自然结束，
+                # 在选择下一个任务前直接完成重启，避免下一任务命中设备离线报错。
+                pending_scheduled = self._consume_scheduled_restart()
+                if pending_scheduled is not None:
+                    self._handle_scheduled_restart_interrupt(pending_scheduled.get('task') or 'Alas')
+                    self.is_first_task = False
+                    del_cached_property(self, 'config')
+                    continue
                 # 检查计划的模拟器重启（在任务之间，不会中断正在运行的任务）
                 if self.config.EmulatorManagement_ScheduledEmulatorRestart:
                     elapsed_hours = (time.monotonic() - self.last_emulator_restart_time) / 3600
@@ -2686,8 +2809,9 @@ class AzurLaneAutoScript:
                         logger.hr('[AzurPilot] 计划的模拟器重启', level=1)
                         logger.info(f'[AzurPilot] 模拟器已运行 {elapsed_hours:.1f} 小时, '
                                     f'计划重启间隔为 {interval} 小时')
-                        if self._try_restart_emulator():
+                        if self._try_restart_emulator(planned=True):
                             self.last_emulator_restart_time = time.monotonic()
+                            self.is_first_task = False
                             self.config.task_call('Restart')
                             del_cached_property(self, 'config')
                             continue
@@ -2758,7 +2882,8 @@ class AzurLaneAutoScript:
                 self.is_first_task = False
 
                 # 每任务推送通知（须在 config_generated 刷新前读取）
-                if success is not None:
+                # 定时重启引起的计划中断既不算成功也不算故障，不发错误/失败推送。
+                if success is not None and success != 'scheduled_restart':
                     try:
                         if getattr(self.config, 'Scheduler_PushNotification', False):
                             if success == True:
@@ -2789,12 +2914,15 @@ class AzurLaneAutoScript:
                     continue
 
                 # 检查失败
-                # 任务失败次数统计：可恢复错误 (success == 'recoverable') 不计入失败次数。
+                # 任务失败次数统计：可恢复错误与定时重启中断不计入失败次数。
                 # 开启异常处理时，非敏感任务连续失败后重启模拟器+游戏恢复；
                 # 敏感任务（StrictRestart=True 且 Sensitive=True）失败后立即退出。
                 failed = deep_get(self.failure_record, keys=task, default=0)
                 if success == True:
                     failed = 0  # 成功，重置计数
+                elif success == 'scheduled_restart':
+                    # 定时重启模拟器引起的计划中断，不增加失败计数，也不视为成功
+                    logger.info(f'[AzurPilot] 任务 `{task}` 因定时重启模拟器中断，不计入失败限制')
                 elif success == 'recoverable':
                     # 可恢复错误（如 GameStuckError），不增加失败计数
                     # 但也不重置，保持之前的计数
@@ -2825,7 +2953,7 @@ class AzurLaneAutoScript:
                     )
                     exit(1)
 
-                if success is not True and not self.config.Error_HandleError:
+                if success not in (True, 'scheduled_restart') and not self.config.Error_HandleError:
                     self._stop_daily_summary_scheduler()
                     return False
 
@@ -2871,6 +2999,10 @@ class AzurLaneAutoScript:
                         self.consecutive_unexpected_error = 0
                         self.script_error_count = 0
                     continue
+                elif success == 'scheduled_restart':
+                    # 定时重启模拟器已完成重启并安排 Restart，刷新配置后直接进入下一轮
+                    del_cached_property(self, 'config')
+                    continue
                 elif success == 'recoverable' or self.config.Error_HandleError:
                     # 可恢复错误或启用了错误处理，刷新配置后继续循环
                     del_cached_property(self, 'config')
@@ -2885,6 +3017,11 @@ class AzurLaneAutoScript:
             # 唯一例外是 ScriptError（开发者代码错误），其在 run() 中已限制连续 3 次后退出。
             # 敏感任务失败由 _check_sensitive_exit 处理，仍会主动退出。
             except Exception as e:
+                if self._consume_scheduled_restart(e) is not None:
+                    self.is_first_task = False
+                    self._handle_scheduled_restart_interrupt(task or 'Alas', e)
+                    del_cached_property(self, 'config')
+                    continue
                 self._check_error_recovery(task, e)
                 consecutive_global_failures += 1
                 self.is_first_task = False

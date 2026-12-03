@@ -197,6 +197,14 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual({}, self.runtime.overlay)
         self.assertEqual('completed', self.runtime.engine.records['lastResult']['status'])
 
+    def test_scheduled_restart_yields_without_marking_failure(self):
+        doc = ProgramDocument(entry='start', nodes=[node('start', 'entry'), node('run', 'execute')], edges=[edge('start', 'run')])
+        self.apply(doc)
+        self.assertEqual('Main', self.runtime.next_task())
+        self.runtime.task_finished('Main', 'scheduled_restart')
+        self.assertEqual('yielded', self.runtime.engine.records['lastResult']['status'])
+        self.assertEqual('定时重启模拟器', self.runtime.engine.records['lastResult']['reason'])
+
     def test_update_yields_only_at_checkpoint(self):
         doc = ProgramDocument(entry='start', nodes=[node('start','entry'),node('run','execute')],edges=[edge('start','run')])
         self.apply(doc); self.runtime.next_task()
