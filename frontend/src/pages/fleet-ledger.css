@@ -36,6 +36,10 @@
 .ledger-card-portrait { position: relative; width: 100%; height: 100%; object-fit: cover; object-position: center top; }
 .ledger-card-nation { position: absolute; top: 8%; left: 12%; width: 100%; height: 92%; object-fit: contain; filter: brightness(0); opacity: .22; pointer-events: none; }
 .ledger-card-topline { position: absolute; inset: 8px 8px auto; display: flex; align-items: start; justify-content: space-between; gap: 8px; }
+.ledger-card-topright { display: flex; align-items: start; gap: 6px; margin-left: auto; }
+.ledger-card-affinity { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; filter: drop-shadow(0 1px 2px rgb(0 0 0 / .55)); }
+.ledger-card-affinity-icon, .ledger-card-affinity-svg { width: 34px; height: 34px; object-fit: contain; }
+.ledger-card-affinity-value { padding: 0 5px; border-radius: 999px; background: rgb(0 0 0 / .62); color: #fff; font-size: 10px; font-weight: 700; line-height: 15px; font-variant-numeric: tabular-nums; }
 .ledger-card-rarity { width: auto; height: 40px; max-width: 72px; object-fit: contain; filter: drop-shadow(0 1px 2px rgb(0 0 0 / .4)); }
 .ledger-card-topline [role=checkbox] { background: var(--theme-surface-bg); }
 .ledger-card-art-footer { position: absolute; inset: auto 0 0; display: flex; align-items: end; justify-content: space-between; gap: 8px; padding: 24px 12px 8px; color: white; background: linear-gradient(transparent, rgb(0 0 0 / .72)); }

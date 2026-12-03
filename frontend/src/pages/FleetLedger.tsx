@@ -60,7 +60,8 @@ export function FleetLedger({instance, report, reportError, retryReport, onRepor
 }) {
   const alive = useRef(true), list = useId(), table = useRef<HTMLDivElement>(null), focusedShip = useRef('')
   useEffect(() => {alive.current = true; return () => {alive.current = false}}, [])
-  const {ui, language} = useApp(), connection = useConnection(), [params, setParams] = useSearchParams()
+  const {ui, language, instances} = useApp(), connection = useConnection(), [params, setParams] = useSearchParams()
+  const region = instances.find(item => item.name === instance)?.region
   const loadCatalog = useCallback(() => api.request('mind.catalog', {instance}), [instance])
   const catalogRead = usePageRead(instance, connection === 'ready', loadCatalog), catalog = catalogRead.data
   const [error, setError] = useState(''), [busy, setBusy] = useState(false), [saved, setSaved] = useState(false)
@@ -356,7 +357,7 @@ export function FleetLedger({instance, report, reportError, retryReport, onRepor
     const onDetails = hasShipDetails(row) ? () => setDetails(row.id) : undefined
     const batchField = batch ? <CheckboxControl disabled={disabled || deleted} aria-label={`${ui('analysis.batch')} · ${(row.name && displayName(row)) || ui('analysis.new')} #${row.id}`} checked={selected.includes(row.id)} onCheckedChange={next => setSelected(next ? [...selected, row.id] : selected.filter(id => id !== row.id))}/> : null
     const className = [deleted ? 'ledger-deleted' : '', draft?.ships[row.id] ? 'ledger-modified' : '', shipFilter === String(row.id) ? 'ledger-highlight' : '', selected.includes(row.id) ? 'ledger-selected' : ''].filter(Boolean).join(' ')
-    if (cardsView) return <FleetShipCard key={row.id} ship={row} name={row.name && displayName(row)} info={info} typeName={info?.type ? typeName(info.type) : '—'} nationName={nationName(nationValue(info)) || '—'} className={className} batch={batchField} disabled={disabled} onEdit={() => openEditor(row)} onDetails={onDetails}/>
+    if (cardsView) return <FleetShipCard key={row.id} ship={row} name={row.name && displayName(row)} info={info} typeName={info?.type ? typeName(info.type) : '—'} nationName={nationName(nationValue(info)) || '—'} region={region} className={className} batch={batchField} disabled={disabled} onEdit={() => openEditor(row)} onDetails={onDetails}/>
     const fields = fieldsFor(row)
     return <TableRow key={row.id} id={`ledger-ship-${row.id}`} data-state={shipFilter === String(row.id) ? 'selected' : undefined} className={className}>
       {batch && <TableCell className="text-center">{batchField}</TableCell>}

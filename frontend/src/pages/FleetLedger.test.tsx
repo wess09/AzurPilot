@@ -186,8 +186,8 @@ describe('current ships and scan separation', () => {
     ledger({
       ...report,
       ships: [
-        {...report.ships[0]!, stars: 4, max_stars: 6, full_star: false},
-        {...report.ships[1]!, full_star: true},
+        {...report.ships[0]!, stars: 4, max_stars: 6, full_star: false, affinity: 200},
+        {...report.ships[1]!, full_star: true, affinity: 85},
         {...report.ships[1]!, id: 3, full_star: false},
       ],
     })
@@ -195,13 +195,16 @@ describe('current ships and scan separation', () => {
     expect(firstCard.querySelectorAll('.ledger-star-lit')).toHaveLength(4)
     expect(firstCard.querySelectorAll('.ledger-star-dim')).toHaveLength(2)
     expect(firstCard.textContent).toContain('4/6')
+    expect(firstCard.querySelector('.ledger-card-affinity-value')?.textContent).toBe('200')
 
     const secondCard = screen.getByRole('article', {name: '重复舰船 #2'})
     expect(secondCard.querySelectorAll('.ledger-star-lit')).toHaveLength(6)
     expect(secondCard.textContent).toContain(translateUi('zh-CN', 'analysis.fullStarYes'))
+    expect(secondCard.querySelector('.ledger-card-affinity-value')?.textContent).toBe('85')
 
     const thirdCard = screen.getByRole('article', {name: '重复舰船 #3'})
     expect(thirdCard.querySelectorAll('.ledger-star-icon')).toHaveLength(0)
+    expect(thirdCard.querySelector('.ledger-card-affinity')).toBeNull()
     expect(thirdCard.textContent).toContain(`${translateUi('zh-CN', 'analysis.breakthrough')}: ${translateUi('zh-CN', 'analysis.fullStarNo')}`)
   })
 })

@@ -4,7 +4,7 @@ import type {DockCard} from '../api/types'
 import {useApp} from '../app/context'
 import type {CatalogShip} from '../mind/types'
 import {ledgerTypeIds} from '../fleet-tech/filters'
-import {shipCardArtwork, unknownShipPortrait} from '../fleet-tech/ship-card-art'
+import {affinityArtwork, shipCardArtwork, unknownShipPortrait, type ServerRegion} from '../fleet-tech/ship-card-art'
 import {Button} from '../components/ui/button'
 import {RemoteImage} from '../components/RemoteImage'
 import {useVisibleImage} from '../components/use-visible-image'
@@ -25,13 +25,14 @@ function inferredMaxStars(rarity: string, nationality?: number) {
 
 // Primary: portrait and name; secondary: level/type/faction; tertiary: copy ID and review state.
 // Editing uses the shared modal; cards retain their height. Spacing and surfaces use existing theme tokens.
-export function FleetShipCard({ship, name = ship.name, info, typeName, nationName, className, batch, disabled, onEdit, onDetails}: {
-  ship: Omit<DockCard, 'level'> & {level: number | ''}; name?: string; info?: CatalogShip; typeName: string; nationName: string
+export function FleetShipCard({ship, name = ship.name, info, typeName, nationName, region, className, batch, disabled, onEdit, onDetails}: {
+  ship: Omit<DockCard, 'level'> & {level: number | ''}; name?: string; info?: CatalogShip; typeName: string; nationName: string; region?: ServerRegion | null
   className: string; batch: ReactNode; disabled: boolean; onEdit: () => void; onDetails?: () => void
 }) {
   const {ui, language} = useApp()
   const {ref, visible} = useVisibleImage()
   const artwork = shipCardArtwork(ship.group_type, ship.form === 'retrofit', ship.rarity, info?.nationality, ledgerTypeIds[info?.type ?? ''], language)
+  const affinity = affinityArtwork(ship.affinity, info?.nationality, region, language)
   const needsReview = ship.review || !ship.group_type
   const hasStarCount = ship.stars != null && ship.max_stars != null && ship.max_stars > 0
   const fallbackMax = !hasStarCount && ship.full_star === true ? inferredMaxStars(ship.base_rarity || info?.base_rarity || ship.rarity, info?.nationality) : undefined
@@ -46,7 +47,7 @@ export function FleetShipCard({ship, name = ship.name, info, typeName, nationNam
       <img className="ledger-card-background" src={visible ? artwork.background : undefined} alt="" aria-hidden="true" draggable={false}/>
       <img className="ledger-card-nation" src={visible ? artwork.nationality : undefined} alt="" aria-hidden="true" draggable={false}/>
       {visible ? <RemoteImage draggable={false} className="ledger-card-portrait" frameClassName="remote-image-cover" src={artwork.portrait} fallbackSrc={unknownShipPortrait} alt={name} decoding="async" width={184} height={256}/> : <span className="ledger-card-image-placeholder remote-image-cover"/>}
-      <div className="ledger-card-topline">{artwork.rarity ? <img draggable={false} className="ledger-card-rarity" src={visible ? artwork.rarity : undefined} alt={artwork.rarityLabel} title={artwork.rarityLabel}/> : <span>{ship.rarity || '—'}</span>}{batch}</div>
+      <div className="ledger-card-topline">{artwork.rarity ? <img draggable={false} className="ledger-card-rarity" src={visible ? artwork.rarity : undefined} alt={artwork.rarityLabel} title={artwork.rarityLabel}/> : <span>{ship.rarity || '—'}</span>}<div className="ledger-card-topright">{affinity && <span className="ledger-card-affinity" title={`${ui('analysis.affinity')}: ${affinity.value} (${affinity.label})`}><img draggable={false} className="ledger-card-affinity-icon" src={visible ? affinity.src : undefined} alt={`${ui('analysis.affinity')} ${affinity.label} ${affinity.value}`} width={36} height={36}/><span className="ledger-card-affinity-value">{affinity.value}</span></span>}{batch}</div></div>
       <div className="ledger-card-art-footer"><span className="ledger-card-level"><small>Lv.</small>{ship.level || '—'}</span>{artwork.retrofit && <img className={`ledger-card-form${language === 'en-US' ? ' ledger-card-form-en' : ''}`} src={visible ? artwork.retrofit : undefined} alt={ui('analysis.retrofit')} title={ui('analysis.retrofit')} draggable={false} width={language === 'en-US' ? 76 : 32} height={language === 'en-US' ? 24 : 32}/>}</div>
     </div>
     <div className="ledger-card-body">
