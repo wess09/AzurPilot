@@ -107,7 +107,7 @@ class NativeOilControl:
         script._watchdog_active, script._watchdog_task_start, script._watchdog_task_name = True, time.monotonic(), 'OilControl'
         try:
             success = script.run('oil_control')
-            if success == 'recoverable':
+            if success in ('recoverable', 'scheduled_restart', 'logged_in_elsewhere'):
                 # 观察发生在首个业务任务之前，也必须执行实际请求的恢复。
                 script.is_first_task = False
             return success is True and self.result is not None

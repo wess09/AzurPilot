@@ -1,11 +1,28 @@
 """独立舰船数据库的纯分析投影；不读取旧任务配置中的舰船数据。"""
 import copy
 from module.runtime import fleet_tech as tech
+from module.runtime.fleet_ledger import DETAIL_FIELDS, JSON_FIELDS
 
 
 def has_snapshot(data):
     value = data.get('snapshot')
     return isinstance(value, dict) and isinstance(value.get('ships'), list)
+
+
+def scan_details(ship, updated_at):
+    """Stamp observed details and omit empty results from unread lines or skipped views."""
+    row = dict(ship)
+    row.pop('detail_updated_at', None)
+    observed = False
+    for field in DETAIL_FIELDS:
+        value = row.get(field)
+        if value is None or (field in JSON_FIELDS and not value):
+            row.pop(field, None)
+        else:
+            observed = True
+    if observed and updated_at:
+        row['detail_updated_at'] = updated_at
+    return row
 
 
 def build_snapshot(ships, *, min_level, max_level, reached_bottom, filters_clear,

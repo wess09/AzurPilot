@@ -149,8 +149,6 @@ class FleetTechTests(unittest.TestCase):
             stack.enter_context(patch.object(AzurLaneConfig, 'init_task'))
             stack.enter_context(patch('module.ocr.al_ocr.AlOcr'))
             stack.enter_context(patch('module.retire.dock_scan.server.server', 'cn'))
-            scroll = SimpleNamespace(set_top=lambda _: None, appear=lambda _: True, at_top=lambda _: True, length=1, total=2)
-            stack.enter_context(patch('module.retire.dock_scan.DOCK_SCROLL', scroll))
             config = AzurLaneConfig('testpilot')
             config.data = configs.read('testpilot')[0]
             config._loaded_data = copy.deepcopy(config.data)
@@ -158,7 +156,7 @@ class FleetTechTests(unittest.TestCase):
             runner.config = config
             runner.device = SimpleNamespace(image=None)
             runner._close_search = lambda: None
-            stack.enter_context(patch('module.retire.enhancement.OCR_DOCK_AMOUNT.ocr', return_value=(1, 0, 1)))
+            runner._read_capacity = lambda _: 1
             runner.ui_ensure = runner.dock_reset = runner.dock_sort_method_dsc_set = lambda *args: None
             runner.appear = lambda button, *args, **kwargs: button is DOCK_SEARCH_CLOSED
 
@@ -169,7 +167,7 @@ class FleetTechTests(unittest.TestCase):
                 runner._scan_slots = [dict(ship(), group_type=10102)]
                 return [dict(ship(), group_type=10102)]
 
-            runner._scan_pages = scan
+            runner._scan_continuous = scan
             from module.exception import MindCalculatorScanError
             with self.assertRaises(MindCalculatorScanError):
                 runner.run()

@@ -999,6 +999,10 @@ GemsFarming:
 # ==================== Event ====================
 
 EventGeneral:
+  # 游戏同一时间只能选择一个复刻活动；候选列表由 config_updater.insert_event 按服务器插入。
+  UnifiedEvent:
+    value: campaign_main
+    option: [ campaign_main ]
   PtLimit: 0
   TimeLimit: 2023-01-01 00:00:00
 TaskBalancer:
@@ -1040,10 +1044,6 @@ Coalition:
   Fleet:
     value: single
     option: [ single, multi ]
-CoalitionScuttle:
-  Sacrifice:
-    value: vanguard
-    option: [ vanguard, flagship, vanguard_flagship ]
 EventShop:
   UnlockSSRShip: true
   BuyURShip:
@@ -1852,6 +1852,13 @@ IslandPlan:
   Season:
     value: spring
     option: [ spring, summer, autumn, winter ]
+IslandDirectProduction:
+  Enable: false
+  Cursors:
+    type: stored
+    value: {}
+    display: hide
+
 IslandFarm:
   Positions:
     value: 3
@@ -1955,9 +1962,11 @@ IslandMine:
     option: [ 0, 1, 2, 3, 4 ]
   DefaultOre:
     value: Silver
-    option: [ Copper, Aluminium, Iron, Sulphur, Silver ]
+    option: [ Copper, Aluminium, Iron, Sulphur, Silver, Coal ]
   WorkerFilter: |-
     WorkerJuu
+  MinCoal:
+    value: 0
   MinCopper:
     value: 50
   MinAluminium:
@@ -1977,7 +1986,7 @@ IslandForest:
     option: [ 0, 1, 2, 3, 4 ]
   DefaultWood:
     value: Elegant
-    option: [ Practical, Selected, Elegant ]
+    option: [ Practical, Selected, Elegant, Raw ]
   WorkerFilter: |-
     WorkerJuu
   MinElegant:
@@ -1986,6 +1995,8 @@ IslandForest:
     value: 50
   MinSelected:
     value: 50
+  MinRaw:
+    value: 0
 IslandDailyGather:
   WorkerFilter:
     value: ""
@@ -2582,6 +2593,15 @@ Dock:
   MaxLevel:
     value: 125
     validate: "^[1-9][0-9]?$|^1[01][0-9]$|^12[0-5]$"
+  ScanAttributes:
+    type: checkbox
+    value: true
+  ScanSkills:
+    type: checkbox
+    value: true
+  OverwriteScan:
+    type: checkbox
+    value: false
 
 FleetRotation:
   Enabled: false
@@ -2788,6 +2808,10 @@ EmulatorManagement:
   DeepRestartAfterFailures:
     value: 0
     validate: [0, 10]
+  LoggedInElsewhereEnable: false
+  LoggedInElsewhereWaitMinutes:
+    value: 30
+    validate: [1, 1440]
 EmulatorManager:
   EnableRemoteSSH:
     type: checkbox

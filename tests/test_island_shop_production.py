@@ -257,6 +257,39 @@ class IslandShopProductionTests(unittest.TestCase):
         self.assertEqual(ui.orders, [('tofu', 2, None)])
         self.assertEqual(ui.shop.post_check_meal, {'tofu': 3})
 
+    def test_direct_run_rotates_and_subtracts_actual_in_progress_quantity(self):
+        ui = ShopUI(IslandRestaurant, [('tofu', 7), ('omurice', 7)],
+                    working={'ISLAND_RESTAURANT_POST1': ('tofu', 4)})
+        ui.shop.config.IslandDirectProduction_Enable = True
+        ui.shop.get_warehouse_counts = Mock()
+
+        ui.run()
+        ui.run()
+
+        self.assertEqual(ui.orders, [('tofu', 3, None), ('omurice', 7, None)])
+        ui.shop.get_warehouse_counts.assert_not_called()
+
+    def test_direct_failed_meal_retries_on_next_run_and_prepares_components(self):
+        ui = ShopUI(IslandRestaurant, [('hearty_meal', 3)])
+        shop = ui.shop
+        shop.config.IslandDirectProduction_Enable = True
+        shop.get_warehouse_counts = Mock()
+
+        def produce(post_id, product, number, time_var_name):
+            if product == 'hearty_meal':
+                shop.direct_material_shortages.add(product)
+                return 0
+            return ui.produce(post_id, product, number, time_var_name)
+
+        shop.post_produce = Mock(side_effect=produce)
+        ui.run()
+
+        self.assertEqual([entry[0] for entry in ui.orders], list(shop.meal_compositions['hearty_meal']['required']))
+        self.assertEqual([call.args[1] for call in shop.post_produce.call_args_list].count('hearty_meal'), 1)
+        ui.run()
+        self.assertEqual([call.args[1] for call in shop.post_produce.call_args_list].count('hearty_meal'), 2)
+        shop.get_warehouse_counts.assert_not_called()
+
     def test_existing_work_cannot_be_consumed_as_meal_material(self):
         ui = ShopUI(IslandRestaurant, [('hearty_meal', 7)], {'omurice': 7},
                     working={'ISLAND_RESTAURANT_POST1': ('tofu', 7)})

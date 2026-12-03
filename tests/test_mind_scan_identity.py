@@ -72,7 +72,7 @@ class SameNameTests(unittest.TestCase):
             configs = ConfigService(fixture(directory))
             dock = DockService(configs)
             path = configs.path('testpilot')
-            data = json.loads(path.read_text())
+            data = json.loads(path.read_text(encoding='utf-8'))
             data['MindCalculatorScan'] = {'MindCalculator': {'Result': {'ships': rows}}}
             path.write_text(json.dumps(data), encoding='utf-8')
             saved = path.read_bytes()

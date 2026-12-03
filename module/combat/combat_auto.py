@@ -15,6 +15,7 @@
 from module.base.base import ModuleBase
 from module.base.timer import Timer
 from module.combat.assets import COMBAT_AUTO, COMBAT_AUTO_133, COMBAT_AUTO_150, COMBAT_AUTO_SWITCH
+from module.combat.combat_manual import SCUTTLE_JOYSTICK_OFFSET
 from module.logger import logger
 
 
@@ -35,6 +36,8 @@ class CombatAuto(ModuleBase):
     auto_mode_checked = False
     auto_mode_switched = False
     auto_mode_click_timer = Timer(5)
+    # 战中无法安全切回手操的任务，需要在准备页确认自律已关闭。
+    combat_switch_to_manual_allowed = True
 
     def combat_joystick_appear(self) -> bool:
         """检测摇杆是否出现。
@@ -44,13 +47,14 @@ class CombatAuto(ModuleBase):
         Returns:
             bool: 摇杆是否出现。
         """
-        if self.appear(COMBAT_AUTO, offset=(20, 20)):
-            return True
-        if self.appear(COMBAT_AUTO_133, offset=(20, 20)):
-            return True
-        if self.appear(COMBAT_AUTO_150, offset=(20, 20)):
-            return True
-        return False
+        return self.combat_joystick_button() is not None
+
+    def combat_joystick_button(self, offset=(20, 20)):
+        """从当前截图识别手操摇杆，保留匹配得到的实际位置。"""
+        for button in (COMBAT_AUTO, COMBAT_AUTO_133, COMBAT_AUTO_150):
+            if self.appear(button, offset=offset):
+                return button
+        return None
 
     def combat_auto_reset(self):
         """重置自动战斗相关的状态标志与计时器。"""
@@ -71,6 +75,14 @@ class CombatAuto(ModuleBase):
             bool: 是否执行了点击切换操作。
         """
         if self.auto_mode_checked:
+            return False
+        if auto != 'combat_auto' and not self.combat_switch_to_manual_allowed:
+            # 准备页负责关闭自律；战斗中只确认手操摇杆，不根据摇杆缺失点击。
+            if (self.is_combat_executing()
+                    and self.combat_joystick_button(offset=SCUTTLE_JOYSTICK_OFFSET) is not None
+                    and self.auto_mode_click_timer.reached()):
+                self.auto_mode_checked = True
+                logger.info('[战斗-自动] 已识别到手操摇杆')
             return False
         if self.auto_mode_click_timer.reached():
             logger.info('[战斗-自动] 自动模式检查计时器到达')

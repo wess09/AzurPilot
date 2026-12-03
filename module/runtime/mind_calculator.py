@@ -46,6 +46,8 @@ def catalog():
         if not base or row['is_retrofit']:
             continue
         for name in row.get('retrofit_names', []):
+            if (row['group_type'], name) in entries:
+                continue
             # 游戏 Ship.getRarity() 在改造后升一档；费用仍取基础稀有度。
             entries[row['group_type'], name] = dict(base, name=name, raw_name=name, group='改造',
                                                    names=_retrofit_display_names(base['names'], name),
@@ -109,9 +111,10 @@ def local_names(name, group_type=None):
     """按目录名（及群组）返回各服显示名；未收录的名称返回 None，由调用方显示原名。"""
     if not name:
         return None
-    for info in find_ships(name):
-        if group_type is None or info.get('group_type') == group_type:
-            return info.get('names')
+    matches = [info for info in find_ships(name)
+               if group_type is None or info.get('group_type') == group_type]
+    if len(matches) == 1:
+        return matches[0].get('names')
     return None
 
 
@@ -177,7 +180,7 @@ def preference(ship):
     return ship['level'], bool(info and info['group'] == '改造')
 
 
-def recognize(image, source='', *, name_ocr=None, level_ocr=None, row_origins=None, identity=None):
+def recognize(image, source='', *, name_ocr=None, level_ocr=None, row_origins=None, identity=None, language=None):
     """读取完整卡片；身份不明的条目保留核对提示。
 
     identity 为 FleetTechIdentity 时按群组身份匹配（国际服截图使用本服舰名）。
@@ -185,6 +188,8 @@ def recognize(image, source='', *, name_ocr=None, level_ocr=None, row_origins=No
     import numpy as np
     from module.retire.assets import DOCK_CHECK
     from module.runtime.mind_recognition import normalize_screenshot, recognize_cards
+    if language is not None:
+        DOCK_CHECK = DOCK_CHECK.split_server()[language]
     image = normalize_screenshot(image)
     pixels = np.array(image)
     left, top, right, bottom = DOCK_CHECK.area
@@ -192,7 +197,7 @@ def recognize(image, source='', *, name_ocr=None, level_ocr=None, row_origins=No
     if pixels[top:bottom, left:right].std() < 10 or not DOCK_CHECK.match(pixels, offset=(0, 0)):
         raise ValueError('截图未显示完整船坞界面，请上传包含顶部“船坞”标识及舰船卡片的游戏截图')
     cards = recognize_cards(image, source, name_ocr=name_ocr, level_ocr=level_ocr, row_origins=row_origins,
-                            identity=identity)
+                            identity=identity, language=language)
     for card in cards:
         if not card.level_reliable:
             location = f'第 {sorted({item.y for item in cards}).index(card.y) + 1} 行第 {card.col + 1} 列'

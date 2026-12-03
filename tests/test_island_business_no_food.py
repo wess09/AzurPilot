@@ -16,7 +16,7 @@ def make_business(statuses, selected):
     business.config = Mock()
     business.device = Mock()
     status_iter = iter(statuses)
-    business._check_start_button_status = Mock(side_effect=lambda: next(status_iter))
+    business._check_start_button_status = Mock(side_effect=lambda **kwargs: next(status_iter))
     business._detect_current_shop = Mock(return_value={'name': '有鱼餐馆'})
     business._load_shop_characters = Mock()
     business._select_business_characters = Mock()

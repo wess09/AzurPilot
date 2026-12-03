@@ -4,7 +4,7 @@
 
 import type {ReactNode} from 'react'
 import { ArrowDown, ArrowUp, Search } from 'lucide-react'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import type { StatTable, TableSort } from '../api/types'
 import { downloadCsv } from './statisticsData'
 import { DEFAULT_TABLE_ROWS } from '../app/statisticsLayout'
@@ -13,7 +13,8 @@ import { localeForLanguage } from '../i18n'
 import { withTranslatedKeys } from './statisticsText'
 import { Input } from './official-ui/input'
 import { Button } from './ui/button'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './ui/table'
+import { Table, TableCell, TableHead, TableHeader, TableRow } from './ui/table'
+import {FleetTableBody, FleetVirtualList, VIRTUAL_LIST_MIN_ITEMS} from '../pages/FleetVirtualViews'
 import { equipmentArtwork, storageArtwork } from '../lib/game-artwork'
 import {RemoteImage} from './RemoteImage'
 
@@ -100,12 +101,20 @@ export function StatisticsTable({data, foldControl, editControls, rows: rowsPerP
   const [search, setSearch] = useState('')
   const [sort, setSort] = useState<TableSort>()
   const activeSort = sort ?? data.defaultSort
-  const rows = data.rows.filter(row => row.some(value => String(value ?? '').toLowerCase().includes(search.toLowerCase())))
-  if (activeSort) rows.sort((a, b) => {
-    const av = a[activeSort.index], bv = b[activeSort.index]
-    const order = typeof av === 'number' && typeof bv === 'number' ? av - bv : String(av ?? '').localeCompare(String(bv ?? ''), localeForLanguage(language), {numeric: true})
-    return order * (activeSort.descending ? -1 : 1)
-  })
+  const rows = useMemo(() => {
+    const query = search.toLowerCase()
+    const matching = data.rows.map((cells, id) => ({cells, id}))
+      .filter(({cells}) => cells.some(value => String(value ?? '').toLowerCase().includes(query)))
+    if (activeSort) {
+      const collator = new Intl.Collator(localeForLanguage(language), {numeric: true})
+      matching.sort((a, b) => {
+        const left = a.cells[activeSort.index], right = b.cells[activeSort.index]
+        const order = typeof left === 'number' && typeof right === 'number' ? left - right : collator.compare(String(left ?? ''), String(right ?? ''))
+        return order * (activeSort.descending ? -1 : 1)
+      })
+    }
+    return matching
+  }, [data.rows, search, activeSort, language])
 // 接口会把数值当字符串发回来（'98'、'5,122'），补图标时两种都要当成数值。
 function numericValue(value: StatTable['rows'][number][number]): number | undefined {
   if (typeof value === 'number') return value
@@ -119,10 +128,14 @@ function numericValue(value: StatTable['rows'][number][number]): number | undefi
   const perPage = rowsPerPage > 0 ? rowsPerPage : Math.max(rows.length, 1)
   const pages = Math.max(1, Math.ceil(rows.length / perPage))
   const current = Math.min(page, pages - 1)
+  const visiblePage = useMemo(() => rows.slice(current * perPage, (current + 1) * perPage), [rows, current, perPage])
+  const resetKey = JSON.stringify([data.title, current, perPage, search, activeSort, plain, language])
+  const virtualPage = visiblePage.length >= VIRTUAL_LIST_MIN_ITEMS
   const singleRow = rows.length === 1
   // 只有一页时不画分页栏：页码恒为 1 / 1，两个翻页钮也点不动。
-  return <section className={`statistics-table${singleRow ? ' is-single-row' : ''}`}><div className="panel-heading"><h3>{data.title}</h3><div className="table-search"><Search size={14}/><Input className="w-full min-w-30 max-w-60" aria-label={ui('stats.searchTable', {title: data.title})} value={search} onChange={event => {setSearch(event.target.value); setPage(0)}} placeholder={ui('stats.searchPlaceholder')}/><span>{ui('stats.records', {count: rows.length})}</span></div><div className="stat-card-actions">{editControls}{foldControl}<Button variant="ghost" size="sm" disabled={!rows.length} onClick={() => downloadCsv(data.title, [data.columns, ...rows])}>{ui('stats.exportDetails')}</Button></div></div>{data.note && <p className="panel-note">{data.note}</p>}<div className="table-scroll">{plain ? (<div className="table-lines">{rows.slice(current * perPage, (current + 1) * perPage).map((row, index) => (
-              <p className="table-line" key={index}>
+  return <section className={`statistics-table${singleRow ? ' is-single-row' : ''}`}><div className="panel-heading"><h3>{data.title}</h3><div className="table-search"><Search size={14}/><Input className="w-full min-w-30 max-w-60" aria-label={ui('stats.searchTable', {title: data.title})} value={search} onChange={event => {setSearch(event.target.value); setPage(0)}} placeholder={ui('stats.searchPlaceholder')}/><span>{ui('stats.records', {count: rows.length})}</span></div><div className="stat-card-actions">{editControls}{foldControl}<Button variant="ghost" size="sm" disabled={!rows.length} onClick={() => downloadCsv(data.title, [data.columns, ...rows.map(row => row.cells)])}>{ui('stats.exportDetails')}</Button></div></div>{data.note && <p className="panel-note">{data.note}</p>}<div className={`table-scroll${virtualPage && !plain ? ' statistics-virtual-table' : ''}`}>{plain ? (<div className="table-lines">
+      <FleetVirtualList items={visiblePage} getKey={row => row.id} resetKey={resetKey} rowHeight={47} label={data.title} renderItem={({cells: row, id}) =>
+              <p className="table-line" key={id}>
                 <span className="table-line-first">{cellText(row[0] ?? '')}：</span>
                 {row.slice(1).map((value, cell) => {const icon = typeof value === 'string' ? resolveIcon(value, false) : undefined
                   const scalarValue = value ?? ''
@@ -130,5 +143,9 @@ function numericValue(value: StatTable['rows'][number][number]): number | undefi
                   const src = icon?.src ?? (column !== undefined && numericValue(scalarValue) !== undefined ? resourceIcons[column] : undefined)
                   return ({src, fallbackSrc: icon?.fallbackSrc, text: cellText(scalarValue, icon)})}).filter(item => item.src && item.text !== '—').map((item, cell) => (
                   <span className="table-line-cell" key={cell}>{cell ? '、' : ''}{item.src ? <RemoteImage className="table-resource-icon" src={item.src} fallbackSrc={item.fallbackSrc} alt="" draggable={false}/> : null}{item.src ? '×' : ''}{item.text}</span>))}
-      </p>))}</div>) : (<Table scrollLabel={data.title} className="min-w-full whitespace-nowrap"><TableHeader className="sticky top-0 z-10"><TableRow>{data.columns.map((column, index) => {const colIcon = resourceIcons[column]; return <TableHead key={column} aria-sort={activeSort?.index === index ? activeSort.descending ? 'descending' : 'ascending' : 'none'}><Button type="button" variant="ghost" size="sm" onClick={() => {setPage(0); setSort(currentSort => {const current = currentSort ?? data.defaultSort; return {index, descending: current?.index === index ? !current.descending : false}})}}>{colIcon && <RemoteImage className="table-resource-icon table-header-icon" src={colIcon} alt="" width={24} height={24} draggable={false}/>}{column}{activeSort?.index === index ? activeSort.descending ? <ArrowDown size={14} aria-hidden="true"/> : <ArrowUp size={14} aria-hidden="true"/> : null}</Button></TableHead>})}</TableRow></TableHeader><TableBody>{rows.slice(current * perPage, (current + 1) * perPage).map((row, index) => {const templateRow = row.some(value => typeof value === 'string' && TEMPLATE_PREFIXES.some(prefix => value.startsWith(prefix))); return <TableRow key={index}>{row.map((value, cell) => {const icon = typeof value === 'string' ? resolveIcon(value, !templateRow) : undefined; const formatted = cellText(value, icon); const column = data.columns[cell]; const columnIcon = column !== undefined && numericValue(value) !== undefined && (icons || plain) ? resourceIcons[column] : undefined; return <TableCell key={cell}>{icon ? <span className="table-resource-cell"><RemoteImage className="table-resource-icon" src={icon.src} fallbackSrc={icon.fallbackSrc} alt="" width={26} height={26} draggable={false}/><span>{formatted}</span></span> : columnIcon ? <span className="table-resource-cell"><RemoteImage className="table-resource-icon" src={columnIcon} alt="" width={26} height={26} draggable={false}/><span>{formatted}</span></span> : formatted}</TableCell>})}</TableRow>})}</TableBody></Table>)}{!rows.length && <p className="panel-note">{ui('stats.noRecords')}</p>}</div>{pages > 1 && <div className="table-toolbar"><Button variant="ghost" size="sm" disabled={!current} onClick={() => setPage(current - 1)}>{ui('common.previous')}</Button><span>{current + 1} / {pages}</span><Button variant="ghost" size="sm" disabled={current + 1 === pages} onClick={() => setPage(current + 1)}>{ui('common.next')}</Button></div>}</section>
+      </p>}/></div>) : (<Table scrollLabel={data.title} aria-rowcount={visiblePage.length + 1}
+        className={virtualPage ? "table-fixed" : "min-w-full whitespace-nowrap"}
+        style={virtualPage ? {minWidth: `${data.columns.length * 7}rem`} : undefined}><TableHeader className="sticky top-0 z-10"><TableRow>{data.columns.map((column, index) => {const colIcon = resourceIcons[column]; return <TableHead key={column} aria-sort={activeSort?.index === index ? activeSort.descending ? 'descending' : 'ascending' : 'none'}><Button type="button" variant="ghost" size="sm" onClick={() => {setPage(0); setSort(currentSort => {const current = currentSort ?? data.defaultSort; return {index, descending: current?.index === index ? !current.descending : false}})}}>{colIcon && <RemoteImage className="table-resource-icon table-header-icon" src={colIcon} alt="" width={24} height={24} draggable={false}/>}{column}{activeSort?.index === index ? activeSort.descending ? <ArrowDown size={14} aria-hidden="true"/> : <ArrowUp size={14} aria-hidden="true"/> : null}</Button></TableHead>})}</TableRow></TableHeader>
+        <FleetTableBody items={visiblePage} getKey={row => row.id} resetKey={resetKey} columns={data.columns.length} rowHeight={45}
+          renderItem={({cells: row, id}) => {const templateRow = row.some(value => typeof value === 'string' && TEMPLATE_PREFIXES.some(prefix => value.startsWith(prefix))); return <TableRow key={id}>{row.map((value, cell) => {const icon = typeof value === 'string' ? resolveIcon(value, !templateRow) : undefined; const formatted = cellText(value, icon); const column = data.columns[cell]; const columnIcon = column !== undefined && numericValue(value) !== undefined && (icons || plain) ? resourceIcons[column] : undefined; return <TableCell key={cell}>{icon ? <span className="table-resource-cell"><RemoteImage className="table-resource-icon" src={icon.src} fallbackSrc={icon.fallbackSrc} alt="" width={26} height={26} draggable={false}/><span>{formatted}</span></span> : columnIcon ? <span className="table-resource-cell"><RemoteImage className="table-resource-icon" src={columnIcon} alt="" width={26} height={26} draggable={false}/><span>{formatted}</span></span> : formatted}</TableCell>})}</TableRow>}}/></Table>)}{!rows.length && <p className="panel-note">{ui('stats.noRecords')}</p>}</div>{pages > 1 && <div className="table-toolbar"><Button variant="ghost" size="sm" disabled={!current} onClick={() => setPage(current - 1)}>{ui('common.previous')}</Button><span>{current + 1} / {pages}</span><Button variant="ghost" size="sm" disabled={current + 1 === pages} onClick={() => setPage(current + 1)}>{ui('common.next')}</Button></div>}</section>
 }

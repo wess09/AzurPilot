@@ -55,6 +55,20 @@
 .ledger-card-review { color: var(--theme-warning); font-weight: 600; }
 .ledger-card-star { margin: 0; color: var(--theme-muted); font-size: var(--fleet-font-note, 12px); }
 .ledger-card-edit-button { width: 100%; height: auto; min-height: 36px; padding: 8px 12px; border-top: 1px solid var(--theme-border); border-radius: 0; color: var(--theme-accent); }
+.ledger-card-actions, .ledger-table-actions { display: flex; align-items: stretch; justify-content: center; }
+.ledger-card-actions .ledger-card-edit-button { flex: 1; min-width: 0; padding-inline: 4px; white-space: normal; overflow-wrap: anywhere; }
+.ledger-table-actions { gap: 4px; align-items: center; }
+.ledger-detail-modal [data-slot=dialog-header] { padding-inline-end: 28px; overflow-wrap: anywhere; }
+.ledger-detail-modal section { display: grid; gap: 8px; border-top: 1px solid var(--theme-border); padding-top: 16px; }
+.ledger-detail-modal h3 { margin: 0; font-size: var(--fleet-font-heading, 15px); font-weight: 600; }
+.ledger-detail-numbers { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 0; }
+.ledger-detail-numbers.ledger-detail-metrics { grid-template-columns: repeat(auto-fit, minmax(64px, 1fr)); }
+.ledger-detail-numbers dt, .ledger-detail-time { color: var(--theme-muted); font-size: var(--fleet-font-note, 12px); }
+.ledger-detail-numbers dt { overflow-wrap: anywhere; }
+.ledger-detail-numbers dd { margin: 4px 0 0; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.ledger-detail-skills { display: flex; flex-wrap: wrap; gap: 8px; padding-inline-start: 0; margin: 0; list-style: none; }
+.ledger-detail-skills li { border: 1px solid var(--theme-border); border-radius: var(--theme-radius-control); padding: 4px 8px; font-variant-numeric: tabular-nums; }
+.ledger-detail-time { margin: 0; }
 .ledger-edit-modal { gap: 24px; }
 .ledger-edit-form { display: grid; gap: 20px; }
 .ledger-edit-identity { display: flex; align-items: center; gap: 16px; min-width: 0; }
@@ -73,6 +87,8 @@
 .ledger-edit-actions > div { margin-right: auto; }
 .ledger-edit-delete { color: var(--theme-danger); }
 @media (max-width: 480px) {
+  .ledger-detail-modal { padding: 20px; }
+  .ledger-detail-numbers { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ledger-edit-modal { padding: 20px; }
   .ledger-edit-form { gap: 16px; }
   .ledger-edit-columns { gap: 12px; }

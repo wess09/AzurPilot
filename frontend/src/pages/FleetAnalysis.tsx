@@ -28,10 +28,18 @@ import './fleet-analysis.css'
  */
 export function FleetAnalysis() {
   const {instance = ''} = useParams(), [params, setParams] = useSearchParams()
-  const {ui} = useApp(), connection = useConnection()
+  const {ui, instances} = useApp(), connection = useConnection()
   const [dockBusy, setDockBusy] = useState(false)
   const loadReport = useCallback(() => api.request('dock.report', {instance}), [instance])
   const read = usePageRead(instance, connection === 'ready', loadReport), report = read.data
+  const runtime = instances.find(item => item.name === instance)
+  const scanning = runtime?.status === 'running' && ['DockScan', 'dock_scan'].includes(runtime.currentTask ?? '')
+  const runningScan = useRef<string>(undefined)
+  const reload = read.reload
+  useEffect(() => {
+    if (runningScan.current === instance && !scanning) reload({silent: true})
+    runningScan.current = scanning ? instance : undefined
+  }, [instance, scanning, reload])
   const [technologyBusy, setTechnologyBusy] = useState(false), busy = dockBusy || technologyBusy
   const technologyReload = useRef<(() => void) | undefined>(undefined), mindReload = useRef<(() => void) | undefined>(undefined)
   const [lastTab, setLastTab] = useFleetPreference<string>(instance, 'tab', 'data')

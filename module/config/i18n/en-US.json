@@ -104,7 +104,7 @@
     },
     "RaidScuttle": {
       "name": "Raid Scuttle",
-      "help": ""
+      "help": "Manual modes confirm Auto Battle is off before sortie. In battle, they check for the joystick and leave the Auto Battle switch alone. To summon submarines in manual combat, select a submarine fleet and enable Every battle or Auto summon."
     },
     "Hospital": {
       "name": "Letter from the Deep Valley",
@@ -116,7 +116,7 @@
     },
     "CoalitionScuttle": {
       "name": "Coalition Scuttle",
-      "help": "Farm affinity by having ships sunk in Coalition events. Recommend sortie with multiple fleets; the first fleet sinks. Refer to tutorials for details."
+      "help": "Farm affinity by having ships sunk in Coalition events. Recommend sortie with multiple fleets; the first fleet sinks. Refer to tutorials for details. Manual modes confirm Auto Battle is off before sortie. In battle, they check for the joystick and leave the Auto Battle switch alone. To summon submarines in manual combat, select a submarine fleet and enable Every battle or Auto summon."
     },
     "MaritimeEscort": {
       "name": "Trade Convoy",
@@ -1641,7 +1641,7 @@
       "coalition_20251120": "DATE A LANE",
       "coalition_20260122": "Light & Shadow Fashion Shoot!",
       "coalition_20260723": "Authentic Horror Story",
-      "coalition_20261124": "The Transfer Student at Veritas Academy",
+      "coalition_20261124": "The Transfer Student of Veritas Academy",
       "event_20200227_cn": "Northern Overture",
       "event_20200312_cn": "The Solomon Ranger Rerun",
       "event_20200326_cn": "Microlayer Medley",
@@ -1721,7 +1721,7 @@
       "event_20250814_cn": "Secrets of the Abyss Rerun",
       "event_20250912_cn": "A Dance for Amahara Above Rerun",
       "event_20251023_cn": "Tempesta and Islas de Libertád",
-      "event_20251218_cn": "A Note Through the Firmament",
+      "event_20251218_cn": "A Note Through the Firmament Rerun",
       "event_20260226_cn": "Springtide Inn Online",
       "event_20260326_cn": "The Vagabond’s Recruitment Plan",
       "event_20260417_cn": "Vacation Lane – Beachside Brilliance",
@@ -2023,7 +2023,9 @@
       "combat_manual": "Manual",
       "stand_still_in_the_middle": "Stand still in middle",
       "hide_in_bottom_left": "Hide in bottom left",
-      "hide_in_upper_left": "Hide in upper left"
+      "hide_in_upper_left": "Hide in upper left",
+      "stand_still": "Stay in place",
+      "drag_right": "Hold right"
     },
     "Fleet1Step": {
       "name": "Fleet 1 step size",
@@ -2432,6 +2434,99 @@
       "name": "Event general settings",
       "help": ""
     },
+    "UnifiedEvent": {
+      "name": "Unified Event",
+      "help": "Automatically selects the latest event. When multiple selective rerun events are open, switch once here to sync across Event maps, Event Daily/SP, GemsFarming, ThreeOilLowCost, and non-archive OperationHandover.",
+      "campaign_main": "Main Campaign",
+      "event_20200227_cn": "Northern Overture",
+      "event_20200312_cn": "The Solomon Ranger Rerun",
+      "event_20200326_cn": "Microlayer Medley",
+      "event_20200423_cn": "Crimson Echoes Rerun",
+      "event_20200507_cn": "The Way Home in the Night",
+      "event_20200521_cn": "穹顶下的圣咏曲",
+      "event_20200521_en": "Iris of Light and Dark Rerun",
+      "event_20200603_cn": "Counterattack Within the Fjord Rerun",
+      "event_20200603_en": "Prelude under the Moon Rerun",
+      "event_20200611_en": "Skybound Oratorio",
+      "event_20200716_en": "Ink Stained Steel Sakura Rerun",
+      "event_20200723_cn": "Aurora Noctis",
+      "event_20200806_cn": "The Enigma and the Shark Rerun",
+      "event_20200820_cn": "Scherzo of Iron and Blood Rerun",
+      "event_20200903_en": "Stars of the Shimmering Fjord",
+      "event_20200917_cn": "Dreamwakers Butterfly Rerun",
+      "event_20201002_en": "Counterattack Within the Fjord",
+      "event_20201012_cn": "Sundered Blue Rerun",
+      "event_20201029_cn": "Universe in Unison",
+      "event_20201126_cn": "Vacation Lane Rerun",
+      "event_20201229_cn": "Inverted Orthant Rerun",
+      "event_20210121_cn": "Empyreal Tragicomedy Rerun",
+      "event_20210225_cn": "Khorovod of Dawns Rime Rerun",
+      "event_20210225_tw": "北境序曲",
+      "event_20210325_cn": "Ashen Simulacrum Rerun",
+      "event_20210415_tw": "復刻圍剿施佩伯爵",
+      "event_20210422_cn": "Daedalian Hymn Rerun",
+      "event_20210429_tw": "復刻墨染的鋼鐵之花",
+      "event_20210527_cn": "Mirror Involution Rerun",
+      "event_20210527_tw": "微層混合",
+      "event_20210610_tw": "復刻夜幕下的歸途",
+      "event_20210624_cn": "Swirling Cherry Blossoms Rerun",
+      "event_20210624_tw": "穹頂下的聖詠曲",
+      "event_20210722_cn": "Azur Anthem",
+      "event_20210819_cn": "Microlayer Medley Rerun",
+      "event_20210916_cn": "Upon the Shimmering Blue Rerun",
+      "event_20211028_cn": "Skybound Oratorio Rerun",
+      "event_20211028_tw": "復刻光與影的鳶尾之華",
+      "event_20211111_cn": "The Flame-Touched Dagger Rerun",
+      "event_20211125_cn": "World-spanning Arclight Rerun",
+      "event_20211229_cn": "Tower of Transcendence Rerun",
+      "event_20220210_cn": "Northern Overture Rerun",
+      "event_20220224_cn": "Abyssal Refrain Rerun",
+      "event_20220310_tw": "復刻斯圖爾特的硝煙",
+      "event_20220324_cn": "Virtual Tower Rerun",
+      "event_20220407_tw": "蒼紅的迴響(復刻)",
+      "event_20220414_cn": "Aurora Noctis Rerun",
+      "event_20220428_cn": "Rondo at Rainbows End Rerun",
+      "event_20220526_cn": "Pledge of the Radiant Court Rerun",
+      "event_20220728_cn": "Aquilifers Ballade Rerun",
+      "event_20220818_cn": "Operation Convergence Return",
+      "event_20220915_cn": "Violet Tempest Blooming Lycoris Rerun",
+      "event_20221124_cn": "The Alchemist and the Archipelago of Secrets Rerun",
+      "event_20221222_cn": "Parallel Superimposition Rerun",
+      "event_20230223_cn": "Revelations of Dust Rerun",
+      "event_20230525_cn": "Confluence of Nothingness Rerun",
+      "event_20230803_cn": "Anthem of Remembrance Rerun",
+      "event_20230817_cn": "The Fools Scales Rerun",
+      "event_20230914_cn": "Effulgence Before Eclipse Rerun",
+      "event_20231026_cn": "Tempesta and the Fountain of Youth",
+      "event_20231123_cn": "The Ninja Scrolls: Azur Flash",
+      "event_20231221_cn": "Light-Chasing Sea of Stars Rerun",
+      "event_20240229_cn": "Snowrealm Peregrination Rerun",
+      "event_20240425_cn": "Heart-Linking Harmony",
+      "event_20240521_cn": "Light of the Martyrium Rerun",
+      "event_20240725_cn": "Interlude of Illusions",
+      "event_20240815_cn": "Windborne Steel Wings Rerun",
+      "event_20240829_cn": "Whence Flowers Bear No Fruit",
+      "event_20240912_cn": "Ode of Everblooming Crimson Rerun",
+      "event_20241024_cn": "Tempesta and the Sleeping Sea",
+      "event_20241121_cn": "Dangerous Inventions Incoming",
+      "event_20241219_cn": "Substellar Crepuscule Rerun",
+      "event_20250227_cn": "Paradiso of Shackled Light Rerun",
+      "event_20250424_cn": "Toward Tulipa’s Seas Rerun",
+      "event_20250520_cn": "A Rose on the High Tower Rerun",
+      "event_20250724_cn": "The Alchemist and the Tower of Horizons",
+      "event_20250814_cn": "Secrets of the Abyss Rerun",
+      "event_20250912_cn": "A Dance for Amahara Above Rerun",
+      "event_20251023_cn": "Tempesta and Islas de Libertád",
+      "event_20251218_cn": "A Note Through the Firmament Rerun",
+      "event_20260226_cn": "Springtide Inn Online",
+      "event_20260326_cn": "The Vagabond’s Recruitment Plan",
+      "event_20260417_cn": "Vacation Lane – Beachside Brilliance",
+      "event_20260520_cn": "Alliance Before the Hagiobull",
+      "event_20260625_cn": "Miracle by Midnight",
+      "event_20260813_cn": "Depths of the Astrarium",
+      "event_20260908_cn": "Tales of the Paranormal",
+      "event_20261022_cn": "Tempesta and the Corridor of Fog"
+    },
     "PtLimit": {
       "name": "Stop when event PT reaches X",
       "help": "When accumulated PT reaches the given value, all event tasks are disabled. 0 means no limit. Cannot trigger immediately when using auto-search.\nAfter enabling, you only need to open all event tasks without counting total runs.\nUrgent Commission and 3-Oil Low Cost follow their own Stage after event setting: continue on a main campaign stage, or stop if set to 0."
@@ -2567,19 +2662,6 @@
       "help": "",
       "single": "Single team battle",
       "multi": "Multiple teams attack"
-    }
-  },
-  "CoalitionScuttle": {
-    "_info": {
-      "name": "Coalition scuttle",
-      "help": "Coalition event scuttle settings. Select the position of ships to be sunk."
-    },
-    "Sacrifice": {
-      "name": "Sacrificial ship position",
-      "help": "Select the position of ships to be sunk: Vanguard, Flagship, or Vanguard + Flagship",
-      "vanguard": "Vanguard",
-      "flagship": "Flagship",
-      "vanguard_flagship": "Vanguard + Flagship"
     }
   },
   "EventShop": {
@@ -4541,6 +4623,20 @@
       "winter": "Winter"
     }
   },
+  "IslandDirectProduction": {
+    "_info": {
+      "name": "Production mode",
+      "help": "By default, production fills stock shortages."
+    },
+    "Enable": {
+      "name": "Enable direct production",
+      "help": "Skip finished-stock scans while checking seeds, fry, feed, and available ingredients. Positive stock targets enable products, and dish quantities cap production for the run. Business uses the configured seasonal fallback when the seasonal item is unavailable on the sales screen. Direct production can build up excess inventory."
+    },
+    "Cursors": {
+      "name": "Rotation history",
+      "help": "Records the last product attempted."
+    }
+  },
   "IslandFarm": {
     "_info": {
       "name": "Farmland",
@@ -4878,11 +4974,16 @@
       "Aluminium": "Bauxite Ore",
       "Iron": "Iron Ore",
       "Sulphur": "Sulfur",
-      "Silver": "Silver Ore"
+      "Silver": "Silver Ore",
+      "Coal": "Coal"
     },
     "WorkerFilter": {
       "name": "Mine worker filter",
       "help": "Connect with >, e.g. ChaoHo > NewJersey > Amagi_chan\nSaratoga > Akashi > Tashkent > YingSwei\nLeMalin > Unicorn > Shimakaze > Cheshire\nChenHai > WilliamDPorter\nHelena > Friedrich > Atago\nYixian > August > Eugen > Hood > Javelin > Laffey > Explorer > Navigator > OceanCrosser > FeiYun > Takao > Anchorage > Belfast > ChangFeng > Mogador > RoyalFortune > DaVinci > Taihou > Nagato > Agir > HwahJah > Argus > Ognevoy\nOnly recognizes the first two rows in default order. If the specified character is unavailable, falls back to WorkerJuu."
+    },
+    "MinCoal": {
+      "name": "Coal min stock",
+      "help": "Restock Coal below this value; each run yields 8. Default-product positions may still mine Coal when this threshold is met. In direct mode, a positive value includes Coal in the rotation."
     },
     "MinCopper": {
       "name": "Copper Ore min stock",
@@ -4932,7 +5033,8 @@
       "help": "What spare forest posts produce once every wood has reached its minimum (number of posts is the previous setting).",
       "Practical": "Workable Wood",
       "Selected": "Premium Wood",
-      "Elegant": "Elegant Wood"
+      "Elegant": "Elegant Wood",
+      "Raw": "Raw Timber"
     },
     "WorkerFilter": {
       "name": "Forest worker filter",
@@ -4949,6 +5051,10 @@
     "MinSelected": {
       "name": "Premium Wood min stock",
       "help": "Forest positions only produce when selected wood in warehouse falls below this value."
+    },
+    "MinRaw": {
+      "name": "Minimum Raw Timber stock",
+      "help": "Restock Raw Timber below this value. In direct mode, a positive value includes Raw Timber in the rotation."
     }
   },
   "IslandDailyGather": {
@@ -5995,7 +6101,7 @@
     },
     "Products": {
       "name": "Production order",
-      "help": "Products to make, in order, separated by \">\" (e.g. \"paper > notebook\"); the next one is tried when materials run short. Empty: the built-in rule. The Island Production Planner writes it. Products: file_cabinet, paper, notebook, chair_desk"
+      "help": "Products to make, in order, separated by \">\" (e.g. \"paper > notebook\"); the next one is tried when materials run short. Empty: the built-in rule. The Island Production Planner writes it. Products: file_cabinet, paper, notebook, chair_desk, choice_wooden_barrel, ornamental_painting"
     }
   },
   "ElectronicProcessing": {
@@ -6012,7 +6118,7 @@
     },
     "Products": {
       "name": "Production order",
-      "help": "Products to make, in order, separated by \">\" (e.g. \"paper > notebook\"); the next one is tried when materials run short. Empty: the built-in rule. The Island Production Planner writes it. Products: filter_element, ink_cartridge"
+      "help": "Products to make, in order, separated by \">\" (e.g. \"paper > notebook\"); the next one is tried when materials run short. Empty: the built-in rule. The Island Production Planner writes it. Products: filter_element, ink_cartridge, clock, battery"
     }
   },
   "Industrial": {
@@ -6029,7 +6135,7 @@
     },
     "Products": {
       "name": "Production order",
-      "help": "Products to make, in order, separated by \">\" (e.g. \"paper > notebook\"); the next one is tried when materials run short. Empty: the built-in rule. The Island Production Planner writes it. Products: iron_nail, cutlery, charcoal_brush, cable"
+      "help": "Products to make, in order, separated by \">\" (e.g. \"paper > notebook\"); the next one is tried when materials run short. Empty: the built-in rule. The Island Production Planner writes it. Products: iron_nail, cutlery, charcoal_brush, cable, chemicals, gunpowder"
     }
   },
   "Handmade": {
@@ -6046,7 +6152,7 @@
     },
     "Products": {
       "name": "Production order",
-      "help": "Products to make, in order, separated by \">\" (e.g. \"paper > notebook\"); the next one is tried when materials run short. Empty: the built-in rule. The Island Production Planner writes it. Products: leather, boot, peanut_oil, cloth, rope, shepherd_purse, summer_bouquet, plum_blossom_sachet, winter_bouquet"
+      "help": "Products to make, in order, separated by \">\" (e.g. \"paper > notebook\"); the next one is tried when materials run short. Empty: the built-in rule. The Island Production Planner writes it. Products: leather, boot, peanut_oil, cloth, rope, shepherd_purse, summer_bouquet, plum_blossom_sachet, winter_bouquet, gloves, aroma_sachet"
     }
   },
   "IslandAirDrop": {
@@ -7043,6 +7149,18 @@
     "MaxLevel": {
       "name": "Maximum scan level",
       "help": "Read dock cards into shared data for Cognitive Chips and fleet-technology analysis; does not upgrade or swap ships."
+    },
+    "ScanAttributes": {
+      "name": "Scan base stats",
+      "help": "Read both stat views. Turning this off keeps the saved stats."
+    },
+    "ScanSkills": {
+      "name": "Scan skill levels",
+      "help": "Turning this off keeps the saved skill levels."
+    },
+    "OverwriteScan": {
+      "name": "Replace with scan",
+      "help": "After a full dock scan, replace the saved ships and details with the newly read data."
     }
   },
   "FleetRotation": {
@@ -7505,6 +7623,14 @@
     "DeepRestartAfterFailures": {
       "name": "Deep restart after N failures",
       "help": "Once the emulator has failed to restart this many times in a row, switch to a deep restart: kill every MuMu process (including background services and the VM) and start over.\nA last-resort escape hatch for weak machines where normal restarts never come up.\nNote: a deep restart also kills any other MuMu instances you are running.\n0 disables it (restart the instance only). Default 0."
+    },
+    "LoggedInElsewhereEnable": {
+      "name": "Close Emulator & Wait on Login Elsewhere",
+      "help": "When the Logged in elsewhere popup is detected, stop the emulator without re-logging in, wait for the configured minutes, then restart the emulator and enter the game. Disabled by default."
+    },
+    "LoggedInElsewhereWaitMinutes": {
+      "name": "Wait Time After Login Elsewhere (Minutes)",
+      "help": "How many minutes to wait after closing the emulator on a Logged in elsewhere popup before restarting the emulator and entering the game. Default: 30 minutes."
     }
   },
   "EmulatorManager": {

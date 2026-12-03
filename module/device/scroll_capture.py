@@ -13,6 +13,10 @@ from module.logger import logger
 from module.runtime.preview import publish
 
 
+class ScrollCaptureInterrupted(ValueError):
+    """连续取帧的位移或重叠中断，可以从确认过的位置恢复。"""
+
+
 @contextmanager
 def scroll_capture_device(device, name):
     """触控与取帧分别使用实例指定的后端。"""
@@ -82,7 +86,8 @@ def _movement(previous, current, *, dragging):
     return peak - y if scores[peak] >= .72 else None
 
 
-def capture_scroll(first, read_frame, touch, check_stop, *, name, region, touch_point, speed, observe, finish=None):
+def capture_scroll(first, read_frame, touch, check_stop, *, name, region, touch_point, speed, observe, finish=None,
+                   at_bottom=None, overlap_timeout=None):
     """在后台持续向下拖动列表的同时连续截图，直到滑到底部并等待画面稳定。"""
     x1, y1, x2, y2 = region
 
@@ -96,6 +101,7 @@ def capture_scroll(first, read_frame, touch, check_stop, *, name, region, touch_
     moved_at = started = monotonic()
     logged_at, logged_offset = started, 0
     settled_at = released_at = None
+    overlap_lost_at = None
     frames = 0
     stop = Event()
     with ThreadPoolExecutor(max_workers=1, thread_name_prefix='scroll-touch') as worker:
@@ -109,6 +115,13 @@ def capture_scroll(first, read_frame, touch, check_stop, *, name, region, touch_
                 now = monotonic()
                 current = motion_image(frame)
                 moved = _movement(previous, current, dragging=released_at is None)
+                if overlap_timeout is not None and released_at is None and moved is None:
+                    if overlap_lost_at is None:
+                        overlap_lost_at = now
+                    elif now - overlap_lost_at >= overlap_timeout:
+                        raise ScrollCaptureInterrupted(f'{name}连续帧失去重叠')
+                else:
+                    overlap_lost_at = None
                 at_end = False
                 if moved is not None:
                     previous = current
@@ -119,9 +132,12 @@ def capture_scroll(first, read_frame, touch, check_stop, *, name, region, touch_
                         moved_at = now
                     if released_at is None:
                         offset, at_end = observe(frame, offset)
+                if released_at is None and at_bottom is not None and at_bottom(frame):
+                    # 滑块到达轨道末端是独立的正向证据；回弹时画面匹配可能暂时失效。
+                    at_end = True
                 if released_at is None:
                     # 视频流或远程取帧可能有几帧延迟；检测到滑到底部时先松手，等回弹稳定后再取末屏。
-                    if at_end or (moved is not None and now - moved_at >= 2.):
+                    if at_end or (at_bottom is None and moved is not None and now - moved_at >= 2.):
                         stop.set()
                         motion.result()
                         released_at = monotonic()
@@ -146,7 +162,7 @@ def capture_scroll(first, read_frame, touch, check_stop, *, name, region, touch_
                     logger.attr(f'{name}长拖进度', f'已移动 {offset:,} 像素，近 {now - logged_at:.0f} 秒 {rate:.0f} 像素/秒')
                     logged_at, logged_offset = now, offset
                 if now - (released_at if released_at is not None else moved_at) > 4:
-                    raise ValueError(f'{name}连续拖动后画面卡住不再滚动（已滚动 {offset:,} 像素）')
+                    raise ScrollCaptureInterrupted(f'{name}连续拖动后画面卡住不再滚动（已滚动 {offset:,} 像素）')
         finally:
             stop.set()
             motion.result()

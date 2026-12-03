@@ -177,7 +177,7 @@ describe('current ships and scan separation', () => {
 
 describe('ship names in the interface language', () => {
   const ship = {id: 1, name: '贝尔法斯特', group_type: 20212, level: 120, rarity: 'SSR', base_rarity: 'SSR', extra_exp: null, review: false, source: 'scan'}
-  const local: DockReport = {...report, pending_revision: null, ships: [ship]}
+  const local: DockReport = {...report, pending_revision: null, ships: [ship, {...ship, id: 2, name: '标枪', group_type: 20121, rarity: 'SR', base_rarity: 'SR'}]}
   const named: MindCatalog = {updated_at: '', ships: [
     {name: '贝尔法斯特', group_type: 20212, rarity: 'SSR', base_rarity: 'SSR', base_name: '贝尔法斯特', group: '', type: '轻巡', nationality: 2, names: {cn: '贝尔法斯特', en: 'Belfast'}},
     {name: '标枪', group_type: 20121, rarity: 'SR', base_rarity: 'SR', base_name: '标枪', group: '', type: '驱逐', nationality: 2, names: {cn: '标枪', en: 'Javelin'}},
@@ -188,10 +188,10 @@ describe('ship names in the interface language', () => {
     const onReport = vi.fn()
     vi.mocked(api.request).mockResolvedValueOnce(named).mockResolvedValueOnce(local)
     render(<MemoryRouter><FleetLedger instance="test" report={local} onReport={onReport} onBusy={vi.fn()}/></MemoryRouter>)
-    const name = await screen.findByRole<HTMLInputElement>('combobox', {name: '舰名 · Belfast #1'})
+    const name = await screen.findByLabelText<HTMLInputElement>('舰名 · Belfast #1')
     expect(name.value).toBe('Belfast')
     fireEvent.change(name, {target: {value: 'Javelin'}})
-    expect(screen.getByRole<HTMLInputElement>('combobox', {name: '舰名 · Javelin #1'}).value).toBe('Javelin')
+    expect(screen.getByLabelText<HTMLInputElement>('舰名 · Javelin #1').value).toBe('Javelin')
     fireEvent.click(screen.getByRole('button', {name: translateUi('zh-CN', 'analysis.save')}))
     await waitFor(() => expect(onReport).toHaveBeenCalledOnce())
     expect(api.request).toHaveBeenLastCalledWith('dock.patch', expect.objectContaining({changes: [expect.objectContaining({
@@ -199,13 +199,29 @@ describe('ship names in the interface language', () => {
     })]}))
   })
 
+  it('keeps the typed catalog name until editing finishes', async () => {
+    app.language = 'en-US'
+    const retrofit = {...named.ships[0]!, name: '贝尔法斯特·改', group: '改造', names: {cn: '贝尔法斯特·改', en: 'Belfast (Retrofit)'}}
+    vi.mocked(api.request).mockResolvedValueOnce({...named, ships: [...named.ships, retrofit]})
+    render(<MemoryRouter><FleetLedger instance="test" report={local} onReport={vi.fn()} onBusy={vi.fn()}/></MemoryRouter>)
+    const input = await screen.findByLabelText<HTMLInputElement>('舰名 · Belfast #1')
+    fireEvent.focus(input)
+    fireEvent.change(input, {target: {value: '贝尔法斯特'}})
+    expect(input.value).toBe('贝尔法斯特')
+    fireEvent.change(input, {target: {value: `${input.value}·改`}})
+    expect(input.value).toBe('贝尔法斯特·改')
+    fireEvent.blur(input)
+    expect(input.value).toBe('Belfast (Retrofit)')
+  })
+
   it('finds ships by their EN name', async () => {
     app.language = 'en-US'
     vi.mocked(api.request).mockResolvedValueOnce(named)
     render(<MemoryRouter><FleetLedger instance="test" report={local} onReport={vi.fn()} onBusy={vi.fn()}/></MemoryRouter>)
-    await screen.findByRole('combobox', {name: '舰名 · Belfast #1'})
+    await screen.findByLabelText('舰名 · Belfast #1')
     fireEvent.change(screen.getByRole('searchbox'), {target: {value: 'belf'}})
-    expect(screen.getByRole('combobox', {name: '舰名 · Belfast #1'})).toBeTruthy()
+    expect(screen.getByLabelText('舰名 · Belfast #1')).toBeTruthy()
+    expect(screen.queryByLabelText('舰名 · Javelin #2')).toBeNull()
   })
 })
 

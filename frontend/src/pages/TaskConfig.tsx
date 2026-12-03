@@ -251,7 +251,9 @@ export function TaskConfig() {
                 {label}
                 {readonly && <span className="small-label">{ui('task.readonly')}</span>}
               </label>
-              {help && help !== 'help' && help !== arg && <p>{htmlToPlainText(help)}</p>}
+              {field.type === 'task_priority'
+                ? <p>{ui('priority.help')}</p>
+                : help && help !== 'help' && help !== arg && <p>{htmlToPlainText(help)}</p>}
               {/* 优先级调整直接跳到图形调度编辑器：它才是真正编排顺序的地方。 */}
               {task === 'General' && group === 'YukikazeTaskManager' && arg === 'TaskPriorityAdjustment' && <Link className="button secondary" to={`/i/${instance}/task/SchedulerProgram`}>{ui('nav.schedulerProgram')}</Link>}
               {/* 多行控件的提示跟标题同一行，浮在它右端。 */}
@@ -264,6 +266,7 @@ export function TaskConfig() {
                 <FieldInput
                   id={path}
                   value={value}
+                  defaultValue={field.value}
                   mode={field.mode}
                   type={field.type === 'input' && typeof field.value === 'number' ? 'number' : field.type}
                   options={field.option}

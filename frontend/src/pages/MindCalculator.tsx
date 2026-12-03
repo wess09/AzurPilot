@@ -18,7 +18,8 @@ import {usePageRead} from '../app/usePageRead'
 import {Checkbox as CheckboxControl} from '../components/official-ui/checkbox'
 import {Label} from '../components/ui/label'
 import {Button} from '../components/ui/button'
-import {Table, TableBody, TableCell, TableHead, TableHeader, TableRow} from '../components/ui/table'
+import {Table, TableCell, TableHead, TableHeader, TableRow} from '../components/ui/table'
+import {FleetTableBody} from './FleetVirtualViews'
 import {Input} from '../components/official-ui/input'
 import {automaticCandidates, readPlan, technologyEfficiency, type CultivationPlan, type CultivationReport} from '../mind/cultivation'
 import {shipName} from '../fleet-tech/shipNames'
@@ -206,8 +207,9 @@ export function MindCalculator({report: dock, reportError, onRefresh, reloadRef}
     <div className="ft-search"><Input type="search" aria-label={ui('mind.search')} placeholder={ui('mind.searchPlaceholder')} value={query} onChange={event => setQuery(event.target.value)}/><span title={ui('mind.detailHint')}>{ui('mind.shownCount', {shown: rows.length, total: candidates.length})}</span>
       <span className="flex items-center gap-3"><CheckboxControl id="mind-included-only" checked={includedOnly} onCheckedChange={next => setIncludedOnly(next === true)}/><Label htmlFor="mind-included-only">{ui('mind.includedOnly')}</Label></span>
     </div>
-    <div className="ft-table-wrap cultivation-table"><Table scrollLabel={ui('analysis.mind')} className="min-w-[900px] whitespace-nowrap"><TableHeader className="sticky top-0 z-10"><TableRow><TableHead scope="col"><label className="flex items-center gap-2"><CheckboxControl aria-label={ui('mind.selectAll')} checked={allSelected} disabled={!rows.length} onCheckedChange={next => selectFiltered(next === true)}/> {ui('mind.participating')}</label></TableHead>{(Object.entries(columns) as [Column, typeof columns[Column]][]).map(([column, label]) => <TableHead key={column} scope="col" aria-sort={sort.column === column ? sort.direction : 'none'} title={column === 'efficiency' ? ui('mind.efficiencyHint') : undefined}><Button type="button" variant="ghost" size="sm" onClick={() => sortBy(column)}>{ui(`mind.${label}`)}<span aria-hidden="true">{sort.column === column ? sort.direction === 'ascending' ? '↑' : '↓' : '↕'}</span></Button></TableHead>)}<TableHead scope="col">{tr('awakening_pending')}</TableHead></TableRow></TableHeader><TableBody>
-      {rows.map(card => {
+    <div className="ft-table-wrap cultivation-table"><Table scrollLabel={ui('analysis.mind')} aria-rowcount={rows.length + 1} className="min-w-[900px] whitespace-nowrap"><TableHeader className="sticky top-0 z-10"><TableRow><TableHead scope="col"><label className="flex items-center gap-2"><CheckboxControl aria-label={ui('mind.selectAll')} checked={allSelected} disabled={!rows.length} onCheckedChange={next => selectFiltered(next === true)}/> {ui('mind.participating')}</label></TableHead>{(Object.entries(columns) as [Column, typeof columns[Column]][]).map(([column, label]) => <TableHead key={column} scope="col" aria-sort={sort.column === column ? sort.direction : 'none'} title={column === 'efficiency' ? ui('mind.efficiencyHint') : undefined}><Button type="button" variant="ghost" size="sm" onClick={() => sortBy(column)}>{ui(`mind.${label}`)}<span aria-hidden="true">{sort.column === column ? sort.direction === 'ascending' ? '↑' : '↓' : '↕'}</span></Button></TableHead>)}<TableHead scope="col">{tr('awakening_pending')}</TableHead></TableRow></TableHeader>
+      <FleetTableBody items={rows} getKey={card => card.id} columns={7} rowHeight={50}
+        resetKey={JSON.stringify([instance, query, filters, includedOnly, sort, language])} renderItem={card => {
         const groupType = card.group_type
         const row = estimates.get(card.id), participating = included.has(card.id), efficiency = efficiencies.get(card.id), awakeningPending = groupType != null && technologyRows.get(groupType)?.awakening_pending === true
         return <TableRow key={card.id} className={participating ? '' : 'cultivation-excluded'}>
@@ -217,8 +219,7 @@ export function MindCalculator({report: dock, reportError, onRefresh, reloadRef}
           <TableCell className="text-right tabular-nums" title={efficiency?.value == null || efficiency.points == null ? undefined : ui('mind.efficiencyDetail', {points: efficiency.points, mind: amount(efficiency.mind)})}>{efficiency?.value == null ? '—' : efficiency.value.toLocaleString(localeForLanguage(language), {minimumFractionDigits: 2, maximumFractionDigits: 2})}</TableCell>
           <TableCell className={`text-center ${awakeningPending ? 'ft-awakening-pending' : ''}`} title={ui('mind.awakeningHint')}><span className="ft-mark" aria-label={`${shipName(card, language)} · ${tr('awakening_pending')} · ${tr(awakeningPending ? 'marked' : 'notMarked')}`}>{awakeningPending ? '✓' : '—'}</span></TableCell>
         </TableRow>
-      })}
-    </TableBody></Table></div>
+      }}/></Table></div>
     {!rows.length && <p>{ui(candidates.length ? 'mind.noMatches' : 'mind.noCandidates')}</p>}
   </div>
 }

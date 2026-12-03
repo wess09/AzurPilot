@@ -231,7 +231,8 @@ class FleetTechIdentity:
             return None, '罗马后缀未确认，待核对'
 
         chosen = {(gid, retrofit) for gid, retrofit in exact if eligible(gid, retrofit)}
-        if len({name_key(self.ships[gid]['name']) for gid, _ in chosen}) > 1 and frame_rarity:
+        if (not any(cut for _, cut in local)
+                and len({name_key(self.ships[gid]['name']) for gid, _ in chosen}) > 1 and frame_rarity):
             compatible = {item for item in chosen if self._info(*item)['base_rarity'] == frame_rarity}
             if len({gid for gid, _ in compatible}) == 1 and sum(exact[item] for item in compatible) >= 2:
                 chosen = compatible

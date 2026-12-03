@@ -189,6 +189,10 @@ class TestDailySummaryStore(unittest.TestCase):
         self.store.record_task_finish(
             'alpha', third, self.start + timedelta(minutes=6), 'failed', 60
         )
+        fourth = self.store.record_task_start('alpha', 'Main', self.start)
+        self.store.record_task_finish(
+            'alpha', fourth, self.start + timedelta(minutes=8), 'scheduled_restart', 30
+        )
 
         summary = self.store.get_task_summary('alpha', self.start, self.end, limit=1)
 

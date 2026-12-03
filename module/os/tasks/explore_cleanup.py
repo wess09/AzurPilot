@@ -3,6 +3,7 @@ from module.config.utils import get_os_next_reset, get_os_reset_cycle, is_os_res
 from module.exception import GameStuckError
 from module.logger import logger
 from module.os.map import OSMap
+from module.os.tasks.smart_explore import get_skipped_explore_zones
 
 
 class OpsiExploreCleanup(OSMap):
@@ -37,7 +38,14 @@ class OpsiExploreCleanup(OSMap):
         reset = get_os_reset_cycle()
         state = self.config.OpsiExploreCleanup_State
         if not isinstance(state, dict) or not is_os_reset_cycle(state.get('reset'), reset):
-            order = [int(zone.strip()) for zone in self.config.OS_EXPLORE_FILTER.split('>')]
+            skipped = get_skipped_explore_zones(self.config, reset)
+            order = [
+                int(zone.strip())
+                for zone in self.config.OS_EXPLORE_FILTER.split('>')
+                if int(zone.strip()) not in skipped
+            ]
+            if skipped:
+                logger.info(f'[大世界-事件补扫] 跳过本月未打通的普通海域: {sorted(skipped)}')
             state = dict(reset=reset, phase='cleanup', order=order, next=0, attempts=0)
             with self.config.multi_set():
                 self.config.OpsiExploreCleanup_State = state

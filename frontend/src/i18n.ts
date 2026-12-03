@@ -9,6 +9,7 @@ import {equipmentZhCN, equipmentZhTW, equipmentEnUS, equipmentJaJP} from './flee
 import {fleetTechZhCN, fleetTechZhTW, fleetTechEnUS, fleetTechJaJP} from './fleet-tech/i18n'
 import {mindZhCN, mindZhTW, mindEnUS, mindJaJP} from './mind/i18n'
 import {warehouseZhCN, warehouseZhTW, warehouseEnUS, warehouseJaJP} from './i18n.warehouse'
+import {priorityZhCN, priorityZhTW, priorityEnUS, priorityJaJP} from './task-priority-i18n'
 import {resourceZhCN, resourceZhTW, resourceEnUS, resourceJaJP} from './i18n.resources'
 import {colorZhCN, colorZhTW, colorEnUS, colorJaJP} from './i18n.colors'
 import {zhCNNeko} from './i18n.neko'
@@ -58,6 +59,7 @@ const zhCN = {
   ...rotationZhCN,
   ...trainingZhCN,
   ...equipmentZhCN,
+  ...priorityZhCN,
   'stats.category.storage': '仓库物品',
   'stats.runStorage': '运行仓库统计',
   'stats.storageStarted': '仓库统计已启动，完整扫描完成后更新数量。',
@@ -603,6 +605,7 @@ const enUS: Record<UiKey, string> = {
   ...rotationEnUS,
   ...trainingEnUS,
   ...equipmentEnUS,
+  ...priorityEnUS,
   'stats.category.storage': 'Inventory',
   'stats.runStorage': 'Scan inventory',
   'stats.storageStarted': 'Inventory scan started. Counts update after a complete scan.',
@@ -762,6 +765,7 @@ const jaJP: Record<UiKey, string> = {
   ...rotationJaJP,
   ...trainingJaJP,
   ...equipmentJaJP,
+  ...priorityJaJP,
   'stats.category.storage': '倉庫アイテム',
   'stats.runStorage': '倉庫を集計',
   'stats.storageStarted': '倉庫の集計を開始しました。全体の確認が終わると数量が更新されます。',
@@ -980,6 +984,7 @@ const zhTW: Record<UiKey, string> = {
   ...rotationZhTW,
   ...trainingZhTW,
   ...equipmentZhTW,
+  ...priorityZhTW,
   'stats.category.storage': '倉庫物品',
   'stats.runStorage': '執行倉庫統計',
   'stats.storageStarted': '倉庫統計已啟動，完整掃描完成後更新數量。',

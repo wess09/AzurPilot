@@ -4,6 +4,7 @@
 
 import type {Catalog, ProgramSaved, ProgramSimulation, ProgramValidation, RuntimeProgramState} from '../scheduler/types'
 import type {MindCatalog, MindShip} from '../mind/types'
+import type {Parameters} from './generated'
 import type {Catalog as FleetTechCatalog, Report as FleetTechReport} from '../fleet-tech/types'
 import type {ShipNames} from '../fleet-tech/shipNames'
 
@@ -183,8 +184,11 @@ export interface LauncherStatus {
   autostart: {supported: boolean; enabled: boolean | null}; commands: LauncherCommand[]
 }
 
+export type DockDetails = Pick<Parameters['dock.patch']['changes'][number],
+  'affinity' | 'oil' | 'power' | 'skills' | 'base_stats' | 'detail_updated_at' | 'stars' | 'max_stars'>
+
 /** 船坞扫描确认的一条舰船记录。 */
-export interface DockCard {
+export interface DockCard extends DockDetails {
   full_star?: boolean | null; form?: 'base' | 'retrofit' | null
   id: number; group_type: number | null; name: string; level: number
   rarity: string; base_rarity: string; extra_exp: number | null; review: boolean; source: string
@@ -206,6 +210,7 @@ export interface DockReport {
   pending_revision: string | null; pending_changes: LedgerDifference[]
   legacy_imported?: boolean
   scan_range?: {min_level: number; max_level: number}
+  scan_attributes?: boolean; scan_skills?: boolean; overwrite_scan?: boolean
   instance: string; revision: string; updated_at: string | null; min_level: number; max_level: number
   ships: DockCard[]; complete: boolean; review_count: number; source: string
 }
@@ -217,6 +222,7 @@ export interface Results {
   'dock.importLegacy': DockReport
   'dock.patch': DockReport
   'dock.review': DockReport
+  'dock.applyPending': DockReport
   'dock.stageImport': DockReport
   'launcher.status': LauncherStatus
   'launcher.autostart.set': {commandId: string; status: 'pending'}

@@ -96,16 +96,6 @@ class IslandRancher(Island, WarehouseOCR, LoginHandler):
         }
         self.ranch_last_finish_time = None
 
-    def raise_if_island_error(self):
-        """若检测到岛屿异常弹窗则抛出 GameBugError。
-
-        Raises:
-            GameBugError: 检测到岛屿 ERROR1 异常时抛出。
-        """
-        if self.island_error:
-            from module.exception import GameBugError
-            raise GameBugError("检测到岛屿ERROR1，需要重启")
-
     def process_mill_item(self, mill_item, quantity=None):
         """在磨坊界面加工指定物品。
 
@@ -248,6 +238,8 @@ class IslandRancher(Island, WarehouseOCR, LoginHandler):
             logger.info("[岛屿-牧场] 牧场饲料和面粉库存充足")
             return []
 
+        if self.direct_production:
+            self._scan_ranch_stock('farm', 'farm')
         logger.info(f"[岛屿-牧场] 需要补充的磨坊项目: {[(self._item_cn(name), target) for name, target in mill_needs]}")
         self.goto_postmanage()
         self.post_manage_mode(POST_MANAGE_PRODUCTION)
@@ -483,6 +475,7 @@ class IslandRancher(Island, WarehouseOCR, LoginHandler):
             bool: 操作是否成功。
         """
         add_opened = False
+        self.ranch_dispatch_confirmed = False
         self.ranch_last_finish_time = None
         for _ in self.loop(timeout=40, skip_first=False):
             if self.appear(ERROR1, offset=30):
@@ -499,11 +492,14 @@ class IslandRancher(Island, WarehouseOCR, LoginHandler):
                 self.device.click(ISLAND_POST_SAFE_AREA)
                 self.device.sleep(0.3)
                 continue
-            if self.appear_then_click(POST_ADD):
+            can_add = not self.direct_production or self.appear(ISLAND_WORK_COMPLETE, offset=1)
+            if can_add and self.appear_then_click(POST_ADD):
                 add_opened = True
                 continue
             in_vacant_post = self.appear(ISLAND_POST_VACANT_CHECK, offset=1)
             can_select_post = add_opened or in_vacant_post or not self.appear(ISLAND_WORKING)
+            if self.direct_production:
+                can_select_post = add_opened or self.direct_post_is_idle()
             if can_select_post and self.appear_then_click(ISLAND_POST_SELECT, offset=1):
                 if in_vacant_post and not add_opened:
                     logger.info(f"[岛屿-牧场] 牧场岗位{post_id}为空闲岗位，直接进入派遣")
@@ -526,8 +522,17 @@ class IslandRancher(Island, WarehouseOCR, LoginHandler):
                 feed_item = self.ranch_feed_map.get(post_id)
                 if feed_item and self.inventory_counts['mill'].get(feed_item, 0) < 50:
                     logger.info(f"[岛屿-牧场] {self._item_cn(feed_item)}仓库库存仍不足 50，跳过牧场岗位{post_id}")
+                    if self.direct_production:
+                        self.recover_production_dispatch(post_id)
+                        return False
                     self.back_to_postmanage_after_feed_purchase()
                     return True
+                if self.direct_production:
+                    self.appear_then_click(POST_MAX)
+                    self.ranch_dispatch_confirmed = self.confirm_production_dispatch(post_id)
+                    if not self.ranch_dispatch_confirmed:
+                        self.recover_production_dispatch(post_id)
+                    return self.ranch_dispatch_confirmed
                 self.device.sleep(0.3)
                 if not self.confirm_post_add_order(f"牧场岗位{post_id}派遣"):
                     self.back_to_postmanage_from_dispatch()
@@ -655,29 +660,41 @@ class IslandRancher(Island, WarehouseOCR, LoginHandler):
             config_str = 'WorkerJuu'
 
         self.post_close()
-        self.post_open(post_button)
+        if not self.post_open(post_button):
+            return False
         self.device.sleep(0.5)
         self.device.screenshot()
-        if self.appear(ISLAND_WORKING) and self.post_mode_check(post_id):
+        if self.appear(ISLAND_WORKING) and (self.direct_production or self.post_mode_check(post_id)):
             finish_time = self.ranch_ocr_finish_time(post_id)
             if finish_time is not None:
                 setattr(self, time_var_name, finish_time)
                 self.post_close()
                 return True
 
+            if self.direct_production:
+                self.post_close()
+                return False
             logger.warning(f"[岛屿-牧场] 牧场岗位{post_id}工作状态疑似误判，继续尝试收取或追加派遣")
 
         self.ranch_last_finish_time = None
         if not self.ranch_post_get_and_add(post_id, config_str):
-            self.post_close()
+            if self.direct_production:
+                self.recover_production_dispatch(post_id)
+            else:
+                self.post_close()
             return False
         if self.ranch_last_finish_time is not None:
             setattr(self, time_var_name, self.ranch_last_finish_time)
             return True
 
-        self.post_open(post_button)
-        self.device.sleep(0.5)
-        self.device.screenshot()
+        if self.direct_production:
+            if not self.ranch_dispatch_confirmed:
+                return False
+            self.open_confirmed_working_post(post_button, post_id)
+        else:
+            self.post_open(post_button)
+            self.device.sleep(0.5)
+            self.device.screenshot()
         finish_time = self.ranch_ocr_finish_time(post_id)
         if finish_time is None:
             self.post_close()
@@ -689,28 +706,17 @@ class IslandRancher(Island, WarehouseOCR, LoginHandler):
 
     def warehouse_mill_ranch(self):
         """通过仓库 OCR 识别农场、磨坊和牧场的所有相关物品库存。"""
-        self.warehouse_filter('processed')
-        image = self.device.screenshot()
-        self.inventory_counts['mill'] = {}
-        for item_config in self.INVENTORY_CONFIG['mill']['items']:
-            count = self.ocr_item_quantity(image, item_config['template'])
-            self.inventory_counts['mill'][item_config['name']] = count
-            logger.info(f"{self._item_cn(item_config['name'])}: {count}")
+        self._scan_ranch_stock('mill', 'processed')
+        self._scan_ranch_stock('ranch', 'ranch')
+        self._scan_ranch_stock('farm', 'farm')
 
-        self.warehouse_filter('ranch')
+    def _scan_ranch_stock(self, category, warehouse_filter):
+        self.warehouse_filter(warehouse_filter)
         image = self.device.screenshot()
-        self.inventory_counts['ranch'] = {}
-        for item_config in self.INVENTORY_CONFIG['ranch']['items']:
+        self.inventory_counts[category] = {}
+        for item_config in self.INVENTORY_CONFIG[category]['items']:
             count = self.ocr_item_quantity(image, item_config['template'])
-            self.inventory_counts['ranch'][item_config['name']] = count
-            logger.info(f"{self._item_cn(item_config['name'])}: {count}")
-
-        self.warehouse_filter('farm')
-        image = self.device.screenshot()
-        self.inventory_counts['farm'] = {}
-        for item_config in self.INVENTORY_CONFIG['farm']['items']:
-            count = self.ocr_item_quantity(image, item_config['template'])
-            self.inventory_counts['farm'][item_config['name']] = count
+            self.inventory_counts[category][item_config['name']] = count
             logger.info(f"{self._item_cn(item_config['name'])}: {count}")
 
     def check_ranch_needs(self):
@@ -764,6 +770,11 @@ class IslandRancher(Island, WarehouseOCR, LoginHandler):
             return bool(self.config.IslandRancher_Milk)
         if post_id == 'ISLAND_RANCH_POST4':
             return bool(self.config.IslandRancher_Wool)
+        if self.direct_production:
+            if post_id == 'ISLAND_RANCH_POST1':
+                return self.ranch_chicken_threshold > 0
+            if post_id == 'ISLAND_RANCH_POST2':
+                return self.ranch_pork_threshold > 0
         return True
 
     def run(self):
@@ -785,11 +796,14 @@ class IslandRancher(Island, WarehouseOCR, LoginHandler):
         ]
         for var in time_vars:
             setattr(self, var, None)
-        self.warehouse_mill_ranch()
-        logger.info("[岛屿-牧场] \n当前库存统计:")
-        logger.info(f"[岛屿-牧场] 农场库存: {self._inv_cn(self.inventory_counts['farm'])}")
-        logger.info(f"[岛屿-牧场] 磨坊库存: {self._inv_cn(self.inventory_counts['mill'])}")
-        logger.info(f"[岛屿-牧场] 牧场库存: {self._inv_cn(self.inventory_counts['ranch'])}")
+        if self.direct_production:
+            logger.info("[岛屿-牧场] 直产模式：跳过牧场成品库存扫描，按需检查饲料与磨坊原料")
+            self._scan_ranch_stock('mill', 'processed')
+        else:
+            self.warehouse_mill_ranch()
+            logger.info(f"[岛屿-牧场] 农场库存: {self._inv_cn(self.inventory_counts['farm'])}")
+            logger.info(f"[岛屿-牧场] 磨坊库存: {self._inv_cn(self.inventory_counts['mill'])}")
+            logger.info(f"[岛屿-牧场] 牧场库存: {self._inv_cn(self.inventory_counts['ranch'])}")
 
         logger.info("[岛屿-牧场] \n[3/5] 检查并补充牧场饲料和面粉...")
         processed_mill_items = self.process_mill_supplements(feed_target_quantity=50)
@@ -799,7 +813,10 @@ class IslandRancher(Island, WarehouseOCR, LoginHandler):
         else:
             logger.info("[岛屿-牧场] 本次运行未补充磨坊项目")
 
-        ranch_needs = self.check_ranch_needs()
+        if self.direct_production:
+            ranch_needs = [post_id for post_id, _ in all_configs if self.is_ranch_post_enabled(post_id)]
+        else:
+            ranch_needs = self.check_ranch_needs()
         self.goto_postmanage()
         self.post_manage_mode(POST_MANAGE_PRODUCTION)
         self.post_close()

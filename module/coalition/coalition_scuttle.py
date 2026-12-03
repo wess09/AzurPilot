@@ -5,6 +5,7 @@
 from module.coalition.assets import *
 from module.coalition.combat import CoalitionCombat
 from module.coalition.coalition import Coalition
+from module.combat.combat_manual import SCUTTLE_NO_WEAPON_MODES
 from module.exception import ScriptEnd, ScriptError
 from module.logger import logger
 
@@ -13,6 +14,9 @@ class CoalitionScuttleCombat(CoalitionCombat):
     """联盟沉船复用结算，只豁免额外心情并处理专用确认。"""
 
     combat_shipwreck_emotion = False
+    combat_submarine_auto_call = True
+    combat_switch_to_manual_allowed = False
+    combat_weapon_release_disabled_modes = SCUTTLE_NO_WEAPON_MODES
     coalition_result_confirm_buttons = (SCUTTLE_CONFIRM, COALITION_REWARD_CONFIRM)
 
     def coalition_emotion_reduce(self):
@@ -66,7 +70,7 @@ class CoalitionScuttleRun(Coalition, CoalitionScuttleCombat):
             raise ScriptEnd
 
         self.enter_map(event=event, stage=stage, mode=fleet)
-        self.coalition_combat()
+        self.coalition_combat(auto=self.config.Fleet_Fleet1Mode)
 
     def run(self, event='', mode='', fleet='', total=0):
         """

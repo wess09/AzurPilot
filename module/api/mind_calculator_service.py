@@ -4,27 +4,27 @@ import binascii
 import csv
 import io
 import json
-import threading
 import zipfile
 from pathlib import Path
 from xml.etree.ElementTree import ParseError
 
 from pydantic import ValidationError
 
-from module.api.protocol import ApiError, MindShip
+from module.api.protocol import ApiError, DockImportShip
 from module.runtime import dock_data
 from module.runtime.fleet_database import FleetDatabase
+from module.runtime.fleet_ledger import DETAIL_FIELDS
 from module.runtime.mind_calculator import RARITY_NAMES, catalog
 
-# 截图识别需要切换全局服务器以加载对应资源图像，同一时刻只允许一次切换
-_SERVER_LOCK = threading.Lock()
 
 
 def input_ship(ship):
     """规范化用户输入的舰船字段并校验类型；底账内部序号与界面显示名（names）不作为导入身份。"""
     if isinstance(ship, dict):
         ship = {key: value for key, value in ship.items() if key not in ('id', 'names')}
-    return MindShip.model_validate(ship).model_dump()
+    validated = DockImportShip.model_validate(ship)
+    return (validated.model_dump(exclude=set(DETAIL_FIELDS))
+            | validated.model_dump(exclude_unset=True, include=set(DETAIL_FIELDS)))
 
 
 def decode(content):
@@ -163,19 +163,11 @@ class MindCalculatorService:
     def _recognize(self, instance, image, filename):
         """国际服截图在 EN 资源与本服舰名下识别；国服保持原有目录匹配。"""
         from module.runtime.mind_calculator import recognize
-        if self._region(instance) != 'en':
-            return recognize(image, filename)
-        import module.config.server as server
         from module.runtime.fleet_tech_identity import FleetTechIdentity
-        fields = set(MindShip.model_fields)
-        # 船坞标识、编队编号等资源按全局服务器加载；set_server 会释放已缓存的图像，切回后国服资源重新加载
-        with _SERVER_LOCK:
-            previous = server.server
-            server.set_server('en')
-            try:
-                ships = recognize(image, filename, identity=FleetTechIdentity('en'))
-            finally:
-                server.set_server(previous)
+        language = 'en' if self._region(instance) == 'en' else 'cn'
+        identity = FleetTechIdentity(language) if language == 'en' else None
+        ships = recognize(image, filename, identity=identity, language=language)
+        fields = set(DockImportShip.model_fields)
         return [{key: value for key, value in ship.items() if key in fields} for ship in ships]
 
     def recognize(self, instance, filename, content):

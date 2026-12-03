@@ -31,6 +31,25 @@ class EnNameTest(unittest.TestCase):
         cls.en = FleetTechIdentity('en')
         cls.cn = FleetTechIdentity('cn')
 
+    def test_cross_group_truncated_name_is_not_confirmed_by_rarity(self):
+        from module.runtime.fleet_tech_identity import FleetTechIdentity
+        info, _ = FleetTechIdentity('en').match(['Northampto..', 'Northampto..'], 'SSR', ellipsis=True)
+        self.assertIsNone(info)
+
+    def test_real_retrofit_keeps_its_taiwanese_name(self):
+        from module.runtime.mind_calculator import local_names
+        data = json.loads((Path(__file__).parents[1] / 'assets/ship/ship_data.json').read_text(encoding='utf-8'))
+        row = data['101994']
+        self.assertEqual(local_names(row['name']['cn'], row['group_type'])['tw'], row['name']['tw'].strip())
+
+    def test_ambiguous_display_name_does_not_choose_a_group(self):
+        from module.runtime.mind_calculator import local_names
+        with patch('module.runtime.mind_calculator.find_ships', return_value=[
+            {'group_type': 1, 'names': {'en': 'First'}}, {'group_type': 2, 'names': {'en': 'Second'}},
+        ]):
+            self.assertIsNone(local_names('ambiguous'))
+            self.assertEqual(local_names('ambiguous', 2), {'en': 'Second'})
+
     def test_full_english_names(self):
         for text, cn in [('Belfast', '贝尔法斯特'), ('New Jersey', '新泽西'), ('Laffey II', '拉菲II'),
                          ('Yorktown II', '约克城II'), ('Rodney META', '罗德尼·META'), ('Amagi(CV)', '天城'),
@@ -153,15 +172,16 @@ class ScreenshotUploadTest(unittest.TestCase):
         from module.runtime.fleet_tech_identity import FleetTechIdentity
         seen = {}
 
-        def recognize(image, filename, identity=None):
-            seen.update(server=server.server, identity=identity)
+        def recognize(image, filename, identity=None, language=None):
+            seen.update(server=server.server, identity=identity, language=language)
             return [dict(name='贝尔法斯特', level=120, rarity='SSR', base_rarity='SSR', review=False, source='x',
                          group_type=20212, type=2, candidates=[], identity_ambiguous=False)]
 
         previous = server.server
         with patch('module.runtime.mind_calculator.recognize', side_effect=recognize):
             ships = self.service('com.YoStarEN.AzurLane')._recognize('test', None, 'dock.png')
-        self.assertEqual(seen['server'], 'en')
+        self.assertEqual(seen['server'], previous)
+        self.assertEqual(seen['language'], 'en')
         self.assertIsInstance(seen['identity'], FleetTechIdentity)
         self.assertEqual(seen['identity'].language, 'en')
         self.assertEqual(server.server, previous)
@@ -169,15 +189,43 @@ class ScreenshotUploadTest(unittest.TestCase):
         self.assertEqual(set(ships[0]), {'name', 'level', 'rarity', 'base_rarity', 'review', 'source', 'group_type'})
 
     def test_cn_upload_unchanged(self):
-        seen = {}
+        ships = [dict(name='标枪', level=120, rarity='SR', base_rarity='SR', review=False, source='x',
+                      group_type=20121)]
+        with patch('module.runtime.mind_calculator.recognize', return_value=ships) as recognize:
+            result = self.service('com.bilibili.azurlane')._recognize('test', None, 'dock.png')
+        recognize.assert_called_once_with(None, 'dock.png', identity=None, language='cn')
+        self.assertEqual(result, ships)
 
-        def recognize(image, filename, **kwargs):
-            seen.update(kwargs)
+    def test_en_resources_work_while_process_server_is_cn(self):
+        from PIL import Image
+        from module.runtime.mind_calculator import recognize
+        from module.runtime.mind_recognition import _fleet_reader
+        pixels = np.zeros((720, 1280, 3), dtype=np.uint8)
+        pixels[10:46, 100:200] = load_image(str(FIXTURES / 'dock_header.png'))
+        with patch.object(server, 'server', 'cn'), \
+                patch('module.runtime.mind_recognition.recognize_cards', return_value=[]) as cards:
+            self.assertEqual(recognize(Image.fromarray(pixels), 'dock.png', language='en'), [])
+            self.assertEqual(cards.call_args.kwargs['language'], 'en')
+            reader = _fleet_reader('en')
+            self.assertTrue(all('/en/' in template.file.replace('\\', '/') for template in reader.templates))
+            self.assertEqual(server.server, 'cn')
+
+    def test_concurrent_uploads_keep_the_process_server_unchanged(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+        barrier = Barrier(2)
+        previous = server.server
+        def recognize(image, filename, *, identity, language):
+            barrier.wait(timeout=5)
+            self.assertEqual(server.server, previous)
+            self.assertEqual(identity.language if identity else 'cn', language)
             return []
-
-        with patch('module.runtime.mind_calculator.recognize', side_effect=recognize):
-            self.service('com.bilibili.azurlane')._recognize('test', None, 'dock.png')
-        self.assertEqual(seen, {})
+        with patch('module.runtime.mind_calculator.recognize', side_effect=recognize), \
+                patch.object(server, 'set_server') as change, ThreadPoolExecutor(max_workers=2) as pool:
+            futures = [pool.submit(self.service(package)._recognize, 'test', None, 'dock.png')
+                       for package in ('com.bilibili.azurlane', 'com.YoStarEN.AzurLane')]
+            self.assertEqual([future.result(timeout=10) for future in futures], [[], []])
+        change.assert_not_called()
 
     def test_en_dock_header_picture_matches_the_live_header(self):
         from module.base.button import Button

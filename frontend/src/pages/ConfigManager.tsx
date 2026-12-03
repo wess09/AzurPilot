@@ -13,6 +13,7 @@ import { useApp, useConnection } from '../app/context'
 import { CreateInstance } from '../app/App'
 import { taskLabel } from '../components/taskNavItems'
 import { ActionGroup, Empty, ErrorBox, PageTitle, Panel, StatusBadge } from '../components/ui'
+import {FleetCardGrid} from './FleetVirtualViews'
 
 /** 把配置写成 json 文件下载。内容即配置本体（含 Alas 段），与导入接口期望的格式一致。 */
 function downloadJson(filename: string, data: unknown) {
@@ -71,8 +72,9 @@ export function ConfigManager() {
       <PageTitle title={ui('nav.configs')} placement="screen-reader" actions={actions}/>
     </header>
     {error && <ErrorBox message={error}/>}
-    <LoadBoundary ready={instancesLoaded}>{instances.length ? <div className="config-grid">
-      {instances.map(item => <Panel compact className="config-card" key={item.name}>
+    <LoadBoundary ready={instancesLoaded}>{instances.length ? <FleetCardGrid
+      items={instances.map(item => ({...item, id: item.name}))} resetKey="configs" label={ui('nav.configs')}
+      gridClassName="config-grid" rowHeight={156} renderItem={item => <Panel compact className="config-card" key={item.name}>
         <div className="config-card-head">
           <h2 role="heading" aria-level={2}>{item.name}</h2>
           <StatusBadge status={item.status}/>
@@ -90,8 +92,7 @@ export function ConfigManager() {
             ? <button className="button danger" disabled={busy === item.name} onClick={() => void remove(item.name)}><Trash2 size={15}/>{ui('instance.deleteConfirm')}</button>
             : <button className="button danger subtle" onClick={() => setConfirming(item.name)}><Trash2 size={15}/>{ui('instance.delete')}</button>}
         </div>
-      </Panel>)}
-    </div>
+      </Panel>}/>
       : <div className="config-empty">
         <Empty icon={<FileJson size={30}/>} title={ui('config.empty')}>{ui('config.emptyHint')}</Empty>
         <ActionGroup className="config-empty-actions">{actions}</ActionGroup>

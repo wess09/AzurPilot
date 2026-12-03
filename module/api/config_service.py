@@ -17,7 +17,9 @@ import yaml
 from deploy.atomic import atomic_write
 from module.api.protocol import ApiError
 from module.combat.emotion_state import EmotionRecoveryState
-from module.config.config_updater import campaign_event_options, refresh_campaign_events
+from module.config.config_updater import (
+    UNIFIED_EVENT_PATH, campaign_event_options, refresh_campaign_events, unified_event_options,
+)
 from module.config.fleet_legacy import LEGACY_PATHS
 from module.config.redirect_utils.utils import (
     fleet_training_interval_redirect, meta_assist_limit_redirect, sea_miles_interval_redirect,
@@ -346,6 +348,15 @@ class ConfigService:
             self.root / 'module/config/i18n' / f'{language}.json')
         return {'menu': self.menu, 'args': self.args, 'translations': translations}
 
+    def _dynamic_options(self, data):
+        """汇总当前实例按服务器动态计算的下拉候选项。"""
+        options = {f'{task}.Campaign.Event': candidates
+                   for task, candidates in campaign_event_options(data, self.args).items()}
+        unified_candidates = unified_event_options(data, self.args)
+        if unified_candidates:
+            options[UNIFIED_EVENT_PATH] = unified_candidates
+        return options
+
     def get(self, name):
         """获取指定实例当前的配置数据与版本号。
 
@@ -358,9 +369,7 @@ class ConfigService:
         data, revision = self.read(name)
         # 内部身份不属于参数契约，编辑界面只接收参数组。
         data.pop('_stockInstance', None)
-        options = {f'{task}.Campaign.Event': candidates
-                   for task, candidates in campaign_event_options(data, self.args).items()}
-        return {'instance': name, 'revision': revision, 'values': data, 'options': options}
+        return {'instance': name, 'revision': revision, 'values': data, 'options': self._dynamic_options(data)}
 
     def export(self, name):
         """配置导出携带方案，排除调度运行变量和资源历史。"""
@@ -597,10 +606,14 @@ class ConfigService:
                     self._reset_opsi_explore_progress(data, change.path)
                 edited_groups.setdefault((task, group), set()).add(arg)
             # 同一批可能同时修改包名，必须以最终服务器校验显式选择的活动。
+            unified_options = unified_event_options(data, self.args)
+            if unified_options and UNIFIED_EVENT_PATH in seen:
+                if data['EventGeneral']['EventGeneral']['UnifiedEvent'] not in unified_options:
+                    raise ApiError('INVALID_PARAMS', f'{UNIFIED_EVENT_PATH}: 请选择当前服务器的活动')
             for task, options in campaign_event_options(data, self.args).items():
                 if options and f'{task}.Campaign.Event' in seen and data[task]['Campaign']['Event'] not in options:
                     raise ApiError('INVALID_PARAMS', f'{task}.Campaign.Event: 请选择当前服务器的活动')
-            refresh_campaign_events(data, self.args)
+            refresh_campaign_events(data, self.args, sync_unified=UNIFIED_EVENT_PATH in seen)
             # 按最终配置校准；同一批先改心情再改恢复条件，也使用最终条件。
             now = current_time() if any(group in ('Emotion', 'PublicEmotion') and
                                         any(arg.endswith('Value') for arg in args)
@@ -629,8 +642,7 @@ class ConfigService:
                             fields[prefix + 'RecoveryState'] = None
             if dry_run:
                 return {'instance': name, 'revision': current, 'values': data,
-                        'options': {f'{task}.Campaign.Event': candidates
-                                    for task, candidates in campaign_event_options(data, self.args).items()}}
+                        'options': self._dynamic_options(data)}
             atomic_write(str(self.path(name)), json.dumps(data, ensure_ascii=False, indent=2))
             return self.get(name)
 

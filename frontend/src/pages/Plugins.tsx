@@ -12,6 +12,7 @@ import { ErrorBox, Modal, PageTitle, Panel, PanelHeading } from '../components/u
 import { Button } from '../components/ui/button'
 import { usePlugins } from '../plugins/context'
 import type { InstalledPlugin } from '../plugins/types'
+import {FleetVirtualList} from './FleetVirtualViews'
 
 /** 插件列表页：导入是主操作；已安装插件按名称、状态和操作排列，沿用设置面板的配色与间距。 */
 export function Plugins() {
@@ -58,7 +59,7 @@ export function Plugins() {
       {message && <div className="px-4 pb-4"><ErrorBox message={message}/></div>}
       <LoadBoundary ready={ready} error={error} retry={refresh}>
       {ready && plugins.length === 0 && <p className="m-0 border-t border-[var(--border)] px-4 py-4 text-sm text-[var(--muted)]">{ui('plugins.empty')}</p>}
-      {plugins.map(plugin => {
+      <FleetVirtualList items={plugins} getKey={plugin => plugin.manifest.id} label={ui('nav.plugins')} rowHeight={90} renderItem={plugin => {
         const {manifest, enabled} = plugin
         const path = '/' + encodeURIComponent(manifest.id)
         const selected = theme?.manifest.id === manifest.id
@@ -79,7 +80,7 @@ export function Plugins() {
             <Button type="button" variant="ghost" size="sm" disabled={disabled} onClick={() => setRemove(plugin)}>{ui('plugins.remove')}</Button>
           </div>
         </article>
-      })}</LoadBoundary>
+      }}/></LoadBoundary>
     </Panel>
     {remove && <Modal title={ui('plugins.remove')} onClose={() => {if (!busy) setRemove(undefined)}}>
       <p>{ui('plugins.removePrompt', {name: remove.manifest.name})}</p>
