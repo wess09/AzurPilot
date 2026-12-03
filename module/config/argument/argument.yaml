@@ -632,6 +632,7 @@ YukikazeTaskManager:
       > Exercise
       > Dorm > Meowfficer > Guild > Gacha
       > Reward > StorageStatistics
+      > PhoneMaa
       > ShopFrequent > ShopOnce > Shipyard > Freebies
       > PrivateQuarters
       > OpsiExplore > OpsiExploreCleanup
@@ -673,6 +674,10 @@ OldRetire:
   RetireAmount:
     value: retire_all
     option: [retire_all, retire_10]
+
+PhoneMaa:
+  Registry: ./module/phone_maa/projects.json
+  Project: maa_kes
 
 # ==================== Farm ====================
 

@@ -23,6 +23,9 @@ Alas:
     Restart:
       - Scheduler
       - Restart
+    PhoneMaa:
+      - Scheduler
+      - PhoneMaa
 Farm:
   menu: collapse
   page: setting
