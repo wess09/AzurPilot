@@ -201,7 +201,6 @@
 .statistics-chain-link {align-self:center;width:10px;height:1px;background:var(--theme-border)}
 .statistics-edit-actions {display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 22px;margin-bottom:8px}
 .statistics-edit-state {margin-left:auto;font-size:12px;color:var(--theme-muted)}
-.date-input-wrap {position:relative;display:inline-flex;align-items:center;width:100%;max-width:200px}.date-input-wrap input {width:100%}.date-input-placeholder {position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--muted);pointer-events:none;font-size:11px;user-select:none;font-variant-numeric:tabular-nums;letter-spacing:0.5px}
 /* 统计区与配置页一致采用自然贯穿流式布局，内容随页面自然向下延伸并在全局滚动 */
 .statistics-sections {display:flex;flex-direction:column}
 .statistics-sections > * {flex:0 0 auto}
@@ -345,6 +344,9 @@
 
 /* 表格的简洁显示：不渲染表头，每个数据行一行文字，行内不再有单元格分隔 */
 .table-lines {padding: 10px 18px}
+.statistics-virtual-table > [data-slot=table-container] { max-height: 65dvh; overflow-y: auto; }
+.statistics-virtual-table [data-slot=table-cell],
+.statistics-virtual-table [data-slot=table-head] button { white-space: normal; overflow-wrap: anywhere; }
 .table-line {margin: 0; line-height: 1.9; font-size: 13px}
 .table-line-first {color:var(--text-weak); margin-right: 4px}
 .table-line-cell {white-space: nowrap}

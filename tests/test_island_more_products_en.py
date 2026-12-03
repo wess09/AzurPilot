@@ -15,6 +15,7 @@ import numpy as np
 
 import module.config.server as server
 
+_import_server = server.server
 server.server = 'en'
 
 from module.base.button import Button
@@ -32,6 +33,8 @@ from module.island_planner.data import DIC_ISLAND_ITEM
 # post_plant_check order (inventory_config items)
 MINE_ITEMS = [{'name': n} for n in ('Copper', 'Aluminium', 'Iron', 'Sulphur', 'Silver', 'Coal')]
 FOREST_ITEMS = [{'name': n} for n in ('Elegant', 'Practical', 'Selected', 'Raw')]
+server.server = _import_server
+
 FIXTURES = Path(__file__).parent / 'fixtures' / 'island_more_products_en'
 LIST, PANEL, POST = (166, 68, 478, 652), (700, 200, 890, 360), (580, 290, 710, 390)
 
@@ -172,7 +175,7 @@ class WiringTest(unittest.TestCase):
         self.assertEqual(settings_map.THRESHOLD_GROUPS['wood'][2800], 'IslandMineForest.IslandForest.MinRaw')
         self.assertEqual(GeneratedConfig.IslandForest_MinRaw, 0)
         self.assertIn('Raw', IslandMineForest.PRODUCT_CONFIGS)
-        self.assertEqual(IslandMineForest.PRODUCT_UNITS['Raw'], 8)
+        self.assertEqual(object.__new__(IslandMineForest)._units_per_run('Raw'), 8)
         self.assertEqual(IslandMineForest.PRODUCT_MAX_RUNS['Raw'], 12)
         self.assertIn('Timber', IslandMineForest.ITEM_CN_NAMES['Raw'])
 

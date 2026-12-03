@@ -8,6 +8,8 @@ import {fleetAnalysisHash, rpc} from './fleet-helpers'
 test.beforeEach(async ({page}, info) => {
   await page.addInitScript(language => {
     localStorage.setItem('azurpilot.theme', 'light')
+    const instance = location.hash.match(/#\/i\/([^/]+)\//)?.[1]
+    if (instance) localStorage.setItem(`azurpilot.fleet-view.v1.${decodeURIComponent(instance)}.ledger.view`, JSON.stringify('table'))
     localStorage.setItem('azurpilot.language', language)
   }, info.title.endsWith('(en-US)') ? 'en-US' : 'zh-CN')
 })
@@ -51,6 +53,7 @@ test('automatic cultivation follows committed copies while inline drafts persist
   await expect(page.locator('tbody tr')).toHaveCount(1)
   await expect(selected).toHaveAttribute('href', fleetAnalysisHash(instance, 'data', second.id))
   await page.getByRole('tab', {name: '我的舰船', exact: true}).click()
+  await page.getByRole('button', {name: '表格', exact: true}).click()
   const level = page.getByLabel(`等级 · 杜威 #${first.id}`, {exact: true})
   await level.fill('112')
   expect((await rpc(page, 'dock.report', {instance})).ships).toEqual(saved.ships)

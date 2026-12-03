@@ -12,6 +12,8 @@ import type {DockReport} from '../src/api/types'
 test.beforeEach(async ({page}) => {
   await page.addInitScript(() => {
     localStorage.setItem('azurpilot.theme', 'light')
+    const instance = location.hash.match(/#\/i\/([^/]+)\//)?.[1]
+    if (instance) localStorage.setItem(`azurpilot.fleet-view.v1.${decodeURIComponent(instance)}.ledger.view`, JSON.stringify('table'))
     localStorage.setItem('azurpilot.material', 'plain')
     localStorage.setItem('azurpilot.language', 'zh-CN')
   })
@@ -132,7 +134,8 @@ test('safe batch excludes removals and unresolved duplicates', async ({page}, in
   await page.getByRole('tab', {name: '扫描更新', exact: true}).click()
   await expect(page.getByRole('button', {name: '接受 resolve', exact: true})).toBeDisabled()
   await page.getByRole('button', {name: /确认无歧义的新增和更新/}).click()
-  await expect(page.getByRole('button', {name: /确认无歧义的新增和更新/})).toBeDisabled()
+  await expect(page.getByRole('button', {name: /确认无歧义的新增和更新/})).toHaveCount(0)
+  await expect(page.getByRole('button', {name: '应用全部可确认差异 (1)', exact: true})).toBeEnabled()
   expect(decisions).toEqual([[{id: 'update', accept: true}]])
   await page.getByRole('button', {name: '接受 remove', exact: true}).click()
   expect(decisions).toHaveLength(1)

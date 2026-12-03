@@ -11,7 +11,15 @@ CREATE TABLE ships (
     review INTEGER NOT NULL CHECK(review IN (0, 1)),
     source TEXT NOT NULL,
     full_star INTEGER CHECK(full_star IN (0, 1)),
-    form TEXT CHECK(form IN ('base', 'retrofit'))
+    form TEXT CHECK(form IN ('base', 'retrofit')),
+    affinity INTEGER CHECK(affinity BETWEEN 0 AND 200),
+    oil INTEGER CHECK(oil >= 0),
+    power INTEGER CHECK(power >= 0),
+    skills TEXT CHECK(skills IS NULL OR (json_valid(skills) AND json_type(skills) = 'array')),
+    base_stats TEXT CHECK(base_stats IS NULL OR (json_valid(base_stats) AND json_type(base_stats) = 'object')),
+    detail_updated_at TEXT,
+    stars INTEGER CHECK(stars >= 0),
+    max_stars INTEGER CHECK(max_stars >= 0)
 ) STRICT;
 
 -- Current revisions and a few application settings, without scan history.
@@ -49,7 +57,15 @@ CREATE TABLE pending_ships (
     review INTEGER NOT NULL CHECK(review IN (0, 1)),
     source TEXT NOT NULL,
     full_star INTEGER CHECK(full_star IN (0, 1)),
-    form TEXT CHECK(form IN ('base', 'retrofit'))
+    form TEXT CHECK(form IN ('base', 'retrofit')),
+    affinity INTEGER CHECK(affinity BETWEEN 0 AND 200),
+    oil INTEGER CHECK(oil >= 0),
+    power INTEGER CHECK(power >= 0),
+    skills TEXT CHECK(skills IS NULL OR (json_valid(skills) AND json_type(skills) = 'array')),
+    base_stats TEXT CHECK(base_stats IS NULL OR (json_valid(base_stats) AND json_type(base_stats) = 'object')),
+    detail_updated_at TEXT,
+    stars INTEGER CHECK(stars >= 0),
+    max_stars INTEGER CHECK(max_stars >= 0)
 ) STRICT;
 
 -- JSON imports are normalized before staging. NULL means this import does not

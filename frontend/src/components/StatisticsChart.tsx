@@ -38,7 +38,7 @@ export { bucketOptions } from './statistics-chart/shared'
 echarts.use([LineChart, CandlestickChart, GridComponent, TooltipComponent, DataZoomComponent, ToolboxComponent, LegendComponent, CanvasRenderer])
 
 /** 图表主体。 */
-export function StatisticsChart({series, expanded = false, onToggleExpanded, title, category = 'resources', foldControl, plotFoldControl, compact = false, compactControl, showPicker = true, pickerControl, pickerMuted = false, stackedRise = false, stackedControl, zeroBase = false, zeroBaseControl, filtered = [], onToggleFilter}: {
+export function StatisticsChart({series, expanded = false, onToggleExpanded, title, heading, category = 'resources', foldControl, plotFoldControl, compact = false, compactControl, showPicker = true, showSummary = true, pickerControl, pickerMuted = false, stackedRise = false, stackedControl, zeroBase = false, zeroBaseControl, filtered = [], onToggleFilter}: {
   series: StatSeries[]
   foldControl?: ReactNode
   plotFoldControl?: ReactNode
@@ -48,6 +48,8 @@ export function StatisticsChart({series, expanded = false, onToggleExpanded, tit
   compactControl?: ReactNode
   /** 是否展示表头选取器：非编辑模式下可以隐藏，只留已选中的卡片。 */
   showPicker?: boolean
+  /** 详情弹窗已有物品概览时，省略重复的指标摘要。 */
+  showSummary?: boolean
   /** 表头容器内的选取器显隐开关。 */
   pickerControl?: ReactNode
   /** 已设为隐藏选取器的页面：编辑模式里把这一行淡色预览。 */
@@ -65,7 +67,8 @@ export function StatisticsChart({series, expanded = false, onToggleExpanded, tit
   /** 点表头卡片切换该资源的曲线显示。 */
   onToggleFilter?: (key: string) => void
   expanded?: boolean
-  onToggleExpanded: () => void
+  onToggleExpanded?: () => void
+  heading?: string
   // 放大视图用分区名字当标题：此时整页工具栏（含分区切换）已被面板盖住。
   title?: string
   category?: string
@@ -151,7 +154,7 @@ export function StatisticsChart({series, expanded = false, onToggleExpanded, tit
   const {controls, rangeError} = buildChartControls({ui, mode, setMode, bucket, setBucket, axisMode, setAxisMode, effectiveBucket, isCandlestick, isSingle, from, setFrom, to, setTo})
 
   // 组合页里两张图卡标题相同、分不出是哪一张，带短名前缀后可以区分。
-  const headingLabel = category === 'resources' ? ui('stats.chartHeading.resources') : category === 'action' ? ui('stats.chartHeading.action') : ui('stats.trendDetails')
+  const headingLabel = heading ?? (category === 'resources' ? ui('stats.chartHeading.resources') : category === 'action' ? ui('stats.chartHeading.action') : ui('stats.trendDetails'))
 
   const picker = buildChartPicker({series, selectedKeys, toggleKey, selectOnly, setAsPrimary, isCandlestick, isSingle, ui, compactControl, stackedControl, pickerControl, zeroBaseControl, pickerMuted, showPicker})
   const metrics = buildChartMetrics({isSingle, single, seriesData, compact, filtered, selectedKeys, shownData, onToggleFilter, isCandlestick, ui})
@@ -160,14 +163,14 @@ export function StatisticsChart({series, expanded = false, onToggleExpanded, tit
     <Panel className={`statistics-chart ${expanded ? 'chart-expanded' : ''}`}>
       <div className="panel-heading">
         {expanded ? <DialogTitle asChild><h2>{title || headingLabel}</h2></DialogTitle> : <h2>{headingLabel}</h2>}
-        <div className="stat-card-actions">{foldControl}<Button ref={expanded ? undefined : expandButton} variant="ghost" size="sm" onClick={onToggleExpanded}>{expanded ? ui('stats.collapseChart') : ui('stats.expandChart')}</Button></div>
+        <div className="stat-card-actions">{foldControl}{onToggleExpanded && <Button ref={expanded ? undefined : expandButton} variant="ghost" size="sm" onClick={onToggleExpanded}>{expanded ? ui('stats.collapseChart') : ui('stats.expandChart')}</Button>}</div>
       </div>
 
       {picker}
 
       {hasPoints ? (
         <>
-          {metrics}
+          {showSummary && metrics}
 
           <div className="statistics-chart-plot">{plotFoldControl}<div ref={setCanvas} className="chart-canvas" role="img" aria-label={ui('stats.chartAria', {label: shownData.map(item => item.series.label).join(', ')})}/></div>
           {controls}
@@ -184,7 +187,7 @@ export function StatisticsChart({series, expanded = false, onToggleExpanded, tit
     </Panel>
   )
 
-  return <Dialog open={expanded} onOpenChange={open => {if (!open && expanded) onToggleExpanded()}}>
+  return <Dialog open={expanded} onOpenChange={open => {if (!open && expanded) onToggleExpanded?.()}}>
     {!expanded && chart}
     <DialogContent className="statistics-chart-dialog" aria-describedby={undefined} onCloseAutoFocus={event => {event.preventDefault(); requestAnimationFrame(() => expandButton.current?.focus())}}>
       {expanded && chart}

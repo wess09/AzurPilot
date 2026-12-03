@@ -51,6 +51,178 @@ def smart_explore_enabled(config):
         ))
 
 
+def _valid_zone_list(items):
+    """提取合法的普通海域编号列表（排除港口与无效值）。"""
+    if not isinstance(items, list):
+        return []
+    result = []
+    for zone in items:
+        if type(zone) is int and zone >= 11 and zone not in result:
+            result.append(zone)
+    return result
+
+
+def _unresolved_smart_explore_zones(state):
+    """汇总当前断点中尚未确认安全压制的普通海域（延迟待重打、重打中、已跳过）。"""
+    unresolved = set()
+    deferred = state.get('deferred')
+    if isinstance(deferred, list):
+        for group in deferred:
+            unresolved.update(_valid_zone_list(group))
+    unresolved.update(_valid_zone_list(state.get('final_deferred')))
+    unresolved.update(_valid_zone_list(state.get('skipped')))
+    retry = state.get('retry')
+    if isinstance(retry, dict):
+        for key in ('queue', 'locked', 'failed'):
+            unresolved.update(_valid_zone_list(retry.get(key)))
+    return unresolved
+
+
+def _count_smart_explore_completed(state):
+    """统计主路线已走过且已确认解锁安全海域的普通海域数量。"""
+    indexes = state.get('next')
+    if (not isinstance(indexes, list) or len(indexes) != len(SMART_EXPLORE_ROUTES)
+            or any(type(index) is not int or not 0 <= index <= len(route)
+                   for route, index in zip(SMART_EXPLORE_ROUTES, indexes))):
+        return None
+    visited = {
+        zone
+        for route, index in zip(SMART_EXPLORE_ROUTES, indexes)
+        for zone in route[:index]
+        if zone >= 11
+    }
+    return len(visited - _unresolved_smart_explore_zones(state))
+
+
+def get_skipped_explore_zones(config, reset=None):
+    """读取当前大世界周期内智能开荒或传统每月开荒最终跳过的普通海域集合。"""
+    if reset is None:
+        reset = get_os_reset_cycle()
+    skipped = set()
+    month = config.cross_get('OpsiExplore.OpsiExplore.MeowfficerCleanupState')
+    if isinstance(month, dict) and is_os_reset_cycle(month.get('reset'), reset):
+        skipped.update(_valid_zone_list(month.get('skipped')))
+    smart = config.cross_get('OpsiScheduling.Storage.Storage.SmartExplore')
+    if isinstance(smart, dict) and is_os_reset_cycle(smart.get('reset'), reset):
+        skipped.update(_valid_zone_list(smart.get('skipped')))
+    return skipped
+
+
+def step_explore_retry_queue(retry, zone, outcome):
+    """推进单步开荒重打队列，当本轮有新打通海域时继续复查此前未解锁的海域。
+
+    Args:
+        retry (dict): 当前重打状态，含 queue / locked / failed / progressed。
+        zone (int): 本步刚处理完的海域编号。
+        outcome (str): 'cleared' | 'locked' | 'uncleared'。
+
+    Returns:
+        tuple[dict | None, list[int] | None]:
+            - 若仍有待重打海域，返回 (更新后的 retry 字典, None)。
+            - 若本轮重打已无可推进海域，返回 (None, 仍未完成的遗留海域列表)。
+    """
+    queue = _valid_zone_list(retry.get('queue'))
+    if queue and queue[0] == zone:
+        queue = queue[1:]
+    elif zone in queue:
+        queue.remove(zone)
+    locked = _valid_zone_list(retry.get('locked'))
+    failed = _valid_zone_list(retry.get('failed'))
+    progressed = bool(retry.get('progressed', False))
+
+    if outcome == 'cleared':
+        progressed = True
+    elif outcome == 'locked':
+        if zone not in locked and zone not in failed:
+            locked.append(zone)
+    else:
+        if zone not in failed:
+            failed.append(zone)
+
+    if queue:
+        return dict(retry, queue=queue, locked=locked, failed=failed, progressed=progressed), None
+    if locked and progressed:
+        # 本轮有海域新打通，可能已解锁相邻海域，继续复查仍锁定的海域
+        return dict(retry, queue=locked, locked=[], failed=failed, progressed=False), None
+    leftover = failed + [item for item in locked if item not in failed]
+    return None, leftover
+
+
+def explore_normal_zone_with_port_retry(runner, zone, clear_callback):
+    """进入并清理单个开荒普通海域；若自律后仍未解锁安全海域，前往最近碧蓝港口重进重试一次。
+
+    Args:
+        runner (OSMap): 大世界地图运行器。
+        zone (int): 普通海域编号。
+        clear_callback (callable): 进入海域后执行的清理函数。
+
+    Returns:
+        str:
+            - 'cleared': 海域已为安全海域，或清理（含港口重进重试）后已确认解锁安全海域。
+            - 'locked': 海域未解锁无法进入，已取消全球地图固定面板。
+            - 'uncleared': 初次清理及前往最近港口重进自律后，仍未解锁安全海域。
+    """
+    from module.os.globe_operation import OSExploreError
+
+    def check_zone_safe():
+        runner.os_map_goto_globe()
+        runner.globe_update()
+        runner.globe_focus_to(runner.name_to_zone(zone))
+        has_safe = runner.zone_has_safe()
+        runner.ensure_no_zone_pinned()
+        return has_safe
+
+    try:
+        entered = runner.globe_goto(zone, stop_if_safe=True, force_enter=True)
+    except OSExploreError as exc:
+        logger.warning(f'[大世界-开荒] 海域 {zone} 尚未解锁，先跳过当前海域: {exc}')
+        runner.ensure_no_zone_pinned()
+        return 'locked'
+
+    if not entered:
+        return 'cleared'
+
+    clear_callback()
+    if check_zone_safe():
+        return 'cleared'
+
+    target_zone = runner.name_to_zone(zone)
+    current_zone = getattr(runner, 'zone', None)
+    if current_zone is None or current_zone == target_zone:
+        had_zone = hasattr(runner, 'zone')
+        if not had_zone:
+            runner.zone = target_zone
+        try:
+            port = runner.zone_nearest_azur_port(target_zone)
+        finally:
+            if not had_zone and getattr(runner, 'zone', None) is target_zone:
+                delattr(runner, 'zone')
+        logger.warning(f'[大世界-开荒] 海域 {zone} 自律结束后仍未解锁安全海域，前往最近港口 {port} 后重新进入重试')
+        runner.globe_goto(port, types=('SAFE', 'DANGEROUS'), refresh=False)
+    else:
+        logger.warning(
+            f'[大世界-开荒] 海域 {zone} 自律结束后仍未解锁安全海域，当前已在 {current_zone}，直接重新进入重试'
+        )
+
+    try:
+        entered_retry = runner.globe_goto(zone, stop_if_safe=True, force_enter=True)
+    except OSExploreError as exc:
+        logger.warning(f'[大世界-开荒] 海域 {zone} 从港口返回时无法进入，先延迟该海域: {exc}')
+        runner.ensure_no_zone_pinned()
+        return 'locked'
+
+    if not entered_retry:
+        return 'cleared'
+
+    clear_callback()
+    if check_zone_safe():
+        logger.info(f'[大世界-开荒] 海域 {zone} 经港口重进重试后已解锁安全海域')
+        return 'cleared'
+
+    logger.warning(f'[大世界-开荒] 海域 {zone} 经港口重进重试后仍未解锁安全海域，先延迟该海域')
+    return 'uncleared'
+
+
 def _smart_explore_pending(config, min_zones=SMART_EXPLORE_TASK_MIN_ZONES):
     """本月压制普通海域达到任务门槛后，不再等待开荒。"""
     if not smart_explore_enabled(config) or monthly_explore_complete(config):
@@ -65,13 +237,9 @@ def _smart_explore_pending(config, min_zones=SMART_EXPLORE_TASK_MIN_ZONES):
         return True
     if state.get('phase') in ('cleanup', 'done'):
         return False
-    indexes = state.get('next')
-    if (not isinstance(indexes, list) or len(indexes) != len(SMART_EXPLORE_ROUTES)
-            or any(type(index) is not int or not 0 <= index <= len(route)
-                   for route, index in zip(SMART_EXPLORE_ROUTES, indexes))):
+    completed = _count_smart_explore_completed(state)
+    if completed is None:
         return True
-    completed = sum(sum(zone >= 11 for zone in route[:index])
-                    for route, index in zip(SMART_EXPLORE_ROUTES, indexes))
     return completed < min_zones
 
 
@@ -144,6 +312,53 @@ def apply_smart_explore_task_delay(config, pending, waiting):
     return pending, waiting
 
 
+def _get_round_deferred_groups(state):
+    """读取三轮各自的待重打海域列表。"""
+    raw = state.get('deferred')
+    return [
+        _valid_zone_list(raw[index]) if isinstance(raw, list) and index < len(raw) else []
+        for index in range(len(SMART_EXPLORE_ROUTES))
+    ]
+
+
+def _clean_smart_explore_state(state):
+    """规范化智能开荒断点字典；无延迟或跳过记录时不写入额外键以保持向后兼容。"""
+    cleaned = dict(state, next=list(state['next']))
+    deferred = _get_round_deferred_groups(cleaned)
+    if any(deferred):
+        cleaned['deferred'] = deferred
+    else:
+        cleaned.pop('deferred', None)
+
+    final_deferred = _valid_zone_list(cleaned.get('final_deferred'))
+    if final_deferred:
+        cleaned['final_deferred'] = final_deferred
+    else:
+        cleaned.pop('final_deferred', None)
+
+    retry = cleaned.get('retry')
+    if isinstance(retry, dict) and _valid_zone_list(retry.get('queue')):
+        stage = retry.get('stage')
+        if stage not in (0, 1, 'final'):
+            stage = 'final'
+        cleaned['retry'] = dict(
+            stage=stage,
+            queue=_valid_zone_list(retry.get('queue')),
+            locked=_valid_zone_list(retry.get('locked')),
+            failed=_valid_zone_list(retry.get('failed')),
+            progressed=bool(retry.get('progressed', False)),
+        )
+    else:
+        cleaned.pop('retry', None)
+
+    skipped = _valid_zone_list(cleaned.get('skipped'))
+    if skipped:
+        cleaned['skipped'] = skipped
+    else:
+        cleaned.pop('skipped', None)
+    return cleaned
+
+
 class SmartExploreMixin:
     def _get_smart_explore_state(self):
         """以大世界重置周期隔离三轮断点，保留其他智能调度状态。"""
@@ -153,28 +368,48 @@ class SmartExploreMixin:
             state = dict(reset=reset, next=[0, 0, 0], second_started=False, second_decided=False,
                          phase='explore', attempts=0)
             self._save_smart_explore_state(state)
-        return dict(state, reset=reset, next=list(state['next']))
+        return _clean_smart_explore_state(dict(state, reset=reset))
 
     def _save_smart_explore_state(self, state):
         reset = get_os_reset_cycle()
         if not is_os_reset_cycle(state['reset'], reset):
             raise GameStuckError('智能开荒期间跨月，停止保存旧月份进度')
-        self._set_smart_scheduling_state_value('SmartExplore', dict(state, reset=reset))
-        completed = sum(sum(zone >= 11 for zone in route[:index])
-                        for route, index in zip(SMART_EXPLORE_ROUTES, state['next']))
+        cleaned = _clean_smart_explore_state(dict(state, reset=reset))
+        self._set_smart_scheduling_state_value('SmartExplore', cleaned)
+        completed = _count_smart_explore_completed(cleaned)
+        if completed is None:
+            completed = 0
         if (completed >= SMART_EXPLORE_TASK_MIN_ZONES
                 and not is_os_reset_cycle(
                     self.config.cross_get('OpsiScheduling.Storage.Storage.SuppressedZones.reset'), reset)):
             self.config.cross_set('OpsiScheduling.Storage.Storage.SuppressedZones',
                                   dict(reset=reset, count=completed))
-        phase = {'explore': '开荒', 'cleanup': '事件补扫', 'done': '已完成'}[state['phase']]
-        self.config.cross_set(SMART_EXPLORE_CONFIG + 'Progress',
-                              f'已开荒 {completed}/{len(SMART_EXPLORE_ZONES)}，阶段：{phase}')
+        phase = {'explore': '开荒', 'cleanup': '事件补扫', 'done': '已完成'}[cleaned['phase']]
+        skipped = _valid_zone_list(cleaned.get('skipped'))
+        if skipped:
+            progress = f'已开荒 {completed}/{len(SMART_EXPLORE_ZONES)}（跳过 {len(skipped)}），阶段：{phase}'
+        else:
+            progress = f'已开荒 {completed}/{len(SMART_EXPLORE_ZONES)}，阶段：{phase}'
+        self.config.cross_set(SMART_EXPLORE_CONFIG + 'Progress', progress)
 
     def _smart_explore_first_round_complete(self):
         state = self._get_smart_scheduling_state_value('SmartExplore')
-        return (isinstance(state, dict) and is_os_reset_cycle(state.get('reset'), get_os_reset_cycle())
-                and state['next'][0] >= len(SMART_EXPLORE_ROUTES[0]))
+        if not isinstance(state, dict) or not is_os_reset_cycle(state.get('reset'), get_os_reset_cycle()):
+            return False
+        if state['next'][0] < len(SMART_EXPLORE_ROUTES[0]):
+            return False
+        if state.get('phase') in ('cleanup', 'done'):
+            return True
+        completed = _count_smart_explore_completed(state)
+        return completed is not None and completed >= 25
+
+    @staticmethod
+    def _has_round_deferred(state, round_index):
+        return bool(_get_round_deferred_groups(state)[round_index])
+
+    @staticmethod
+    def _has_any_deferred(state):
+        return bool(_valid_zone_list(state.get('final_deferred'))) or any(_get_round_deferred_groups(state))
 
     def _try_scheduling_action_point_purchase(self):
         """本月仅执行一轮港口行动力购买；流程正常返回即标记完成，中断后可续购。
@@ -208,11 +443,11 @@ class SmartExploreMixin:
         return True
 
     def _run_smart_explore_node(self, state, round_index):
-        """每次清理一个普通海域或访问一个解锁港口，成功确认后保存断点。
+        """每次清理一个普通海域或访问一个解锁港口，成功确认或延迟跳过后保存断点。
 
         Pages:
             in: IN_MAP 或 IN_GLOBE
-            out: IN_GLOBE
+            out: IN_GLOBE 或 IN_MAP
         """
         from module.os.globe_operation import OSExploreError
 
@@ -223,27 +458,83 @@ class SmartExploreMixin:
         self._save_smart_explore_state(state)
         self._close_scheduling_action_point()
         self.handle_first_auto_search(run=False)
-        try:
-            with self.config.temporary(OS_ACTION_POINT_PRESERVE=0):
-                if zone < 11:
+        deferred = _get_round_deferred_groups(state)
+        with self.config.temporary(OS_ACTION_POINT_PRESERVE=0):
+            if zone < 11:
+                try:
                     self.globe_goto(zone)
                     self.port_enter()
                     self.port_quit()
-                else:
-                    # 强制确认全球地图类型，避免已在未清理目标海域时误当成完成。
-                    entered = self.globe_goto(zone, stop_if_safe=True, force_enter=True)
-                    if entered:
-                        self._run_with_opsi_task_context('OpsiExplore', self._clear_smart_explore_zone)
-                        self.os_map_goto_globe()
-                        self.globe_update()
-                        self.globe_focus_to(self.name_to_zone(zone))
-                        if not self.zone_has_safe():
-                            raise GameStuckError(f'智能开荒海域 {zone} 尚未解锁安全海域，保留当前断点')
-                        self.ensure_no_zone_pinned()
-        except OSExploreError as exc:
-            raise GameStuckError(f'智能开荒海域 {zone} 未解锁，保留路线断点') from exc
+                except OSExploreError as exc:
+                    raise GameStuckError(f'智能开荒港口 {zone} 未解锁，保留路线断点') from exc
+            else:
+                outcome = explore_normal_zone_with_port_retry(
+                    self, zone,
+                    lambda: self._run_with_opsi_task_context('OpsiExplore', self._clear_smart_explore_zone),
+                )
+                if outcome in ('locked', 'uncleared') and zone not in deferred[round_index]:
+                    deferred[round_index].append(zone)
         state['next'][round_index] += 1
-        self._save_smart_explore_state(dict(state, attempts=0, return_to_port=True))
+        self._save_smart_explore_state(dict(state, deferred=deferred, attempts=0, return_to_port=True))
+
+    def _start_and_run_smart_explore_retry(self, state, stage):
+        """初始化单轮或三轮收尾重打队列并立即执行首步。"""
+        deferred = _get_round_deferred_groups(state)
+        final_deferred = _valid_zone_list(state.get('final_deferred'))
+        if stage == 'final':
+            queue = []
+            for item in final_deferred + deferred[0] + deferred[1] + deferred[2]:
+                if item not in queue:
+                    queue.append(item)
+            deferred = [[], [], []]
+            final_deferred = []
+            logger.hr(f'智能开荒：最终重打未完成海域 {queue}', level=1)
+        else:
+            queue = list(deferred[stage])
+            deferred[stage] = []
+            logger.hr(f'智能开荒：第 {stage + 1} 轮重打未完成海域 {queue}', level=1)
+        retry = dict(stage=stage, queue=queue, locked=[], failed=[], progressed=False)
+        state = dict(state, deferred=deferred, final_deferred=final_deferred, retry=retry, attempts=0)
+        self._save_smart_explore_state(state)
+        self._run_smart_explore_retry_step(state)
+
+    def _run_smart_explore_retry_step(self, state):
+        """执行重打队列中的首个普通海域，必要时多轮复查新解锁海域。"""
+        retry = state['retry']
+        zone = retry['queue'][0]
+        state = dict(state, attempts=0)
+        self._save_smart_explore_state(state)
+        self._close_scheduling_action_point()
+        self.handle_first_auto_search(run=False)
+        with self.config.temporary(OS_ACTION_POINT_PRESERVE=0):
+            outcome = explore_normal_zone_with_port_retry(
+                self, zone,
+                lambda: self._run_with_opsi_task_context('OpsiExplore', self._clear_smart_explore_zone),
+            )
+        next_retry, leftover = step_explore_retry_queue(retry, zone, outcome)
+        if next_retry is not None:
+            self._save_smart_explore_state(dict(state, retry=next_retry, attempts=0, return_to_port=True))
+            return
+        stage = retry.get('stage')
+        if stage == 'final':
+            skipped = _valid_zone_list(state.get('skipped'))
+            for item in leftover or []:
+                if item not in skipped:
+                    skipped.append(item)
+            if leftover:
+                logger.warning(f'[大世界-智能开荒] 最终重打结束，以下普通海域仍无法完成或未解锁，本月跳过: {leftover}')
+            self._save_smart_explore_state(
+                dict(state, retry=None, skipped=skipped, attempts=0, return_to_port=True))
+        else:
+            final_deferred = _valid_zone_list(state.get('final_deferred'))
+            for item in leftover or []:
+                if item not in final_deferred:
+                    final_deferred.append(item)
+            if leftover:
+                logger.warning(
+                    f'[大世界-智能开荒] 第 {stage + 1} 轮重打结束，海域 {leftover} 仍未完成，留待三轮结束后最终重打')
+            self._save_smart_explore_state(
+                dict(state, retry=None, final_deferred=final_deferred, attempts=0, return_to_port=True))
 
     def _clear_smart_explore_zone(self):
         """复用月度开荒的样本、扫描、清敌、全图事件扫描及战后恢复。"""
@@ -268,9 +559,14 @@ class SmartExploreMixin:
             OpsiExploreCleanup.reset_monthly_state(self.config)
             state = self.config.OpsiExploreCleanup_State
             if not isinstance(state, dict):
+                reset = get_os_reset_cycle()
+                skipped = get_skipped_explore_zones(self.config, reset)
+                order = [zone for zone in SMART_EXPLORE_ZONES if zone not in skipped]
+                if skipped:
+                    logger.info(f'[大世界-事件补扫] 跳过本月未打通的普通海域: {sorted(skipped)}')
                 self.config.OpsiExploreCleanup_State = dict(
-                    reset=get_os_reset_cycle(), phase='cleanup',
-                    order=list(SMART_EXPLORE_ZONES), next=0, attempts=0,
+                    reset=reset, phase='cleanup',
+                    order=order, next=0, attempts=0,
                 )
             if self.config.OpsiExploreCleanup_State.get('phase') != 'done':
                 self._run_explore_cleanup(max_zones=1)
@@ -309,10 +605,16 @@ class SmartExploreMixin:
         if state['phase'] == 'done':
             return False
         preserve = self._get_smart_scheduling_operation_coins_preserve()
+        if isinstance(state.get('retry'), dict):
+            self._run_smart_explore_retry_step(state)
+            return True
         if state['next'][0] < len(SMART_EXPLORE_ROUTES[0]):
             self._run_smart_explore_node(state, 0)
             return True
-        if state['next'][1] < len(SMART_EXPLORE_ROUTES[1]):
+        if self._has_round_deferred(state, 0):
+            self._start_and_run_smart_explore_retry(state, 0)
+            return True
+        if state['next'][1] < len(SMART_EXPLORE_ROUTES[1]) or self._has_round_deferred(state, 1):
             if not state.get('second_decided', False):
                 # 第一轮结束后的 1360 判定只做一次；不购买则第二轮保留给补黄币。
                 buy_enabled = self._config_enabled(ACTION_POINT_PURCHASE_CONFIG)
@@ -322,18 +624,36 @@ class SmartExploreMixin:
                 state = dict(state, second_started=total_ap > 1360 or buy_enabled, second_decided=True)
                 self._save_smart_explore_state(state)
             if state['second_started']:
-                self._run_smart_explore_node(state, 1)
-                return True
+                if state['next'][1] < len(SMART_EXPLORE_ROUTES[1]):
+                    self._run_smart_explore_node(state, 1)
+                    return True
+                if self._has_round_deferred(state, 1):
+                    self._start_and_run_smart_explore_retry(state, 1)
+                    return True
+        if (_count_smart_explore_completed(state) or 0) < SMART_EXPLORE_TASK_MIN_ZONES:
+            for round_index in (1, 2):
+                if state['next'][round_index] < len(SMART_EXPLORE_ROUTES[round_index]):
+                    self._run_smart_explore_node(state, round_index)
+                    return True
+                if round_index == 1 and self._has_round_deferred(state, 1):
+                    self._start_and_run_smart_explore_retry(state, 1)
+                    return True
         if all(index >= len(route) for index, route in zip(state['next'], SMART_EXPLORE_ROUTES)):
+            if self._has_any_deferred(state):
+                self._start_and_run_smart_explore_retry(state, 'final')
+                return True
             if state['phase'] != 'cleanup':
                 state = dict(state, phase='cleanup')
                 self._save_smart_explore_state(state)
             if not monthly_explore_complete(self.config):
+                skipped = _valid_zone_list(state.get('skipped'))
+                month_state = dict(reset=state['reset'], phase='done')
+                if skipped:
+                    month_state['skipped'] = skipped
                 # 保存补扫阶段后中断也可继续补写 100%，不把第一轮当作全图完成。
                 with self.config.multi_set():
                     self.config.cross_set('OpsiExplore.OpsiExplore.ExploreProgress', '已完成百分之100.00')
-                    self.config.cross_set('OpsiExplore.OpsiExplore.MeowfficerCleanupState',
-                                          dict(reset=state['reset'], phase='done'))
+                    self.config.cross_set('OpsiExplore.OpsiExplore.MeowfficerCleanupState', month_state)
                     self.config.cross_set('OpsiExplore.OpsiExplore.LastZone', 0)
                     # 5000 油记录仪在下月失效，不能沿用本月的免扫描状态。
                     self.config.cross_set('OpsiExplore.OpsiExplore.SpecialRadar', False)
@@ -351,6 +671,9 @@ class SmartExploreMixin:
                 for round_index in (1, 2):
                     if state['next'][round_index] < len(SMART_EXPLORE_ROUTES[round_index]):
                         self._run_smart_explore_node(state, round_index)
+                        return True
+                    if round_index == 1 and self._has_round_deferred(state, 1):
+                        self._start_and_run_smart_explore_retry(state, 1)
                         return True
         # 旧断点没有回港标记时也先回港；后续练级轮次不重复回港。
         if state.get('return_to_port', True) or active:

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { createMockState } from './state.mjs'
 import { normalizeReport } from '../src/components/statisticsData'
+import { getSchedulerTasks, mergeTaskPriorityList } from '../src/config/taskPriority'
 
 describe('刷新智能换船状态', () => {
   it('独立接口清空记录并保留调度配置', () => {
@@ -236,5 +237,23 @@ describe('前端模拟服务', () => {
     expect(longRange.series[0].points).toHaveLength(24)
     const singleResource = dispatch('statistics.resources', {instance: 'demo-main', resource: 'Oil', days: 30})
     expect(singleResource.points).toHaveLength(24)
+  })
+
+  it('任务优先级合并覆盖真实 schema 全部可调度任务且四语种名称完整', () => {
+    const {dispatch} = createMockState()
+    for (const language of ['zh-CN', 'zh-TW', 'en-US', 'ja-JP']) {
+      const schema = dispatch('schema.get', {language})
+      const defaultValue = schema.args.General.YukikazeTaskManager.TaskPriorityAdjustment.value
+      const schedulerTasks = getSchedulerTasks(schema.args)
+      expect(schedulerTasks.length).toBeGreaterThanOrEqual(75)
+      const merged = mergeTaskPriorityList('OperationHandover > Restart', defaultValue, schedulerTasks)
+      expect(merged[0]).toBe('OperationHandover')
+      expect(merged[1]).toBe('Restart')
+      expect(merged).toHaveLength(schedulerTasks.length)
+      for (const task of merged) {
+        expect(typeof schema.translations.Task?.[task]?.name).toBe('string')
+        expect(schema.translations.Task[task].name.length).toBeGreaterThan(0)
+      }
+    }
   })
 })

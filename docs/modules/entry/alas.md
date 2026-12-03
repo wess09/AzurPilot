@@ -159,7 +159,7 @@ flowchart TD
 
 1. **停止检查**：`stop_event` 置位（WebUI 要求更新或停止）则退出循环，进程正常收尾。
 2. **维护等待**：`checker.wait_until_available()` 在服务器维护或状态 API 与网关都不可达时反复退避查询，不推进任务。恢复瞬间（`is_recovered`）刷新配置并注入 `Restart`，因为阻塞期间游戏状态必然已失效。
-3. **计划重启**：`EmulatorManagement_ScheduledEmulatorRestart` 开启时，距上次重启超过 `RestartIntervalHours`（默认 4 小时）就在任务间隙重启模拟器——刻意放在任务之间而非中断正在运行的任务。
+3. **计划重启**：`EmulatorManagement_ScheduledEmulatorRestart` 开启时，距上次重启超过 `RestartIntervalHours`（默认 4 小时）就在任务间隙通过 `_try_restart_emulator(planned=True)` 重启模拟器——不计入离线失败次数，也不产生报错日志或错误推送；若同时开启 `ForceScheduledRestart`，运行监护会在非敏感任务期间登记计划中断并停止模拟器，主线程捕获设备断连后按独立结果 `'scheduled_restart'` 走无报错定时重启路径，同样不保存错误现场、不计入故障次数、不发错误推送。
 4. **选任务**：`get_next_task()`（见下）。
 5. **执行**：刷新 `device.config` 指向最新配置，清除卡死与连点记录，置运行监护为活跃，然后 `run(inflection.underscore(task))`。
 6. **结果结算**：更新失败计数、触发敏感任务停机判断或连续失败强制恢复、按结果重置各计数器，进入下一轮。
@@ -186,9 +186,10 @@ flowchart TD
 
 ### 任务执行 `run(command)`
 
-`run()` 是任务级异常的唯一出口，返回值三态：
+`run()` 是任务级异常的唯一出口，返回值四态：
 
 - `True`：成功（含 `TaskEnd` 正常结束）。
+- `'scheduled_restart'`：运行监护触发强制定时重启导致的计划中断，已完成计划重启并安排 `Restart`；不保存错误日志、不发错误推送，不算业务成功也不计入任务失败或自动恢复报错次数。
 - `'recoverable'`：失败但已就地安排恢复（几乎总是 `task_call('Restart')`），不计入任务失败次数。
 - `False`：不可恢复失败，计入失败计数。
 

@@ -837,10 +837,51 @@ class ImageNotSupported(Exception):
     pass
 
 
+def _image_grayscale(image):
+    """使用与按钮资源提取相同的亮度转换，返回二维图像。"""
+    channel = image_channel(image)
+    if channel == 3:
+        return cv2.cvtColor(image, cv2.COLOR_RGB2GRAY)
+    if channel == 4:
+        return cv2.cvtColor(image, cv2.COLOR_RGBA2GRAY)
+    if image.ndim == 2:
+        return image
+    raise ImageNotSupported(f'shape={image.shape}')
+
+
+def _row_flags(gray, threshold, foreground):
+    if not foreground:
+        return gray.min(axis=1) < threshold
+    if (threshold == 0 and gray.dtype == np.uint8 and gray.shape[1] % 8 == 0
+            and gray.strides[1] == gray.itemsize):
+        # 按每八个像素归并，非连续切片使用逐像素比较。
+        return np.bitwise_or.reduce(gray.view(np.uint64), axis=1) != 0
+    return gray.max(axis=1) > threshold
+
+
+def _bbox_of_gray(gray, threshold, foreground, error_message):
+    if not gray.size:
+        raise ImageNotSupported(error_message)
+    height, width = gray.shape
+    row_content = _row_flags(gray, threshold, foreground)
+    y1 = int(row_content.argmax())
+    if not row_content[y1]:
+        raise ImageNotSupported(error_message)
+    y2 = int(height - row_content[::-1].argmax())
+    # 只扫描包含内容的行范围，避免创建整图掩码。
+    band = gray[y1:y2]
+    if foreground:
+        col_content = band.max(axis=0) > threshold
+    else:
+        col_content = band.min(axis=0) < threshold
+    x1 = int(col_content.argmax())
+    x2 = int(width - col_content[::-1].argmax())
+    return x1, y1, x2, y2
+
+
 def get_bbox(image, threshold=0):
     """
     获取图像内容的外接边界框。
-    pillow getbbox() 的 opencv 实现。
 
     Args:
         image (np.ndarray): 图像数组。
@@ -853,54 +894,13 @@ def get_bbox(image, threshold=0):
     Raises:
         ImageNotSupported: 获取边界框失败时抛出。
     """
-    channel = image_channel(image)
-    # 转换为灰度图
-    if channel == 3:
-        # RGB
-        mask = cv2.cvtColor(image, cv2.COLOR_RGB2GRAY)
-        cv2.threshold(mask, threshold, 255, cv2.THRESH_BINARY, dst=mask)
-    elif channel == 0:
-        # 灰度图
-        _, mask = cv2.threshold(image, threshold, 255, cv2.THRESH_BINARY)
-    elif channel == 4:
-        # RGBA
-        mask = cv2.cvtColor(image, cv2.COLOR_RGBA2GRAY)
-        cv2.threshold(mask, threshold, 255, cv2.THRESH_BINARY, dst=mask)
-    else:
-        raise ImageNotSupported(f'shape={image.shape}')
-
-    # 查找边界框
-    contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-    min_y, min_x = mask.shape
-    max_x = 0
-    max_y = 0
-    # 全黑图像
-    if not contours:
-        raise ImageNotSupported(f'Cannot get bbox from a pure black image')
-    for contour in contours:
-        # x, y, w, h
-        x1, y1, x2, y2 = cv2.boundingRect(contour)
-        x2 += x1
-        y2 += y1
-        if x1 < min_x:
-            min_x = x1
-        if y1 < min_y:
-            min_y = y1
-        if x2 > max_x:
-            max_x = x2
-        if y2 > max_y:
-            max_y = y2
-    if min_x < max_x and min_y < max_y:
-        return min_x, min_y, max_x, max_y
-    else:
-        # 正常情况下不应出现
-        raise ImageNotSupported(f'Empty bbox {(min_x, min_y, max_x, max_y)}')
+    gray = _image_grayscale(image)
+    return _bbox_of_gray(gray, threshold, True, 'Cannot get bbox from a pure black image')
 
 
 def get_bbox_reversed(image, threshold=255):
     """
     获取图像内容的外接边界框（反向阈值）。
-    pillow getbbox() 的 opencv 实现。
 
     Args:
         image (np.ndarray): 图像数组。
@@ -913,48 +913,8 @@ def get_bbox_reversed(image, threshold=255):
     Raises:
         ImageNotSupported: 获取边界框失败时抛出。
     """
-    channel = image_channel(image)
-    # 转换为灰度图
-    if channel == 3:
-        # RGB
-        mask = cv2.cvtColor(image, cv2.COLOR_RGB2GRAY)
-        cv2.threshold(mask, 0, threshold, cv2.THRESH_BINARY, dst=mask)
-    elif channel == 0:
-        # 灰度图
-        mask = cv2.threshold(image, 0, threshold, cv2.THRESH_BINARY)
-    elif channel == 4:
-        # RGBA
-        mask = cv2.cvtColor(image, cv2.COLOR_RGBA2GRAY)
-        cv2.threshold(mask, 0, threshold, cv2.THRESH_BINARY, dst=mask)
-    else:
-        raise ImageNotSupported(f'shape={image.shape}')
-
-    # 查找边界框
-    contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-    min_y, min_x = mask.shape
-    max_x = 0
-    max_y = 0
-    # 全黑图像
-    if not contours:
-        raise ImageNotSupported(f'Cannot get bbox from a pure black image')
-    for contour in contours:
-        # x, y, w, h
-        x1, y1, x2, y2 = cv2.boundingRect(contour)
-        x2 += x1
-        y2 += y1
-        if x1 < min_x:
-            min_x = x1
-        if y1 < min_y:
-            min_y = y1
-        if x2 > max_x:
-            max_x = x2
-        if y2 > max_y:
-            max_y = y2
-    if min_x < max_x and min_y < max_y:
-        return min_x, min_y, max_x, max_y
-    else:
-        # 正常情况下不应出现
-        raise ImageNotSupported(f'Empty bbox {(min_x, min_y, max_x, max_y)}')
+    gray = _image_grayscale(image)
+    return _bbox_of_gray(gray, threshold, False, 'Cannot get bbox from an image without content')
 
 
 def color_similarity(color1, color2):

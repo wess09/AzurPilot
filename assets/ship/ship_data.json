@@ -181826,7 +181826,7 @@
   "702131": {
     "name": {
       "cn": "莫洛托夫",
-      "en": null,
+      "en": "Molotov",
       "jp": "モロトフ",
       "tw": null,
       "kr": null
@@ -181900,7 +181900,7 @@
   "702132": {
     "name": {
       "cn": "莫洛托夫",
-      "en": null,
+      "en": "Molotov",
       "jp": "モロトフ",
       "tw": null,
       "kr": null
@@ -181974,7 +181974,7 @@
   "702133": {
     "name": {
       "cn": "莫洛托夫",
-      "en": null,
+      "en": "Molotov",
       "jp": "モロトフ",
       "tw": null,
       "kr": null
@@ -182048,7 +182048,7 @@
   "702134": {
     "name": {
       "cn": "莫洛托夫",
-      "en": null,
+      "en": "Molotov",
       "jp": "モロトフ",
       "tw": null,
       "kr": null
@@ -186336,7 +186336,7 @@
   "705101": {
     "name": {
       "cn": "锡诺普",
-      "en": null,
+      "en": "Sinop",
       "jp": "シノープ",
       "tw": null,
       "kr": null
@@ -186410,7 +186410,7 @@
   "705102": {
     "name": {
       "cn": "锡诺普",
-      "en": null,
+      "en": "Sinop",
       "jp": "シノープ",
       "tw": null,
       "kr": null
@@ -186484,7 +186484,7 @@
   "705103": {
     "name": {
       "cn": "锡诺普",
-      "en": null,
+      "en": "Sinop",
       "jp": "シノープ",
       "tw": null,
       "kr": null
@@ -186558,7 +186558,7 @@
   "705104": {
     "name": {
       "cn": "锡诺普",
-      "en": null,
+      "en": "Sinop",
       "jp": "シノープ",
       "tw": null,
       "kr": null
@@ -186632,7 +186632,7 @@
   "705111": {
     "name": {
       "cn": "玛丽亚皇后",
-      "en": null,
+      "en": "Imperatritsa Mariya",
       "jp": "インペラトリッツァ・マリーヤ",
       "tw": null,
       "kr": null
@@ -186706,7 +186706,7 @@
   "705112": {
     "name": {
       "cn": "玛丽亚皇后",
-      "en": null,
+      "en": "Imperatritsa Mariya",
       "jp": "インペラトリッツァ・マリーヤ",
       "tw": null,
       "kr": null
@@ -186780,7 +186780,7 @@
   "705113": {
     "name": {
       "cn": "玛丽亚皇后",
-      "en": null,
+      "en": "Imperatritsa Mariya",
       "jp": "インペラトリッツァ・マリーヤ",
       "tw": null,
       "kr": null
@@ -186854,7 +186854,7 @@
   "705114": {
     "name": {
       "cn": "玛丽亚皇后",
-      "en": null,
+      "en": "Imperatritsa Mariya",
       "jp": "インペラトリッツァ・マリーヤ",
       "tw": null,
       "kr": null
@@ -247487,7 +247487,7 @@
   "9701141": {
     "name": {
       "cn": "凯尔圣·META",
-      "en": null,
+      "en": "Kersaint META",
       "jp": "ケルサン(META)",
       "tw": null,
       "kr": null
@@ -247561,7 +247561,7 @@
   "9701142": {
     "name": {
       "cn": "凯尔圣·META",
-      "en": null,
+      "en": "Kersaint META",
       "jp": "ケルサン(META)",
       "tw": null,
       "kr": null
@@ -247635,7 +247635,7 @@
   "9701143": {
     "name": {
       "cn": "凯尔圣·META",
-      "en": null,
+      "en": "Kersaint META",
       "jp": "ケルサン(META)",
       "tw": null,
       "kr": null
@@ -247709,7 +247709,7 @@
   "9701144": {
     "name": {
       "cn": "凯尔圣·META",
-      "en": null,
+      "en": "Kersaint META",
       "jp": "ケルサン(META)",
       "tw": null,
       "kr": null
@@ -251341,7 +251341,7 @@
       "cn": "纽伦堡·META",
       "en": "Nürnberg META",
       "jp": "ニュルンベルク(META)",
-      "tw": null,
+      "tw": "紐倫堡·META",
       "kr": "뉘른베르크·META"
     },
     "english_name": "Nürnberg.META",
@@ -251415,7 +251415,7 @@
       "cn": "纽伦堡·META",
       "en": "Nürnberg META",
       "jp": "ニュルンベルク(META)",
-      "tw": null,
+      "tw": "紐倫堡·META",
       "kr": "뉘른베르크·META"
     },
     "english_name": "Nürnberg.META",
@@ -251489,7 +251489,7 @@
       "cn": "纽伦堡·META",
       "en": "Nürnberg META",
       "jp": "ニュルンベルク(META)",
-      "tw": null,
+      "tw": "紐倫堡·META",
       "kr": "뉘른베르크·META"
     },
     "english_name": "Nürnberg.META",
@@ -251563,7 +251563,7 @@
       "cn": "纽伦堡·META",
       "en": "Nürnberg META",
       "jp": "ニュルンベルク(META)",
-      "tw": null,
+      "tw": "紐倫堡·META",
       "kr": "뉘른베르크·META"
     },
     "english_name": "Nürnberg.META",
@@ -290554,7 +290554,7 @@
       "en": "Liliel Angel Paratroopers/Ririsa",
       "jp": "リリエル 天使空挺隊/リリサ",
       "tw": "莉莉艾露 天使空降隊/理理沙",
-      "kr": null
+      "kr": "리리엘 천사 공정대/리리사"
     },
     "english_name": "Liliel Angel Paratroopers/Ririsa",
     "nationality": 118,
@@ -290628,7 +290628,7 @@
       "en": "Liliel Angel Paratroopers/Ririsa",
       "jp": "リリエル 天使空挺隊/リリサ",
       "tw": "莉莉艾露 天使空降隊/理理沙",
-      "kr": null
+      "kr": "리리엘 천사 공정대/리리사"
     },
     "english_name": "Liliel Angel Paratroopers/Ririsa",
     "nationality": 118,
@@ -290702,7 +290702,7 @@
       "en": "Liliel Angel Paratroopers/Ririsa",
       "jp": "リリエル 天使空挺隊/リリサ",
       "tw": "莉莉艾露 天使空降隊/理理沙",
-      "kr": null
+      "kr": "리리엘 천사 공정대/리리사"
     },
     "english_name": "Liliel Angel Paratroopers/Ririsa",
     "nationality": 118,
@@ -290776,7 +290776,7 @@
       "en": "Liliel Angel Paratroopers/Ririsa",
       "jp": "リリエル 天使空挺隊/リリサ",
       "tw": "莉莉艾露 天使空降隊/理理沙",
-      "kr": null
+      "kr": "리리엘 천사 공정대/리리사"
     },
     "english_name": "Liliel Angel Paratroopers/Ririsa",
     "nationality": 118,
@@ -290850,7 +290850,7 @@
       "en": "Miriella Angel Paratroopers/Mikari",
       "jp": "ミリエラ 天使空挺隊/美花莉",
       "tw": "美莉艾拉 天使空降隊/美花莉",
-      "kr": null
+      "kr": "미리엘라 천사 공정대/미카리"
     },
     "english_name": "Miriella Angel Paratroopers/Mikari",
     "nationality": 118,
@@ -290924,7 +290924,7 @@
       "en": "Miriella Angel Paratroopers/Mikari",
       "jp": "ミリエラ 天使空挺隊/美花莉",
       "tw": "美莉艾拉 天使空降隊/美花莉",
-      "kr": null
+      "kr": "미리엘라 천사 공정대/미카리"
     },
     "english_name": "Miriella Angel Paratroopers/Mikari",
     "nationality": 118,
@@ -290998,7 +290998,7 @@
       "en": "Miriella Angel Paratroopers/Mikari",
       "jp": "ミリエラ 天使空挺隊/美花莉",
       "tw": "美莉艾拉 天使空降隊/美花莉",
-      "kr": null
+      "kr": "미리엘라 천사 공정대/미카리"
     },
     "english_name": "Miriella Angel Paratroopers/Mikari",
     "nationality": 118,
@@ -291072,7 +291072,7 @@
       "en": "Miriella Angel Paratroopers/Mikari",
       "jp": "ミリエラ 天使空挺隊/美花莉",
       "tw": "美莉艾拉 天使空降隊/美花莉",
-      "kr": null
+      "kr": "미리엘라 천사 공정대/미카리"
     },
     "english_name": "Miriella Angel Paratroopers/Mikari",
     "nationality": 118,

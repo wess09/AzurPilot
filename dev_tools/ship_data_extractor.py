@@ -3,7 +3,7 @@
 从 AzurLaneLuaScripts 仓库的 Lua 脚本中提取舰船数据，生成统一 JSON。
 
 使用 --names-only 时，仅生成 assets/ship/ship_names.json：各服统计表名称加改造皮肤名称，
-通过 name_code 解析名称引用，不更新原有舰船属性，也不收录普通皮肤标题。
+通过 name_code 解析名称引用，不更新原有舰船属性，也不收录普通皮肤标题。保留已有卡面模板引用。
 
 数据来源：
   - {SERVER}/sharecfgdata/ship_data_statistics.lua  → 属性、名称、面板数据
@@ -695,10 +695,11 @@ def main():
     parser.add_argument('--fleet-tech-only', action='store_true', help='仅导出图鉴编号、舰队科技点和属性加成')
     args = parser.parse_args()
 
+    ship_names_path = Path(__file__).resolve().parents[1] / 'assets/ship/ship_names.json'
     if args.output:
         output_path = Path(args.output)
     elif args.names_only:
-        output_path = Path(__file__).resolve().parents[1] / 'assets/ship/ship_names.json'
+        output_path = ship_names_path
     elif args.fleet_tech_only:
         output_path = Path(__file__).resolve().parents[1] / 'assets/ship/fleet_tech.json'
     else:
@@ -718,6 +719,10 @@ def main():
             raise ValueError('不能同时选择两种单独导出模式')
         data = (extract_ship_names(args.lua_repo) if args.names_only else
                 extract_fleet_tech(args.lua_repo) if args.fleet_tech_only else extract_ship_data(args.lua_repo))
+        if args.names_only and ship_names_path.is_file():
+            existing = json.loads(ship_names_path.read_text(encoding='utf-8'))
+            if 'portrait_templates' in existing:
+                data['portrait_templates'] = existing['portrait_templates']
     except Exception:
         import traceback
         traceback.print_exc()

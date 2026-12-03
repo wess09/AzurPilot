@@ -111,6 +111,7 @@ THRESHOLD_GROUPS = {
         2700: 'IslandMineForest.IslandMine.MinCoal',
     },
     'wood': {
+        2800: 'IslandMineForest.IslandForest.MinRaw',
         2801: 'IslandMineForest.IslandForest.MinPractical',
         2802: 'IslandMineForest.IslandForest.MinSelected',
         2803: 'IslandMineForest.IslandForest.MinElegant',
@@ -175,7 +176,7 @@ MANUFACTURE_PRODUCTS = {
     },
     'manufacturing_electronic': {
         'line': 'IslandManufacture.ElectronicProcessing',
-        'products': {'filter_element': 3056, 'ink_cartridge': 3053, 'clock': 3054},
+        'products': {'filter_element': 3056, 'ink_cartridge': 3053, 'clock': 3054, 'battery': 3055},
     },
     'manufacturing_machinery': {
         'line': 'IslandManufacture.Industrial',

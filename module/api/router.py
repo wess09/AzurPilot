@@ -81,10 +81,13 @@ class Router:
             'overview.get': Method(p.InstanceParams, lambda x: runtime.overview(x.instance)),
             'dock.report': Method(p.InstanceParams, lambda x: self.dock.report(x.instance), data_channel=True),
             'dock.importLegacy': Method(p.RevisionParams, lambda x: self.dock.import_legacy(x.instance, x.revision), True),
-            'dock.configure': Method(p.DockConfigureParams, lambda x: self.dock.configure(x.instance, x.min_level, x.max_level), True),
+            'dock.configure': Method(p.DockConfigureParams, lambda x: self.dock.configure(
+                x.instance, x.min_level, x.max_level, scan_attributes=x.scan_attributes,
+                scan_skills=x.scan_skills, overwrite_scan=x.overwrite_scan), True),
             'dock.patch': Method(p.DockPatchParams, lambda x: self.dock.patch(x.instance, x.revision, [change.model_dump(exclude_unset=True) for change in x.changes]), True),
             'dock.stageImport': Method(p.DockStageImportParams, lambda x: self.dock.stage_import(x.instance, x.revision, [ship.model_dump(exclude_unset=True) for ship in x.ships]), True),
             'dock.review': Method(p.DockReviewParams, lambda x: self.dock.review(x.instance, x.revision, x.pending_revision, [decision.model_dump(exclude_unset=True) for decision in x.decisions]), True),
+            'dock.applyPending': Method(p.DockPendingParams, lambda x: self.dock.apply_pending(x.instance, x.revision, x.pending_revision), True),
             'mind.catalog': Method(p.InstanceParams, lambda x: self.mind.catalog(x.instance), data_channel=True),
             'fleetTech.catalog': Method(p.InstanceParams, lambda x: self.fleet_tech.catalog(x.instance), data_channel=True),
             'fleetTech.report': Method(p.InstanceParams, lambda x: self.fleet_tech.report(x.instance), data_channel=True),
@@ -276,7 +279,7 @@ class Router:
         result = report(self.configs, params.instance, params.category, params.month,
                         params.days, params.period, research_series=params.series,
                         research_scope=params.scope, loot_task=params.task,
-                        include_series=params.include_series)
+                        include_series=params.include_series, storage_item=params.storage_item)
         # 标签保持中文（前端按中文名查图标）；物品名、任务名的译名随报表附带，固定文案由前端翻译。
         return {**result, **compact_axis(result.get('series') or []), 'glossary': build_glossary(report_texts(result))}
 

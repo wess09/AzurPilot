@@ -54,6 +54,7 @@ export function matches(row: Row, filters: Record<string, string[]>, query: stri
     ...(row.owned === true ? ['owned'] : []),
     ...(row.lv120 === true ? ['lv120'] : row.owned === true && row.lv120 === false ? ['unfinished'] : []),
     ...(row.full_star === false ? ['missingStar'] : []),
+    ...(row.owned && !row.full_star ? ['ownedMissingStar'] : []),
     ...(row.awakening_pending ? ['awakening_pending'] : []),
     ...(row.lv120 === false && !row.awakening_pending ? ['notTrained120'] : []),
     ...(row.lv120 === false ? ['missing120'] : []),

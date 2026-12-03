@@ -221,6 +221,8 @@ button:focus-visible, a:focus-visible, summary:focus-visible {outline-color: var
   padding: 0 var(--instance-tab-edge, 8px);
 }
 .instance-tabs::-webkit-scrollbar {display: none}
+.instance-tabs-track {position: relative; flex-shrink: 0; height: 100%; overflow-anchor: none}
+.instance-tabs-track > button {position: absolute; left: 0; top: 50%; translate: 0 -50%}
 
 /* 标签与加号共用的骨架：同高、同一条左边线、同样的悬停过渡。
    标签自己不画边框：轮廓由底色的边缘给出，于是下侧两只「脚」与标签连成一片 */

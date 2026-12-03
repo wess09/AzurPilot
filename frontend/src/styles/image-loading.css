@@ -1,0 +1,2 @@
+/* All image entrances use the shared motion tokens; the load handler also covers cached images. */
+img[data-image-state=loading] { opacity: 0; }

@@ -25,6 +25,7 @@ import { usePageRead } from '../app/usePageRead'
 import { ErrorBox, Panel, PanelHeading } from '../components/ui'
 import { Button } from '../components/ui/button'
 import { LoadBoundary } from '../components/ui/load-boundary'
+import {FleetVirtualList} from '../pages/FleetVirtualViews'
 import { pairCopy } from './i18n'
 import './pairing.css'
 
@@ -305,7 +306,7 @@ export function PairingPanel({ ready }: { ready: boolean }) {
           </div>
         ) : (
           <div className="pairing-clients-list">
-            {clients.map((item, index) => (
+            <FleetVirtualList items={clients} getKey={item => item.id} label={copy.devices} rowHeight={70} gap={8} renderItem={(item, index) => (
               <div className="pairing-device-item" key={item.id}>
                 <div className="pairing-device-icon-wrap">
                   <Smartphone size={18} />
@@ -338,7 +339,7 @@ export function PairingPanel({ ready }: { ready: boolean }) {
                   </button>
                 </div>
               </div>
-            ))}
+            )}/>
           </div>
         )}
         </LoadBoundary>

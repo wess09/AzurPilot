@@ -14,6 +14,7 @@ import numpy as np
 
 import module.config.server as server
 
+_import_server = server.server
 server.server = 'en'
 
 from module.base.button import Button
@@ -23,6 +24,8 @@ from module.island.island import Island
 from module.island.island_mine_forest import IslandMineForest
 import module.island_mine_forest.assets as assets
 from module.island_planner import settings_map
+
+server.server = _import_server
 
 FIXTURES = Path(__file__).parent / 'fixtures' / 'island_mine_en'
 ORES = ['COPPER', 'ALUMINIUM', 'IRON', 'SULPHUR', 'SILVER']
@@ -115,6 +118,9 @@ class CoalSettingsTest(unittest.TestCase):
                 self.assertEqual(path, f'IslandMineForest.IslandMine.Min{name}')
                 self.assertTrue(hasattr(GeneratedConfig, f'IslandMine_Min{name}'))
         self.assertEqual(GeneratedConfig.IslandMine_MinCoal, 0)
+        mine = object.__new__(IslandMineForest)
+        mine.config = SimpleNamespace(IslandMine_MinCoal=96)
+        self.assertEqual(mine._get_threshold('Coal'), 96)
 
 
 if __name__ == '__main__':

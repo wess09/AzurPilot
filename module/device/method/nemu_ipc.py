@@ -12,6 +12,7 @@ import os
 import re
 import sys
 from functools import partial
+from pathlib import Path
 
 import cv2
 import numpy as np
@@ -266,6 +267,15 @@ class NemuIpcImpl:
         self.width = 0
         self.height = 0
 
+    @classmethod
+    def installation_folder(cls, executable, instance_id):
+        # 便携版的设备进程可能在 nx_device/<版本>/shell，vms 在更上层。
+        path = Path(executable).resolve()
+        for folder in path.parents:
+            if cls.detect_version(folder, instance_id):
+                return str(folder)
+        return str(path.parent.parent)
+
     @staticmethod
     def detect_version(nemu_folder: str, instance_id: int):
         """
@@ -506,9 +516,9 @@ class NemuIpc(Platform):
         """
         # 优先使用已有设置
         if self.config.EmulatorInfo_path:
-            folder = os.path.abspath(os.path.join(self.config.EmulatorInfo_path, '../../'))
             index = NemuIpcImpl.serial_to_id(self.serial)
             if index is not None:
+                folder = NemuIpcImpl.installation_folder(self.config.EmulatorInfo_path, index)
                 try:
                     return NemuIpcImpl(
                         nemu_folder=folder,
@@ -600,7 +610,7 @@ class NemuIpc(Platform):
         if self.config.EmulatorInfo_path:
             index = NemuIpcImpl.serial_to_id(self.serial)
             if index is not None:
-                folder = os.path.abspath(os.path.join(self.config.EmulatorInfo_path, '../../'))
+                folder = NemuIpcImpl.installation_folder(self.config.EmulatorInfo_path, index)
                 # 实例目录名含版本号（MuMuPlayer-15.0-0 / MuMuPlayer-12.0-1），不能硬编码 12.0
                 version = NemuIpcImpl.detect_version(folder, index) or '12.0'
                 file = os.path.abspath(os.path.join(

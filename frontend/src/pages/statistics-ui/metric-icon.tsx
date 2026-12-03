@@ -3,6 +3,7 @@
  *
  * 从 Statistics.tsx 拆分而来。
  */
+import {RemoteImage} from '../../components/RemoteImage'
 import {
   Award,
   Calculator,
@@ -97,7 +98,7 @@ export function metricIcon(item: {label: string; icon?: string}) {
   const custom = item.icon ? resolveIcon(item.icon) : undefined
   const webp = custom?.src ?? getMetricWebp(item.label)
   const Icon = !webp ? getMetricIcon(item.label) : undefined
-  if (webp) return <span className="summary-metric-icon summary-metric-icon-webp" aria-hidden="true"><img src={webp} alt="" width={48} height={48} draggable={false}/></span>
+  if (webp) return <span className="summary-metric-icon summary-metric-icon-webp" aria-hidden="true"><RemoteImage src={webp} alt="" width={48} height={48} draggable={false}/></span>
   if (Icon) return <span className="summary-metric-icon" aria-hidden="true"><Icon size={18} strokeWidth={1.8}/></span>
   return null
 }

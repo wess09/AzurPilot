@@ -285,7 +285,7 @@ class DigitCounter(Ocr):
         result = result.replace('B', '8')
         return result
 
-    def ocr(self, image, direct_ocr=False):
+    def ocr(self, image, direct_ocr=False, *, clamp=True):
         """识别计数器格式的数字，如 `14/15`，返回当前值、剩余值和总数。
 
         注意：DigitCounter 仅支持对单个按钮区域执行 OCR。
@@ -293,6 +293,7 @@ class DigitCounter(Ocr):
         Args:
             image: 输入图像。
             direct_ocr (bool): 为 True 时跳过区域裁剪，直接对整图预处理。
+            clamp (bool): 是否把当前数量上限卡死在总容量内；设为 False 时可保留超容读数（如 610/600）。
 
         Returns:
             tuple[int, int, int]: 三元组 (current, remain, total)，分别为当前值、剩余值和总数。
@@ -304,7 +305,8 @@ class DigitCounter(Ocr):
         if result:
             result = [int(s) for s in result.groups()]
             current, total = int(result[0]), int(result[1])
-            current = min(current, total)
+            if clamp:
+                current = min(current, total)
             return current, total - current, total
         else:
             logger.warning(f'[OCR] 意外的OCR结果: {result_list}')

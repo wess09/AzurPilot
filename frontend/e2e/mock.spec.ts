@@ -5,6 +5,8 @@
 import {routeRpc} from './rpc-route'
 import { expect, test } from '@playwright/test'
 import { readFileSync } from 'node:fs'
+import {cardKey, defaultStatisticsLayout, LAYOUT_KEY, setTableDisplay} from '../src/app/statisticsLayout'
+import type {Instance} from '../src/api/types'
 
 test('换船常用候补可保存，保留舰队来源且手机布局不溢出', async ({page}) => {
   await page.addInitScript(() => localStorage.setItem('azurpilot.language', 'zh-CN'))
@@ -890,6 +892,46 @@ test('统计切换分类后丢弃旧响应和旧刷新回调', async ({page}) =>
   await expect(page.getByText('出击消耗', {exact: true})).toHaveCount(0)
 })
 
+test('统计明细全部显示时只挂载附近行，简洁模式和搜索仍可用', async ({page}) => {
+  const title = '长明细样本'
+  const key = cardKey('commission', `table:${title}`)
+  const layout = setTableDisplay(defaultStatisticsLayout(), key, {rows: 0})
+  await page.addInitScript(({key, layout}) => {
+    if (location.protocol !== 'http:') return
+    localStorage.setItem('azurpilot.language', 'zh-CN')
+    localStorage.setItem('azurpilot.statistics', JSON.stringify({category: 'commission'}))
+    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(layout))
+  }, {key: LAYOUT_KEY, layout})
+  await routeRpc(page, client => {
+    const server = client.connectToServer()
+    client.onMessage(message => {
+      const request = JSON.parse(message)
+      if (request.method !== 'statistics.report' || request.params.category !== 'commission') {server.send(message); return}
+      const result = {instance: 'demo-main', category: 'commission', month: '', metrics: [], series: [], notes: [],
+        tables: [{title, columns: ['记录', '石油'], rows: Array.from({length: 800}, (_, index) => [`记录 ${index + 1}`, index + 1])}]}
+      client.send(JSON.stringify({v: 1, type: 'response', id: request.id, ok: true, result}))
+    })
+    server.onMessage(message => client.send(message))
+  })
+  await page.goto('/#/i/demo-main/statistics')
+  const table = page.getByRole('region', {name: title, exact: true})
+  await expect(table.getByRole('table')).toHaveAttribute('aria-rowcount', '801')
+  expect(await table.locator('tbody tr[data-index]').count()).toBeLessThan(30)
+  await table.scrollIntoViewIfNeeded()
+  await table.evaluate(element => {element.scrollTop = element.scrollHeight})
+  await expect(table.getByText('记录 800', {exact: true})).toBeInViewport()
+
+  await page.evaluate(({key, next}) => localStorage.setItem(key, JSON.stringify(next)),
+    {key: LAYOUT_KEY, next: setTableDisplay(layout, key, {plain: true})})
+  await page.reload()
+  const compact = page.getByRole('region', {name: title, exact: true})
+  await expect(compact).toHaveAttribute('data-item-count', '800')
+  expect(await compact.locator('.table-line').count()).toBeLessThan(40)
+  await page.getByRole('textbox', {name: `搜索${title}`}).fill('记录 800')
+  await expect(page.locator('.table-line')).toHaveCount(1)
+  await expect(page.locator('.table-line')).toContainText('记录 800')
+})
+
 test('大世界掉落缺图回退领奖模板并显示月度Boss筛选', async ({page}) => {
   await page.emulateMedia({reducedMotion: 'reduce'})
   await page.addInitScript(() => {
@@ -922,11 +964,13 @@ test('仓库统计显示快照且刷新不会启动游戏扫描', async ({page})
     localStorage.setItem('azurpilot.statistics', JSON.stringify({category: 'storage'}))
   })
   await page.goto('/#/i/demo-main/statistics')
-  const table = page.locator('.statistics-table').filter({has: page.getByRole('heading', {name: '仓库物品', exact: true})})
+  const table = page.locator('.storage-inventory')
   await expect(table).toBeVisible()
-  await expect(table.locator('tbody tr')).toHaveCount(25)
-  await expect(table.getByRole('row').filter({hasText: '特装型突破部件'})).toContainText('153')
-  await expect(table.getByRole('row').filter({hasText: '心智单元II'})).toContainText('1,204')
+  await table.locator('.inventory-record-filters > summary').click()
+  await table.locator('.ft-filter-row').filter({has: page.getByText('显示范围', {exact: true})}).getByRole('button', {name: '全部', exact: true}).click()
+  await expect(table.locator('.inventory-item')).toHaveCount(25)
+  await expect(table.locator('.inventory-item').filter({hasText: '特装型突破部件'})).toContainText('153')
+  await expect(table.locator('.inventory-item').filter({hasText: '心智单元II'})).toContainText('1,204')
   await expect.poll(() => table.locator('img').evaluateAll(images => images.length > 0 && images.every(image => (image as HTMLImageElement).complete && (image as HTMLImageElement).naturalWidth > 0))).toBe(true)
   await page.getByRole('button', {name: '刷新统计', exact: true}).first().click()
   expect(requests.filter(method => method === 'tasks.run')).toHaveLength(0)
@@ -939,12 +983,49 @@ test('仓库统计显示快照且刷新不会启动游戏扫描', async ({page})
   await expect(table).toBeVisible()
   await page.goto('/#/i/demo-alt/statistics')
   await expect(table).toBeVisible()
-  await expect(table.getByRole('cell', {name: '未扫描', exact: true})).toHaveCount(25)
-  await expect(table.getByRole('cell', {name: '—', exact: true})).toHaveCount(25)
+  await expect(table.locator('.inventory-item')).toHaveCount(25)
+  await expect(table.locator('.inventory-quantity')).toHaveText(Array(25).fill('未扫描'))
 })
 
-test('仓库趋势复用时间窗口、物品选择和原始记录', async ({page}) => {
-  await page.setViewportSize({width: 1731, height: 1547})
+test('仓库按类别多选并清理旧物品筛选，按实例记忆', async ({page}) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('azurpilot.language', 'zh-CN')
+    localStorage.setItem('azurpilot.statistics', JSON.stringify({category: 'storage'}))
+    if (!localStorage.getItem('azurpilot.fleet-view.v1.demo-main.storage.filters')) {
+      localStorage.setItem('azurpilot.fleet-view.v1.demo-main.storage.filters', JSON.stringify({
+        scope: ['owned'], display: ['hideGifts'], items: ['storage:templates/TEMPLATE_COGNITIVE_CHIP'],
+      }))
+    }
+  })
+  await page.goto('/#/i/demo-main/statistics')
+  const inventory = page.locator('.storage-inventory')
+  await inventory.locator('.inventory-record-filters > summary').click()
+  await expect(inventory.locator('.ft-filter-row')).toHaveCount(2)
+  await expect(inventory.getByText('隐藏情人节礼物', {exact: true})).toHaveCount(0)
+  await expect(inventory.getByText('物品筛选', {exact: true})).toHaveCount(0)
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('azurpilot.fleet-view.v1.demo-main.storage.filters')!))).toEqual({category: [], scope: ['owned']})
+  const row = inventory.locator('.ft-filter-row').filter({has: page.getByText('分类', {exact: true})})
+  await row.getByRole('button', {name: '心智单元', exact: true}).click()
+  await row.getByRole('button', {name: '强化部件', exact: true}).click()
+  await expect(inventory.locator('.inventory-item')).toHaveCount(7)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await page.reload()
+  await expect(inventory.locator('.inventory-item')).toHaveCount(7)
+  await expect(row.getByRole('button', {name: '心智单元', exact: true})).toHaveAttribute('aria-pressed', 'true')
+  await row.getByRole('button', {name: '心智单元', exact: true}).click()
+  await expect(inventory.locator('.inventory-item')).toHaveCount(5)
+  await row.getByRole('button', {name: '心智单元', exact: true}).click()
+  await page.goto('/#/i/demo-alt/statistics')
+  await expect(inventory.locator('.inventory-item')).toHaveCount(25)
+  await page.goto('/#/i/demo-main/statistics')
+  await expect(inventory.locator('.inventory-item')).toHaveCount(7)
+  await row.getByRole('button', {name: '全部', exact: true}).click()
+  await expect(row.getByRole('button', {name: '心智单元', exact: true})).toHaveAttribute('aria-pressed', 'false')
+  await inventory.getByRole('button', {name: '清除筛选', exact: true}).click()
+  await expect(inventory.locator('.inventory-item')).toHaveCount(25)
+})
+
+test('仓库物品弹窗按需显示独立趋势和历史记录', async ({page}) => {
   const requests: Array<{method: string, params: Record<string, unknown>}> = []
   page.on('websocket', socket => socket.on('framesent', event => {
     const payload = JSON.parse(String(event.payload))
@@ -953,30 +1034,47 @@ test('仓库趋势复用时间窗口、物品选择和原始记录', async ({pag
   await page.emulateMedia({reducedMotion: 'reduce'})
   await page.addInitScript(() => {
     localStorage.setItem('azurpilot.theme', 'light')
-    localStorage.setItem('azurpilot.statistics', JSON.stringify({category: 'storage', days: 7}))
+    localStorage.setItem('azurpilot.statistics', JSON.stringify({category: 'storage', days: 7, period: 'day'}))
   })
   await page.goto('/#/i/demo-main/statistics')
-  const chart = page.locator('.statistics-chart')
-  await expect(chart.locator('.stat-chip')).toHaveCount(25)
-  await expect.poll(() => chart.locator('.stat-chip img').evaluateAll(images => images.length === 25 && images.every(image => (image as HTMLImageElement).complete && (image as HTMLImageElement).naturalWidth > 0))).toBe(true)
-  await chart.getByRole('button', {name: '心智单元II', exact: true}).dblclick()
+  const inventory = page.locator('.storage-inventory')
+  await expect(inventory).toBeVisible()
+  await expect(page.locator('[data-card-key="storage:chart"], [data-card-key="storage:raw"]')).toHaveCount(0)
+  expect(requests.filter(request => request.method === 'statistics.report').every(request => request.params.include_series === false)).toBe(true)
+  await inventory.locator('.inventory-item').filter({has: page.getByText('心智单元II', {exact: true})}).click()
+  const dialog = page.getByRole('dialog', {name: '心智单元II', exact: true})
+  await expect(dialog).toBeVisible()
+  const chart = dialog.locator('.statistics-chart')
+  await expect(chart.getByRole('heading', {name: '库存变化趋势', exact: true})).toBeVisible()
   await expect(chart.getByRole('img', {name: '心智单元II交互趋势图', exact: true})).toBeVisible()
-  const raw = page.locator('.statistics-table').filter({has: page.getByRole('heading', {name: '心智单元II原始记录', exact: true})})
+  await expect(chart.locator('.stat-chip')).toHaveCount(0)
+  const raw = dialog.locator('.statistics-table')
+  await expect(raw.getByRole('heading', {name: '历史记录', exact: true})).toBeVisible()
   await expect(raw.locator('tbody tr')).toHaveCount(3)
   await expect(raw.locator('tbody tr').first()).toContainText('1,204')
-  await expect(chart.getByRole('combobox', {name: '图表类型', exact: true})).toContainText('折线')
-  await expect(chart.getByRole('combobox', {name: '采样粒度', exact: true})).toContainText('每次记录')
-  await page.getByRole('combobox', {name: '统计天数', exact: true}).first().click()
+  const firstIcon = requests.filter(request => request.params.storage_item).at(-1)?.params.storage_item
+  expect(firstIcon).toBeTruthy()
+  await dialog.getByRole('combobox', {name: '统计天数', exact: true}).click()
   await page.getByRole('option', {name: '最近 30 天', exact: true}).click()
   await expect(raw.locator('tbody tr')).toHaveCount(4)
-  await expect.poll(() => requests.filter(request => request.method === 'statistics.report').at(-1)?.params.days).toBe(30)
+  await expect.poll(() => requests.filter(request => request.params.storage_item).at(-1)?.params.days).toBe(30)
   const firstTime = await raw.locator('tbody tr').first().locator('td').first().innerText()
   await chart.getByLabel('起始时间', {exact: true}).fill(firstTime.replace(' ', 'T').slice(0, 16))
   await expect(raw.locator('tbody tr')).toHaveCount(1)
   await chart.getByRole('button', {name: '全部时间', exact: true}).click()
   await expect(raw.locator('tbody tr')).toHaveCount(4)
-  await page.getByRole('heading', {name: '资源统计', exact: true}).scrollIntoViewIfNeeded()
-  await page.screenshot({path: test.info().outputPath('storage-trends.png'), fullPage: true})
+  await page.screenshot({path: test.info().outputPath('storage-item-history.png')})
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await inventory.locator('.inventory-item').filter({has: page.getByText('心智单元', {exact: true})}).click()
+  const chips = page.getByRole('dialog', {name: '心智单元', exact: true})
+  await expect(chips.locator('.statistics-table tbody tr').first()).toContainText('32,791')
+  expect(requests.filter(request => request.params.storage_item).at(-1)?.params.storage_item).not.toBe(firstIcon)
+  await page.keyboard.press('Escape')
+  await page.goto('/#/i/demo-alt/statistics')
+  await inventory.locator('.inventory-item').filter({has: page.getByText('心智单元', {exact: true})}).click()
+  await expect(page.getByRole('dialog').locator('.statistics-table tbody tr')).toHaveCount(0)
+  await expect(page.getByRole('dialog').getByText('暂无符合条件的记录。', {exact: true})).toBeVisible()
   expect(requests.some(request => request.method === 'tasks.run')).toBe(false)
 })
 
@@ -1351,6 +1449,47 @@ test('标签切换实例、创建入口与实例隔离', async ({page}) => {
   await expect(serial).toBeVisible()
 })
 
+test('大量实例时仅挂载附近标签和卡片，深链与切换仍可用', async ({page}) => {
+  const expand = (instances: Instance[]) => {
+    const alt = instances.find(item => item.name === 'demo-alt')!
+    const main = instances.find(item => item.name === 'demo-main')!
+    return [alt, ...Array.from({length: 98}, (_, index) => ({...alt, name: `instance-${index + 1}`})), main]
+  }
+  await routeRpc(page, client => {
+    const server = client.connectToServer()
+    const ids = new Set<string>()
+    client.onMessage(message => {
+      const request = JSON.parse(message)
+      if (request.method === 'instances.list') ids.add(request.id)
+      server.send(message)
+    })
+    server.onMessage(message => {
+      const response = JSON.parse(message)
+      if (ids.delete(response.id) && response.ok) {
+        response.result = expand(response.result)
+        client.send(JSON.stringify(response))
+      } else if (response.type === 'event' && response.topic === 'instances') {
+        client.send(JSON.stringify({...response, data: expand(response.data)}))
+      } else client.send(message)
+    })
+  })
+  await page.goto('/#/i/demo-main/task/Alas')
+  const tabs = page.getByRole('tablist', {name: '实例分页'})
+  const active = tabs.getByRole('tab', {name: 'demo-main', exact: true})
+  await expect(active).toBeInViewport()
+  await expect(active).toHaveAttribute('aria-selected', 'true')
+  expect(await tabs.getByRole('tab').count()).toBeLessThan(25)
+  await expect(tabs.getByRole('button', {name: '创建实例', exact: true})).toHaveCount(1)
+  await tabs.evaluate(element => {element.scrollLeft = 0})
+  await tabs.getByRole('tab', {name: 'demo-alt', exact: true}).click()
+  await expect(page).toHaveURL(/demo-alt\/task\/Alas/)
+
+  await page.goto('/#/configs')
+  const grid = page.locator('[data-item-count="100"]')
+  await expect(grid.locator('.config-card').first()).toBeVisible()
+  expect(await grid.locator('.config-card').count()).toBeLessThan(30)
+})
+
 test('配置字体、多行输入与 YAML 编辑实时保存及主题颜色', async ({page}) => {
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
@@ -1718,10 +1857,18 @@ test('Logo 旁更新提示、完整提交分页、获取和应用更新', async 
   await page.goto('/#/updater')
   await expect(page.getByRole('heading', {name: /^更新器/})).toBeVisible()
   await expect(page.locator('.head-card')).toHaveCount(2)
-  await expect(page.locator('.commit-row')).toHaveCount(50)
+  const commits = page.locator('.commit-list [data-item-count]')
+  await expect(commits).toHaveAttribute('data-item-count', '50')
+  await expect.poll(() => commits.locator('.commit-row').count()).toBeLessThan(20)
   await expect(page.locator('.commit-ref')).toHaveCount(2)
   await page.getByText('展开详情', {exact: true}).click()
   await expect(page.locator('.commit-detail pre')).toContainText('统一全局设置和更新入口')
+  await commits.focus()
+  await commits.press('End')
+  await expect.poll(() => commits.evaluate(element => element.scrollTop)).toBeGreaterThan(0)
+  await expect(commits.locator('[data-index="49"]')).toBeInViewport()
+  await commits.press('Home')
+  await expect(commits.locator('[data-index="0"] details')).toHaveAttribute('open', '')
   await page.screenshot({path: 'test-results/updater-desktop.png', fullPage: true})
   await page.getByRole('button', {name: '下一页'}).click()
   await expect(page.locator('.commit-pagination')).toContainText('51–100 / 123')
@@ -2041,4 +2188,91 @@ test('舰队科技直达路由刷新保持科技标签', async ({page}) => {
   await expect(page.locator('.fleet-technology table')).toBeVisible()
   await page.reload()
   await expect(page.getByRole('tab', {name: '舰队科技', exact: true})).toHaveAttribute('aria-selected', 'true')
+})
+
+test('任务优先级调整支持多语言名称、块状拖拽、末项快速置顶与持久化保存', async ({page}) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('azurpilot.theme', 'light')
+  })
+  await page.evaluate(() => localStorage.setItem('azurpilot.language', 'zh-CN')).catch(() => {})
+  await page.goto('/#/i/demo-main/task/General')
+  const editor = page.locator('#General\\.YukikazeTaskManager\\.TaskPriorityAdjustment')
+  await editor.scrollIntoViewIfNeeded()
+  await expect(editor).toBeVisible()
+
+  const items = editor.locator('li[data-task]')
+  const totalCount = await items.count()
+  expect(totalCount).toBeGreaterThanOrEqual(75)
+
+  // 验证简体中文显示对应专属任务名（而非英文代码）
+  await expect(items.first().locator('.task-priority-name')).toHaveText('重启设置')
+  const lastTaskId = await items.last().getAttribute('data-task')
+  expect(lastTaskId).toBeTruthy()
+
+  // 将最后一个任务滚入视口，并直接拖动到顶部「置顶」投放区，验证长列表从最后一个拖到第一个简便顺畅
+  await editor.getByRole('button', {name: '滚到底部', exact: true}).click()
+  const lastItem = editor.locator(`li[data-task="${lastTaskId}"]`)
+  await expect(lastItem).toBeVisible()
+  const handleBox = (await lastItem.locator('.task-priority-handle').boundingBox())!
+  await page.mouse.move(handleBox.x + handleBox.width / 2, handleBox.y + handleBox.height / 2)
+  await page.mouse.down()
+  const topDropZone = editor.locator('[data-quick-drop="top"]')
+  await expect(topDropZone).toBeVisible()
+  const dropBox = (await topDropZone.boundingBox())!
+  await page.mouse.move(dropBox.x + dropBox.width / 2, dropBox.y + dropBox.height / 2, {steps: 6})
+  await expect(topDropZone).toHaveClass(/is-active/)
+  await page.mouse.up()
+
+  await expect(items.first()).toHaveAttribute('data-task', lastTaskId!)
+  await expect.poll(() => items.nth(1).evaluate(el => el.getAnimations().length)).toBe(0)
+
+  // 再测试相邻块状拖动：将当前第 2 项拖到第 1 项上方
+  const secondTaskId = await items.nth(1).getAttribute('data-task')
+  const secondBox = (await items.nth(1).locator('.task-priority-handle').boundingBox())!
+  const firstBox = (await items.nth(0).boundingBox())!
+  await page.mouse.move(secondBox.x + secondBox.width / 2, secondBox.y + secondBox.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(firstBox.x + 60, firstBox.y + 4, {steps: 6})
+  await page.mouse.up()
+  await expect(items.first()).toHaveAttribute('data-task', secondTaskId!)
+  await editor.screenshot({path: test.info().outputPath('task-priority-desktop-light.png'), animations: 'disabled'})
+
+  // 刷新页面验证配置已通过 config.patch 持久化保存
+  await page.reload()
+  await expect(editor).toBeVisible()
+  await expect(items.first()).toHaveAttribute('data-task', secondTaskId!)
+  await expect(items.nth(1)).toHaveAttribute('data-task', lastTaskId!)
+
+  // 切换界面语言到英语和日语，验证任务名称切换为对应语言的专属名称
+  await page.goto('/#/interface')
+  const langSelect = page.getByRole('combobox', {name: '界面语言', exact: true})
+  await langSelect.click()
+  await page.getByRole('option', {name: 'English', exact: true}).click()
+  await page.goto('/#/i/demo-main/task/General')
+  await expect(editor.locator('li[data-task="Commission"] .task-priority-name')).toHaveText('Commission')
+
+  await page.goto('/#/interface')
+  await page.getByRole('combobox', {name: 'Interface language', exact: true}).click()
+  await page.getByRole('option', {name: '日本語', exact: true}).click()
+  await page.goto('/#/i/demo-main/task/General')
+  await expect(editor.locator('li[data-task="Restart"] .task-priority-name')).toHaveText('再起動設定')
+
+  await page.goto('/#/interface')
+  await page.getByRole('combobox', {name: '表示言語', exact: true}).click()
+  await page.getByRole('option', {name: '简体中文', exact: true}).click()
+  await page.goto('/#/i/demo-main/task/General')
+
+  // 深色主题截图检查
+  await page.evaluate(() => {document.documentElement.dataset.theme = 'dark'})
+  await editor.screenshot({path: test.info().outputPath('task-priority-desktop-dark.png'), animations: 'disabled'})
+  await page.evaluate(() => {document.documentElement.dataset.theme = 'light'})
+
+  // 恢复默认并验证移动端窄屏无横向溢出
+  await editor.getByRole('button', {name: '恢复默认', exact: true}).click()
+  await expect(items.first()).toHaveAttribute('data-task', 'Restart')
+
+  await page.setViewportSize({width: 390, height: 844})
+  await editor.scrollIntoViewIfNeeded()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  await editor.screenshot({path: test.info().outputPath('task-priority-mobile.png'), animations: 'disabled'})
 })

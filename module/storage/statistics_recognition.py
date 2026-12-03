@@ -10,7 +10,6 @@ import cv2
 import numpy as np
 
 from module.base.utils import extract_white_letters, load_image
-from module.logger import logger
 from module.statistics.amount_digits import DigitTemplates
 from module.storage.amount_glyphs import StorageAmountGlyphs, native_glyph
 
@@ -19,6 +18,7 @@ CATALOG = ROOT / 'assets/stats/storage_items/catalog.json'
 # 列表停在行间时，首个完整卡框可能从顶部栏下缘约 50px 开始。
 # 从 40px 起裁剪，既保留该行完整边框，又不把 0–40px 的导航装饰算入网格。
 GRID_AREA = (130, 40, 1235, 637)
+MATERIAL_COLUMNS = (143, 302, 461, 619, 778, 937, 1095)
 
 
 class StorageRecognitionError(ValueError):
@@ -63,7 +63,6 @@ def _skip_card(card, error):
     if card.identifier is not None:
         identifiers += (card.identifier,)
     card.unconfirmed_identifiers = tuple(dict.fromkeys(identifiers))
-    logger.warning(f'仓库物品跳过：{card.identifier or "未知物品"}（位置 {card.area}）：{error}；继续扫描')
 
 
 class StorageCatalog:
@@ -74,21 +73,71 @@ class StorageCatalog:
         data = json.loads(self.path.read_text(encoding='utf-8'))
         self.items = data['items']
         self.servers = data['servers']
+        self.full = data.get('version', 1) >= 2
+        self.tracked_ids = {item['id'] for item in self.items if item.get('templates')}
         self.templates = []
         fingerprint = hashlib.sha256(self.path.read_bytes())
         fingerprint.update((self.path.parent / 'amount_digits.png').read_bytes())
         fingerprint.update((self.path.parent / 'amount_glyphs.png').read_bytes())
         for item in self.items:
+            if self.full and not item.get('templates'):
+                continue
+            background = np.array(item['background'])
             for relative in item['templates']:
                 path = ROOT / relative
                 fingerprint.update(path.read_bytes())
                 image = cv2.resize(load_image(str(path)), (96, 96), interpolation=cv2.INTER_AREA)
-                self.templates.append((item['id'], image[14:70, 14:82].astype(np.float32),
-                                       np.array(item['background'])))
+                self.templates.append((item['id'], image[14:70, 14:82].astype(np.float32), background))
+            if name := item.get('warehouse_template'):
+                from module.storage_item import assets
+                template = getattr(assets, name)
+                fingerprint.update((ROOT / template.file).read_bytes())
+                if detail_name := item.get('detail_template'):
+                    fingerprint.update((ROOT / getattr(assets, detail_name).file).read_bytes())
+                if not self.full:
+                    self.templates.append((item['id'], template.image.astype(np.float32), background))
         self.version = fingerprint.hexdigest()
+
+    @cached_property
+    def materials(self):
+        from module.storage.material_templates import MaterialTemplates
+
+        return MaterialTemplates(self.items)
+
+    @cached_property
+    def aliases(self):
+        return {alias: item['id'] for item in self.items for alias in item.get('aliases', [])}
+
+    def merge_items(self, items):
+        """将旧快照的重复卡面归入当前分组，并累计每个分组的数量。"""
+        definitions = {item['id']: item for item in self.items}
+        merged = {}
+        for item in items:
+            identifier = self.aliases.get(item['id'], item['id'])
+            amount = item['amount']
+            if identifier in merged:
+                previous = merged[identifier]['amount']
+                amount = None if amount is None or previous is None else amount + previous
+            definition = definitions.get(identifier, item)
+            merged[identifier] = dict(id=identifier, name=definition['name'], group=definition['group'], amount=amount)
+        return list(merged.values())
+
+    def merge_timeline(self, rows):
+        """历史趋势使用同一分组，防止模板合并后丢失原有数量。"""
+        result = []
+        for row in rows:
+            items = self.merge_items([dict(id=key, name=key, group='', amount=value)
+                                      for key, value in row.items() if key not in ('ts', 'source')])
+            result.append(dict(ts=row['ts'], source=row['source'], **{item['id']: item['amount'] for item in items}))
+        return result
 
     def _scores(self, icon, context=None, identifier=None):
         """保留原始模板和采样相位；已确认身份时只匹配该物品的变体。"""
+        if self.full:
+            return self.materials.scores(icon, identifier)
+        return self._legacy_scores(icon, context, identifier)
+
+    def _legacy_scores(self, icon, context, identifier=None):
         image = cv2.resize(icon, (96, 96), interpolation=cv2.INTER_AREA)
         color = image[5:13, 5:13].mean(axis=(0, 1))
         candidates = [image]
@@ -117,14 +166,29 @@ class StorageCatalog:
         """模板分数、次优差距与稀有度底色均通过才接受身份。"""
         scores = self._scores(icon, context)
         ranks = sorted(scores.items(), key=lambda entry: entry[1], reverse=True)
-        if not ranks or ranks[0][1] < .78:
+        threshold = .83 if self.full else .78
+        min_margin = .022 if self.full else .035
+        if (self.full and context is not None and len(ranks) > 1
+                and (ranks[0][1] < .90 or ranks[0][1] - ranks[1][1] < min_margin)):
+            scores = self.materials.scores(icon, context=context)
+            ranks = sorted(scores.items(), key=lambda entry: entry[1], reverse=True)
+        if not ranks:
             return None
         first, score = ranks[0]
         margin = score - (ranks[1][1] if len(ranks) > 1 else 0.)
-        if score < .90 or margin < .035:
+        if self.full and .74 <= score < .90 and first in self.tracked_ids and margin >= min_margin:
+            # 彩底物品的动态反光会拉低匹配分，只有旧版模板和底色也唯一命中同一物品时才放行。
+            legacy = self._legacy_scores(icon, context)
+            if legacy.get(first, 0.) >= .90 and legacy[first] - max(
+                    (value for key, value in legacy.items() if key != first), default=0.) >= .035:
+                return first
+        if score < threshold:
+            return None
+        if score < .90 or margin < min_margin:
             raise StorageItemRecognitionError(
                 f'物品身份不确定：候选 {first}，相似度 {score:.3f}，差距 {margin:.3f}',
-                identifiers=[identifier for identifier, score in ranks if score >= .78])
+                identifiers=[identifier for identifier, value in ranks
+                             if value >= (max(threshold, score - min_margin) if self.full else threshold)])
         return first
 
     def verify(self, card, reference):
@@ -132,14 +196,20 @@ class StorageCatalog:
         identifier = reference.identifier
         card.identifier = identifier
         score = self._scores(card.image, card.context, identifier).get(identifier, -1.)
+        if self.full and score < .90 and card.context is not None:
+            score = self.materials.scores(card.image, identifier, context=card.context)[identifier]
+        if self.full and .74 <= score < .90 and identifier in self.tracked_ids:
+            score = self._legacy_scores(card.image, card.context, identifier).get(identifier, score)
         if score < .90:
             raise StorageItemRecognitionError(f'{identifier} 的同页图标变化，相似度 {score:.3f}')
-        card.amount = self.read_amount(card.image)
+        card.amount = self.read_card_amount(card)
         if card.amount != reference.amount:
             raise StorageItemRecognitionError(f'{identifier} 的同页数量不一致：{reference.amount} → {card.amount}')
 
     def is_target_rarity(self, icon):
         """先筛目录中的金/彩底色，紫色等非目标格不执行模板及数量匹配。"""
+        if self.full:
+            return True
         if is_purple(icon):
             return False
         image = cv2.resize(icon, (96, 96), interpolation=cv2.INTER_AREA)
@@ -182,6 +252,23 @@ class StorageCatalog:
                 return candidates[0]
             raise
 
+    def read_card_amount(self, card):
+        """当前格子的数字没认出来时，往上下左右偏移 1~2 像素重新采样，至少两次读数一致才采纳。"""
+        try:
+            return self.read_amount(card.image)
+        except StorageItemRecognitionError:
+            if not self.full or card.context is None:
+                raise
+            amounts = []
+            for y, x in ((2, 1), (2, 3), (1, 2), (3, 2)):
+                try:
+                    amounts.append(self.read_amount(card.context[y:y+128, x:x+128]))
+                except StorageItemRecognitionError:
+                    continue
+            if len(amounts) >= 2 and len(set(amounts)) == 1:
+                return amounts[0]
+            raise
+
     @staticmethod
     def _amount_parts(binary):
         """先确认所有首末位、基线与间距，残缺数量不得进入任何字形兜底。"""
@@ -190,7 +277,8 @@ class StorageCatalog:
         parts = [(label, int(x), int(y), int(width), int(height))
                  for label, (x, y, width, height, area) in enumerate(stats[1:], 1)
                  if area >= 8 and height >= 5]
-        parts.sort(key=lambda part: part[1])
+        # 数字粘连时左边界可能延伸到图标上，按最右边的边缘来找真正的个位数。
+        parts.sort(key=lambda part: part[1] + part[3])
         if not parts:
             raise StorageItemRecognitionError('仓库数量字形无法确认')
         last = parts[-1]
@@ -202,7 +290,17 @@ class StorageCatalog:
             if abs(part[2] + part[4] - baseline) > 2:
                 continue
             gap = selected[-1][1] - part[1] - part[3]
+            # 图标本身的亮边有时会连进数字区域左侧，如果是明显宽于单个数字且超出字高的杂块就剔除，同高度的残缺数字则保留校验。
+            part_top = part[2]
+            part_bottom = part_top + part[4]
+            if (len(selected) >= 2 and part[3] >= 20 and gap >= -1
+                    and (part_top == 0 and part_bottom < baseline
+                         or part_top >= last[2] + 3 and part_bottom > baseline)):
+                break
             if gap > 5:
+                # 正常数字（哪怕粘连）高度也一致，明显扁平且位置偏低的亮块是图标边缘，直接忽略。
+                if last[3] > last[4] and part[3] >= 20 and part_top >= last[2] + 5 and part[4] <= 13:
+                    break
                 if gap < 10:
                     raise StorageItemRecognitionError('仓库数量首位可能残缺')
                 break
@@ -246,7 +344,10 @@ class StorageCatalog:
                 continue
             digit = self.gray_digits.classify(native_glyph(image, x, width, baseline))
             if digit is None:
-                raise StorageAmountGlyphError('仓库灰度数量字形无法确认')
+                mask = (labels[y:y + height, x:x + width] == label).astype(np.uint8)
+                digit, error, margin = self.digits.classify(mask)
+                if not self.digits.confident([(error, margin)]):
+                    raise StorageAmountGlyphError('仓库灰度数量字形无法确认')
             result += str(digit)
         if not result or result.startswith('0'):
             raise StorageItemRecognitionError('仓库数量格式无效')
@@ -265,7 +366,8 @@ class StorageCatalog:
                     else:
                         amounts[card.identifier] = amounts.get(card.identifier, 0) + card.amount
         return [dict(id=item['id'], name=item['name'], group=item['group'],
-                     amount=None if item['id'] in unconfirmed else amounts.get(item['id'])) for item in self.items]
+                     amount=None if item['id'] in unconfirmed else amounts.get(item['id'])) for item in self.items
+                if not self.full or item['id'] in self.tracked_ids or item['id'] in amounts or item['id'] in unconfirmed]
 
 
 def _is_material_rectangle(width, height):
@@ -275,19 +377,21 @@ def _is_material_rectangle(width, height):
 
 def _grid_starts(positions, inner_positions):
     """同一组轮廓优先用内框定位，内框缺失时保留尺寸稍有变化的轮廓。"""
+    # 卡片高亮外框和内框起点最多可相差 6 像素（贴近末页时更明显）。
+    tolerance = 6
     starts = []
     for position in sorted(positions):
-        if not starts or position - starts[-1] > 5:
+        if not starts or position - starts[-1] > tolerance:
             starts.append(position)
     inner_positions = sorted(inner_positions)
     return [
-        next((position for position in inner_positions if start <= position <= start + 5), start)
+        next((position for position in inner_positions if start <= position <= start + tolerance), start)
         for start in starts
     ]
 
 
 
-def detect_rows(image):
+def detect_rows(image, *, single_screen=False, expected_y=None, bottom=False):
     """从方框推导网格，不把物品绑定到固定格子或纵坐标。"""
     if image.shape != (720, 1280, 3):
         raise StorageRecognitionError('仓库统计要求 1280×720 RGB 截图')
@@ -304,13 +408,31 @@ def detect_rows(image):
             if 127 <= width <= 130 and 127 <= height <= 130:
                 inner_rectangles.append(position)
     columns = _grid_starts((x for x, _ in rectangles), (x for x, _ in inner_rectangles))
+    if columns and (single_screen or len(columns) >= 5):
+        # 动画光效或较长的数字可能让边缘检测漏掉个别列，根据标准 7 列坐标补齐后仍会逐格验证边框。
+        offsets = {min(MATERIAL_COLUMNS, key=lambda expected: abs(x - expected)): x for x in columns}
+        if len(offsets) == len(columns) and all(abs(expected - x) <= 6 for expected, x in offsets.items()):
+            columns = [offsets[x] if x in offsets and abs(offsets[x] - x) <= 2 else x
+                       for x in MATERIAL_COLUMNS]
+    if len(columns) == 6:
+        gaps = [(i, (left + right) // 2) for i, (left, right) in enumerate(zip(columns, columns[1:]), 1)
+                if 312 <= right - left <= 322]
+        if len(gaps) == 1:
+            # 若两列之间空出约两倍列距，说明中间列轮廓与图案粘连被漏检，按中点补回后再逐格验边框。
+            index, middle = gaps[0]
+            columns.insert(index, middle)
     if len(columns) != 7 or any(not 156 <= b - a <= 161 for a, b in zip(columns, columns[1:])):
         spacing = ','.join(str(b - a) for a, b in zip(columns, columns[1:]))
         raise StorageRecognitionError(
             f'材料网格列数或间距不完整：检测到 {len(columns)} 列，间距 {spacing or "无"}')
     starts = _grid_starts((y for _, y in rectangles), (y for _, y in inner_rectangles))
+    if expected_y is not None:
+        # 连续拼接一次只取目标行；卡面内部的矩形不能重复成为同一行。
+        starts = sorted(starts, key=lambda y: abs(y - expected_y))[:1]
     rows = []
     for y in starts:
+        if expected_y is not None and abs(y - expected_y) > 18:
+            continue
         # 贴着裁剪下沿的轮廓可能仍有 127px 高，但数量末行已被遮住。
         # 留给下一次滚动读取，不能把这种半格当成仓库末行或识别故障。
         if y - 1 < y0 or y + 133 > y1:
@@ -323,10 +445,12 @@ def detect_rows(image):
         for x in columns:
             # 动画亮点会连通方框，其他格子推导出的格子仍须核对完整边框。
             border = edges[max(0, y - y0):y - y0 + 130, x - x0:x - x0 + 130]
-            present = border.shape == (130, 130) and border[:3].mean() >= 30 and border[-4:].mean() >= 30
+            full_cell = border.shape == (130, 130)
+            top_edge, bottom_edge = (border[:3].mean(), border[-4:].mean()) if full_cell else (0, 0)
+            present = min(top_edge, bottom_edge) >= 30
             if not present:
-                # 末行空格须为连续尾部空位，不能还有被遮住的图标边缘。
-                if border.shape != (130, 130) or border.mean() > 3:
+                # 末行空位可能有背景斜线，卡片仍应有明显的上沿或下沿。
+                if not full_cell or border.mean() > 8 or max(top_edge, bottom_edge) >= 30:
                     raise StorageRecognitionError('材料行被遮挡或边框不完整')
                 empty_started = True
             elif empty_started:
@@ -337,6 +461,15 @@ def detect_rows(image):
         rows.append(row)
     if not rows:
         raise StorageRecognitionError('未找到完整的材料行')
+    if single_screen or bottom:
+        # 根据首行/末行的常规纵坐标，并确认下方不再有下一行边框，以此验证单屏或已到底。
+        first, last = rows[0][0].area[1], rows[-1][0].area[1]
+        next_top = last + 177 - y0
+        anchored = 82 <= first <= 91 if single_screen else 448 <= last <= 458
+        if not anchored or any(
+                edges[next_top - 3:next_top + 3, x - x0:x - x0 + 130].mean() >= 30
+                for x in columns if next_top + 3 <= len(edges)):
+            raise StorageRecognitionError('未能确认完整单屏材料' if single_screen else '未能确认仓库末行和下方空白')
     return rows
 
 
@@ -488,10 +621,11 @@ def _same_calibration_card(left, right):
     return score >= .985
 
 
-def calibrate_scroll(before, after, thumb_delta):
+def calibrate_scroll(before, after, thumb_delta, *, drag_distance=None):
     """以至少五列完整格的唯一位移标定比例，保留单格图像匹配门槛。"""
     if len(before) < 2:
         raise StorageRecognitionError('滚动条标定需要至少两行完整材料')
+    pitch = float(round(np.median([b[0].area[1] - a[0].area[1] for a, b in zip(before, before[1:])])))
     pairs = [(a, b) for a in before for b in after
              if len(a) == len(b) == 7 and all(card.present for card in a + b)]
     offsets = [a[0].area[1] - b[0].area[1] for a, b in pairs
@@ -500,9 +634,11 @@ def calibrate_scroll(before, after, thumb_delta):
         # 整格已能确认位移时保留数量等细节，不能让相同图标排列制造额外歧义。
         offsets = [a[0].area[1] - b[0].area[1] for a, b in pairs
                    if sum(_same_calibration_card(left, right) for left, right in zip(a, b)) >= 5]
+    if offsets and max(offsets) - min(offsets) > 2 and drag_distance is not None:
+        # 整页物品外观数量都相同时可能算出多个行偏移，结合实际拖动距离筛选，但仍要求至少 5 列对齐。
+        offsets = [offset for offset in offsets if abs(offset - drag_distance) < pitch * .4]
     if not offsets or max(offsets) - min(offsets) > 2 or thumb_delta <= 0:
         raise StorageRecognitionError('滚动条距离标定缺少唯一完整重叠行')
-    pitch = float(round(np.median([b[0].area[1] - a[0].area[1] for a, b in zip(before, before[1:])])))
     moved = float(np.median(offsets))
     if not 156 <= pitch <= 190 or not .5 * pitch <= moved <= 2 * pitch:
         raise StorageRecognitionError('滚动条标定的行距或移动距离无效')
@@ -522,7 +658,7 @@ def recognize_rows(image, catalog, *, rows=None, target_only=False):
             try:
                 card.identifier = catalog.identify(card.image, card.context)
                 if card.identifier is not None:
-                    card.amount = catalog.read_amount(card.image)
+                    card.amount = catalog.read_card_amount(card)
                 elif not target_only:
                     # 未登记物品的完整数量只帮助核对同一格，不进入统计或推断其身份。
                     try:

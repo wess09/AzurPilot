@@ -4,6 +4,7 @@
 # 此文件定义了 Device 类，是脚本与设备交互的综合管理入口。
 # 负责整合截图、点击、输入功能，并由于内置了防卡死检测和点击频率控制，能有效提高脚本自动化运行的稳定性。
 import collections
+import re
 from contextlib import contextmanager
 
 import cv2
@@ -25,8 +26,8 @@ from module.device.control import Control, wait_control_interval
 from module.device.input import Input
 from module.device.platform import Platform
 from module.device.screenshot import Screenshot
-from module.exception import (EmulatorNotRunningError, EmulatorOpBusy, GameNotRunningError, GameStuckError,
-                              GameTooManyClickError, RequestHumanTakeover)
+from module.exception import (EmulatorNotRunningError, EmulatorOpBusy, GameLoggedInElsewhereError,
+                              GameNotRunningError, GameStuckError, GameTooManyClickError, RequestHumanTakeover)
 from module.handler.assets import GET_MISSION
 from module.logger import logger
 
@@ -261,44 +262,107 @@ class Device(Screenshot, Control, AppControl, Input):
                     or self.config.Emulator_ControlMethod != 'azurpilot_android':
                 raise RequestHumanTakeover('Android 虚拟屏必须同时选择 azurpilot_android 截图和控制方式')
             return
-        # Hermit 仅允许在 VMOS 上使用
         if self.config.Emulator_ControlMethod == 'Hermit' and not self.is_vmos:
-            logger.warning('[设备-方法] 控制方式Hermit仅允许在VMOS上使用')
-            self.config.Emulator_ControlMethod = 'MaaTouch'
-        if self.config.Emulator_ScreenshotMethod == 'ldopengl' \
-                and self.config.Emulator_ControlMethod == 'minitouch':
-            logger.warning('[设备-方法] 雷电模拟器请使用MaaTouch')
-            self.config.Emulator_ControlMethod = 'MaaTouch'
+            raise RequestHumanTakeover('控制方式 Hermit 仅支持在 VMOS 虚拟机中使用')
+        # 显式选择的后端由其自身初始化；只有选了 auto 才进行截图基准测试。
 
-        # nemu_ipc 和 ldopengl 在非对应模拟器上回退到 auto
-        if self.config.Emulator_ScreenshotMethod == 'nemu_ipc':
-            if not (self.is_emulator and self.is_mumu_family):
-                logger.warning('[设备-方法] 截图方式nemu_ipc仅支持MuMu模拟器，回退到auto')
-                self.config.Emulator_ScreenshotMethod = 'auto'
-        if self.config.Emulator_ScreenshotMethod == 'ldopengl':
-            if not (self.is_emulator and self.is_ldplayer_bluestacks_family):
-                logger.warning('[设备-方法] 截图方式ldopengl仅支持雷电模拟器，回退到auto')
-                self.config.Emulator_ScreenshotMethod = 'auto'
-        if self.config.Emulator_ScreenshotMethod in ['DroidCast', 'DroidCast_raw']:
-            if self.sdk_ver < 23 or self.sdk_ver > 32:
-                logger.warning(
-                    f'[设备-方法] 截图方式{self.config.Emulator_ScreenshotMethod}仅支持Android 6至12，'
-                    f'当前sdk_ver={self.sdk_ver}，回退到auto'
-                )
-                self.config.Emulator_ScreenshotMethod = 'auto'
-        if not IS_WINDOWS and self.config.Emulator_ScreenshotMethod in ['nemu_ipc', 'ldopengl']:
-            logger.warning(f'[设备-方法] 截图方式{self.config.Emulator_ScreenshotMethod}仅支持Windows，'
-                           f'回退到auto')
-            self.config.Emulator_ScreenshotMethod = 'auto'
+    LOGGED_IN_ELSEWHERE_AREA = (400, 290, 880, 400)
+    LOGGED_IN_ELSEWHERE_CJK_KEYWORDS = (
+        '别处登录',
+        '别处登陆',
+        '別處登錄',
+        '別處登入',
+        '其他地方登錄',
+        '其他地方登入',
+        '他の端末',
+        '別の端末',
+        '別端末',
+    )
+    LOGGED_IN_ELSEWHERE_EN_KEYWORDS = (
+        'logged in elsewhere',
+        'logged in on another',
+        'another device',
+    )
 
-        # nemu_ipc 控制不做强制配套，截图与控制通路相互独立，混搭（nemu_ipc 截图 +
-        # MaaTouch/minitouch 控制）完全可用且为推荐形态。
-        # 历史说明：上游 2024-04 曾加入强制配套（2a74c338a），三天后因「慢 PC 上
-        # nemu_ipc 滑动丢步（bad swipes on slow PC，76da1ce13）」注释弃用。本仓库
-        # 短暂恢复过强制联动，实测会静默覆盖用户手动选择的 MaaTouch，故再次取消。
-        # nemu_ipc 控制保留为 ControlMethod 可选项（帮助文本含警告）：其触控走模拟器
-        # 内部 RPC，低性能电脑上滑动易丢步、拖拽易变形，调用偶发挂死会丢失点击；
-        # 是否使用由用户自行决定，出现滑动/拖拽异常时换回 minitouch/MaaTouch 即可。
+    @classmethod
+    def _is_logged_in_elsewhere_text(cls, text):
+        """判断弹窗正文 OCR 文本是否表示账号在别处登录。"""
+        if not text:
+            return False
+        compact = re.sub(r'\s+', '', str(text)).lower()
+        if any(keyword in compact for keyword in cls.LOGGED_IN_ELSEWHERE_CJK_KEYWORDS):
+            return True
+        normalized_en = ' '.join(str(text).lower().split())
+        return any(keyword in normalized_en for keyword in cls.LOGGED_IN_ELSEWHERE_EN_KEYWORDS)
+
+    def _ocr_logged_in_elsewhere_text(self, image):
+        """对单按钮信息弹窗正文区域执行白色文字 OCR。"""
+        import module.config.server as server
+        from module.ocr.ocr import Ocr
+
+        lang_map = {
+            'tw': 'tw',
+            'jp': 'jp',
+            'en': 'ppocr_v6',
+        }
+        lang = lang_map.get(server.server, 'cnocr')
+        ocr = Ocr(
+            self.LOGGED_IN_ELSEWHERE_AREA,
+            lang=lang,
+            letter=(255, 255, 255),
+            threshold=128,
+            name='LOGGED_IN_ELSEWHERE',
+        )
+        ocr.SHOW_LOG = False
+        return ocr.ocr(image)
+
+    def handle_logged_in_elsewhere(self):
+        """检测「您在别处登录」弹窗；开启功能时抛出异常以关闭模拟器并等待重启。
+
+        仅在当前画面出现单按钮信息弹窗（匹配 GET_MISSION）时才执行局部 OCR，
+        常规画面不触发 OCR，不影响截图性能。
+
+        Returns:
+            bool: 未命中或功能未开启时返回 False。
+
+        Raises:
+            GameLoggedInElsewhereError: 确认当前弹窗为别处登录提示时抛出。
+        """
+        if not getattr(self.config, 'EmulatorManagement_LoggedInElsewhereEnable', False):
+            return False
+        if self.image is None or getattr(self.image, 'shape', (0, 0))[:2] != (720, 1280):
+            return False
+
+        timer = self.__dict__.get('_logged_in_elsewhere_ocr_timer')
+        if not GET_MISSION.match(self.image, offset=(30, 30)):
+            if timer is not None:
+                timer.clear()
+            return False
+
+        if timer is not None and timer.started() and not timer.reached():
+            return False
+
+        try:
+            text = self._ocr_logged_in_elsewhere_text(self.image)
+        except Exception as e:
+            logger.warning(f'[设备-别处登录] 弹窗文本 OCR 识别失败，已跳过本次检测: {e}')
+            if timer is None:
+                timer = Timer(1.0)
+                self._logged_in_elsewhere_ocr_timer = timer
+            timer.reset()
+            return False
+
+        if self._is_logged_in_elsewhere_text(text):
+            if timer is not None:
+                timer.clear()
+            logger.warning(f'[设备-别处登录] 检测到别处登录弹窗: {text!r}')
+            raise GameLoggedInElsewhereError(text)
+
+        if timer is None:
+            timer = Timer(1.0)
+            self._logged_in_elsewhere_ocr_timer = timer
+        timer.reset()
+        return False
 
     def handle_night_commission(self, daily_trigger='21:00', threshold=30):
         """
@@ -345,8 +409,11 @@ class Device(Screenshot, Control, AppControl, Input):
             else:
                 raise
 
+        self.handle_logged_in_elsewhere()
+
         if self.handle_night_commission():
             super().screenshot()
+            self.handle_logged_in_elsewhere()
 
         self._check_image_stuck()
         from module.statistics.resource_flow import reward_frame

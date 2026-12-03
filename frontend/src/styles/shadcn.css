@@ -1,6 +1,6 @@
 /* shadcn/ui 接入层：标准安装写法 —— `@import "tailwindcss"` 带出 theme / preflight / utilities，
  * 之后只做一件事：把 shadcn 的语义色变量接到应用主题上
- * 组件的皮 100% 由 shadcn/ui 自己的类名决定，这里不写任何控件样式
+ * 组件外观由 shadcn/ui 的类名决定；同时提供安装所需的默认边框色
  *
  * 变量加 `--sc-` 前缀：应用侧已有 `--accent` / `--border` / `--muted` / `--radius`
  * 等同名变量，直接用 shadcn 默认命名会互相覆盖
@@ -20,6 +20,12 @@
 
 /* 显式声明扫描范围：入口样式在 styles/ 下，组件在上一层 */
 @source '../';
+
+/* Tailwind v4 的 preflight 默认使用 currentColor；shadcn 的 border 类依赖安装时
+   初始化 border-border。与此文件的 preflight 一样保持无层，显式边框工具类仍可覆盖。 */
+*, ::before, ::after, ::backdrop {
+  border-color: var(--sc-border);
+}
 
 @theme inline {
   --color-background: var(--sc-background);

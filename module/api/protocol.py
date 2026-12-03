@@ -4,7 +4,7 @@
 禁止隐式调用任意 Python 方法。
 """
 
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from module.scheduler.models import Mode, ProgramDocument
 
@@ -139,11 +139,41 @@ class DockConfigureParams(InstanceParams):
     """共享扫描范围；跨字段校验由服务在事务内执行。"""
     min_level: int = Field(ge=1, le=125, strict=True)
     max_level: int = Field(ge=1, le=125, strict=True)
+    scan_attributes: StrictBool = None
+    scan_skills: StrictBool = None
+    overwrite_scan: StrictBool = None
 
 
-class DockCardChange(Params):
-    """按物理副本 ID 局部编辑底账；缺失 ID 表示新增。"""
+NonNegativeInt = Annotated[StrictInt, Field(ge=0)]
+SkillLevel = Annotated[StrictInt, Field(ge=1, le=10)]
+
+
+class DockBaseStats(Params):
     model_config = ConfigDict(extra='forbid', strict=True, json_schema_extra=_partial_update_schema)
+    durability: NonNegativeInt = None
+    cannon: NonNegativeInt = None
+    torpedo: NonNegativeInt = None
+    air: NonNegativeInt = None
+    reload: NonNegativeInt = None
+    antiaircraft: NonNegativeInt = None
+    dodge: NonNegativeInt = None
+    antisub: NonNegativeInt = None
+
+
+class DockDetailFields(Params):
+    model_config = ConfigDict(extra='forbid', strict=True, json_schema_extra=_partial_update_schema)
+    affinity: StrictInt | None = Field(default=None, ge=0, le=200)
+    oil: NonNegativeInt | None = None
+    power: NonNegativeInt | None = None
+    skills: list[SkillLevel | None] | None = None
+    base_stats: DockBaseStats | None = None
+    detail_updated_at: StrictStr | None = Field(default=None, min_length=1, max_length=64)
+    stars: NonNegativeInt | None = None
+    max_stars: NonNegativeInt | None = None
+
+
+class DockCardChange(DockDetailFields):
+    """按物理副本 ID 局部编辑底账；缺失 ID 表示新增。"""
     id: StrictInt | None = Field(default=None, ge=1)
     delete: StrictBool = False
     group_type: StrictInt | None = Field(default=None, ge=1)
@@ -163,9 +193,13 @@ class DockPatchParams(InstanceParams):
     changes: list[DockCardChange] = Field(min_length=1, max_length=5000)
 
 
+class DockImportShip(MindShip, DockDetailFields):
+    """舰船 JSON 可以包含扫描详情；保留旧记录的必需身份字段。"""
+
+
 class DockStageImportParams(InstanceParams):
     revision: StrictStr = Field(min_length=64, max_length=64)
-    ships: list[MindShip] = Field(min_length=1, max_length=5000)
+    ships: list[DockImportShip] = Field(min_length=1, max_length=5000)
 
 
 class CultivationParams(InstanceParams):
@@ -181,9 +215,12 @@ class DockReviewDecision(Params):
     ship_id: StrictInt | None = Field(default=None, ge=1)
 
 
-class DockReviewParams(InstanceParams):
+class DockPendingParams(InstanceParams):
     revision: StrictStr = Field(min_length=64, max_length=64)
     pending_revision: StrictStr = Field(min_length=64, max_length=64)
+
+
+class DockReviewParams(DockPendingParams):
     decisions: list[DockReviewDecision] = Field(min_length=1, max_length=10000)
 
 
@@ -327,6 +364,8 @@ class StatisticsReportParams(InstanceParams):
     task: StrictStr | None = Field(default=None, pattern=r'^[a-z][a-z0-9_]{0,40}$')
     # 图表与原始记录都被隐藏时前端传 false，后端跳过序列的查询与构造
     include_series: StrictBool = True
+    # 仓库物品详情：与库存表图标列相同的稳定标识，不按显示名称匹配。
+    storage_item: StrictStr | None = None
 
 
 class ResourceFlowsParams(InstanceParams):

@@ -13,6 +13,7 @@ import { ActionGroup, Empty, Modal, PageTitle, Panel, PanelBody, PanelHeading } 
 import { LoadBoundary } from '../components/ui/load-boundary'
 import { Switch } from './settings-ui/switch'
 import { localeForLanguage, type UiKey } from '../i18n'
+import {FleetVirtualList} from './FleetVirtualViews'
 import './Updater.css'
 
 /** 后端更新状态字符串 → 界面文案键；'run update' 与 apply 共用一条文案。 */
@@ -142,17 +143,22 @@ function CommitList({local, upstream, branch}: {local?: string | null; upstream?
   const {ui, language} = useApp()
   const connection = useConnection()
   const [offset, setOffset] = useState(0)
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({})
   const load = useCallback(() => api.request('updater.commits', {offset, limit: 50}), [offset])
   const {data: history, ready, error, busy, reload} = usePageRead(String(offset), connection === 'ready' && local !== undefined, load)
   return <Panel className="commit-panel">
     <PanelHeading icon={<GitCommitHorizontal size={18}/>} title={ui('updater.commits')} actions={<div className="branch-summary"><span className="count-badge">{history?.total ?? '—'}</span><GitBranch size={16}/><span>{branch}</span></div>}/>
     <LoadBoundary ready={ready} error={error} retry={reload}>
-        {history?.entries.length ? <div className="commit-list">{history.entries.map(commit => <article className="commit-row" key={commit.sha}>
+        {history?.entries.length ? <div className="commit-list"><FleetVirtualList items={history.entries} getKey={commit => commit.sha}
+          resetKey={String(offset)} label={ui('updater.commits')} rowHeight={82} renderItem={commit => <article className="commit-row" key={commit.sha}>
           <GitCommitHorizontal className="commit-node" size={18}/><div className="commit-detail"><div className="commit-subject">{commit.message.split('\n')[0]}{commit.sha === local && <span className="commit-ref local">{ui('updater.localHead')}</span>}{commit.sha === upstream && <span className="commit-ref upstream">{ui('updater.upstreamHead')}</span>}</div>
-          {commit.message.includes('\n') && <details><summary>{ui('updater.expandDetails')}</summary><pre>{commit.message.slice(commit.message.indexOf('\n')).trim()}</pre></details>}
+          {commit.message.includes('\n') && <details open={expanded[commit.sha] ?? false} onToggle={event => {
+            const open = event.currentTarget.open
+            setExpanded(current => Boolean(current[commit.sha]) === open ? current : {...current, [commit.sha]: open})
+          }}><summary>{ui('updater.expandDetails')}</summary><pre>{commit.message.slice(commit.message.indexOf('\n')).trim()}</pre></details>}
           <div className="commit-meta"><span>{commit.author}</span><time dateTime={commit.date}>{new Date(commit.date).toLocaleString(localeForLanguage(language))}</time></div></div>
           <code className="commit-sha-chip" title={commit.sha}>{commit.sha.slice(0, 7)}</code>
-        </article>)}</div> : <Empty title={ui('updater.noCommits')}/>}
+        </article>}/></div> : <Empty title={ui('updater.noCommits')}/>}
         <div className="commit-pagination"><span>{history?.total ? `${offset + 1}–${Math.min(offset + 50, history.total)} / ${history.total}` : '0'}</span><button className="button" disabled={busy || offset === 0} onClick={() => setOffset(value => Math.max(0, value - 50))}>{ui('common.previous')}</button><button className="button" disabled={busy || !history?.hasMore} onClick={() => setOffset(value => value + 50)}>{ui('common.next')}</button></div>
     </LoadBoundary>
   </Panel>

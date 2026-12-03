@@ -1500,6 +1500,7 @@
     "Ikazuchi",
     "Illustrious",
     "Illustrious μ",
+    "Imperatritsa Mariya",
     "Impero",
     "Implacable",
     "Inazuma",
@@ -1570,6 +1571,7 @@
     "Kearsarge",
     "Kent",
     "Kersaint",
+    "Kersaint META",
     "Kiev",
     "Kii",
     "Kimberly",
@@ -1708,6 +1710,7 @@
     "Mogami",
     "Mogami (Retrofit)",
     "Mogami Retrofit",
+    "Molotov",
     "Momo Belia Deviluke",
     "Monarch",
     "Monica",
@@ -1910,6 +1913,7 @@
     "Shropshire (Retrofit)",
     "Sims",
     "Sims (Retrofit)",
+    "Sinop",
     "Sirius",
     "Smalley",
     "Soobrazitelny",
@@ -4005,6 +4009,7 @@
     "納爾遜",
     "納爾遜.改",
     "紐倫堡",
+    "紐倫堡·META",
     "紐卡斯爾",
     "紐卡斯爾.改",
     "紐奧良",
@@ -4343,5 +4348,2721 @@
     "龍驤",
     "龍鳳",
     "龐培·馬格諾"
-  ]
+  ],
+  "portrait_templates": {
+    "10000": {
+      "default": "TEMPLATE_UNIVERSAL_BULIN"
+    },
+    "10001": {
+      "default": "TEMPLATE_PROTOTYPE_BULIN_MKII"
+    },
+    "10002": {
+      "default": "TEMPLATE_SPECIALIZED_BULIN_CUSTOM_MKIII"
+    },
+    "10102": {
+      "default": "TEMPLATE_DEWEY"
+    },
+    "10103": {
+      "default": "TEMPLATE_CASSIN",
+      "retrofit": "TEMPLATE_CASSIN_RETROFIT"
+    },
+    "10104": {
+      "default": "TEMPLATE_DOWNES",
+      "retrofit": "TEMPLATE_DOWNES_RETROFIT"
+    },
+    "10105": {
+      "default": "TEMPLATE_GRIDLEY"
+    },
+    "10106": {
+      "default": "TEMPLATE_CRAVEN"
+    },
+    "10107": {
+      "default": "TEMPLATE_MCCALL"
+    },
+    "10108": {
+      "default": "TEMPLATE_MAURY",
+      "retrofit": "TEMPLATE_MAURY_RETROFIT"
+    },
+    "10109": {
+      "default": "TEMPLATE_FLETCHER"
+    },
+    "10110": {
+      "default": "TEMPLATE_WILLIAM_D_PORTER"
+    },
+    "10111": {
+      "default": "TEMPLATE_CHARLES_AUSBURNE",
+      "retrofit": "TEMPLATE_CHARLES_AUSBURNE_RETROFIT"
+    },
+    "10112": {
+      "default": "TEMPLATE_THATCHER"
+    },
+    "10113": {
+      "default": "TEMPLATE_AULICK"
+    },
+    "10114": {
+      "default": "TEMPLATE_FOOTE"
+    },
+    "10115": {
+      "default": "TEMPLATE_SPENCE"
+    },
+    "10116": {
+      "default": "TEMPLATE_BENSON"
+    },
+    "10117": {
+      "default": "TEMPLATE_LAFFEY",
+      "retrofit": "TEMPLATE_LAFFEY_RETROFIT"
+    },
+    "10124": {
+      "default": "TEMPLATE_SIMS",
+      "retrofit": "TEMPLATE_SIMS_RETROFIT"
+    },
+    "10125": {
+      "default": "TEMPLATE_HAMMANN",
+      "retrofit": "TEMPLATE_HAMMANN_RETROFIT"
+    },
+    "10126": {
+      "default": "TEMPLATE_ELDRIDGE",
+      "retrofit": "TEMPLATE_ELDRIDGE_RETROFIT"
+    },
+    "10127": {
+      "default": "TEMPLATE_BAILEY",
+      "retrofit": "TEMPLATE_BAILEY_RETROFIT"
+    },
+    "10129": {
+      "default": "TEMPLATE_RADFORD"
+    },
+    "10130": {
+      "default": "TEMPLATE_JENKINS"
+    },
+    "10131": {
+      "default": "TEMPLATE_NICHOLAS",
+      "retrofit": "TEMPLATE_NICHOLAS_RETROFIT"
+    },
+    "10133": {
+      "default": "TEMPLATE_BUSH"
+    },
+    "10134": {
+      "default": "TEMPLATE_HAZELWOOD"
+    },
+    "10135": {
+      "default": "TEMPLATE_BACHE"
+    },
+    "10136": {
+      "default": "TEMPLATE_HOBBY"
+    },
+    "10137": {
+      "default": "TEMPLATE_KALK"
+    },
+    "10138": {
+      "default": "TEMPLATE_KIMBERLY"
+    },
+    "10139": {
+      "default": "TEMPLATE_MULLANY"
+    },
+    "10140": {
+      "default": "TEMPLATE_AYLWIN"
+    },
+    "10141": {
+      "default": "TEMPLATE_STANLY"
+    },
+    "10142": {
+      "default": "TEMPLATE_SMALLEY"
+    },
+    "10143": {
+      "default": "TEMPLATE_HALSEY_POWELL"
+    },
+    "10144": {
+      "default": "TEMPLATE_COOPER"
+    },
+    "10145": {
+      "default": "TEMPLATE_ALLEN_M_SUMNER"
+    },
+    "10146": {
+      "default": "TEMPLATE_STEPHEN_POTTER"
+    },
+    "10147": {
+      "default": "TEMPLATE_MORRISON"
+    },
+    "10148": {
+      "default": "TEMPLATE_INGRAHAM"
+    },
+    "10149": {
+      "default": "TEMPLATE_BRISTOL"
+    },
+    "10150": {
+      "default": "TEMPLATE_HAMMANN_II"
+    },
+    "10151": {
+      "default": "TEMPLATE_LAFFEY_II"
+    },
+    "10152": {
+      "default": "TEMPLATE_BELL"
+    },
+    "10153": {
+      "default": "TEMPLATE_MILLER"
+    },
+    "10155": {
+      "default": "TEMPLATE_CLARENCE_K_BRONSON"
+    },
+    "10201": {
+      "default": "TEMPLATE_OMAHA"
+    },
+    "10202": {
+      "default": "TEMPLATE_RALEIGH"
+    },
+    "10203": {
+      "default": "TEMPLATE_BROOKLYN"
+    },
+    "10204": {
+      "default": "TEMPLATE_PHOENIX"
+    },
+    "10205": {
+      "default": "TEMPLATE_HELENA",
+      "retrofit": "TEMPLATE_HELENA_RETROFIT"
+    },
+    "10206": {
+      "default": "TEMPLATE_ATLANTA"
+    },
+    "10207": {
+      "default": "TEMPLATE_JUNEAU",
+      "retrofit": "TEMPLATE_JUNEAU_RETROFIT"
+    },
+    "10208": {
+      "default": "TEMPLATE_SAN_DIEGO",
+      "retrofit": "TEMPLATE_SAN_DIEGO_RETROFIT"
+    },
+    "10209": {
+      "default": "TEMPLATE_CLEVELAND"
+    },
+    "10210": {
+      "default": "TEMPLATE_COLUMBIA"
+    },
+    "10211": {
+      "default": "TEMPLATE_RICHMOND"
+    },
+    "10212": {
+      "default": "TEMPLATE_HONOLULU"
+    },
+    "10213": {
+      "default": "TEMPLATE_ST_LOUIS"
+    },
+    "10214": {
+      "default": "TEMPLATE_MONTPELIER"
+    },
+    "10215": {
+      "default": "TEMPLATE_DENVER"
+    },
+    "10216": {
+      "default": "TEMPLATE_MEMPHIS"
+    },
+    "10218": {
+      "default": "TEMPLATE_CONCORD"
+    },
+    "10219": {
+      "default": "TEMPLATE_LENA"
+    },
+    "10220": {
+      "default": "TEMPLATE_CLEVELAD"
+    },
+    "10221": {
+      "default": "TEMPLATE_LI_L_SANDY"
+    },
+    "10222": {
+      "default": "TEMPLATE_SAN_JUAN"
+    },
+    "10223": {
+      "default": "TEMPLATE_BIRMINGHAM"
+    },
+    "10224": {
+      "default": "TEMPLATE_CLEVELAND_MU"
+    },
+    "10225": {
+      "default": "TEMPLATE_BILOXI"
+    },
+    "10226": {
+      "default": "TEMPLATE_RENO"
+    },
+    "10227": {
+      "default": "TEMPLATE_MARBLEHEAD"
+    },
+    "10229": {
+      "default": "TEMPLATE_BOISE"
+    },
+    "10231": {
+      "default": "TEMPLATE_HOUSTON_II"
+    },
+    "10232": {
+      "default": "TEMPLATE_BOISE_MU"
+    },
+    "10233": {
+      "default": "TEMPLATE_FARGO"
+    },
+    "10234": {
+      "default": "TEMPLATE_SANTA_FE"
+    },
+    "10235": {
+      "default": "TEMPLATE_PASADENA"
+    },
+    "10301": {
+      "default": "TEMPLATE_PENSACOLA"
+    },
+    "10302": {
+      "default": "TEMPLATE_SALT_LAKE_CITY"
+    },
+    "10303": {
+      "default": "TEMPLATE_NORTHAMPTON"
+    },
+    "10304": {
+      "default": "TEMPLATE_CHICAGO"
+    },
+    "10305": {
+      "default": "TEMPLATE_HOUSTON"
+    },
+    "10306": {
+      "default": "TEMPLATE_PORTLAND",
+      "retrofit": "TEMPLATE_PORTLAND_RETROFIT"
+    },
+    "10307": {
+      "default": "TEMPLATE_INDIANAPOLIS"
+    },
+    "10308": {
+      "default": "TEMPLATE_ASTORIA"
+    },
+    "10309": {
+      "default": "TEMPLATE_QUINCY"
+    },
+    "10310": {
+      "default": "TEMPLATE_VINCENNES"
+    },
+    "10311": {
+      "default": "TEMPLATE_WICHITA"
+    },
+    "10312": {
+      "default": "TEMPLATE_NEW_ORLEANS"
+    },
+    "10313": {
+      "default": "TEMPLATE_MINNEAPOLIS"
+    },
+    "10314": {
+      "default": "TEMPLATE_SAN_FRANCISCO"
+    },
+    "10316": {
+      "default": "TEMPLATE_BALTIMORE"
+    },
+    "10324": {
+      "default": "TEMPLATE_BREMERTON"
+    },
+    "10325": {
+      "default": "TEMPLATE_BALTIMORE_MU"
+    },
+    "10326": {
+      "default": "TEMPLATE_NORTHAMPTON_II"
+    },
+    "10327": {
+      "default": "TEMPLATE_LOUISVILLE"
+    },
+    "10328": {
+      "default": "TEMPLATE_PITTSBURGH"
+    },
+    "10329": {
+      "default": "TEMPLATE_LITTLE_ANCHORAGE"
+    },
+    "10401": {
+      "default": "TEMPLATE_CONSTELLATION"
+    },
+    "10501": {
+      "default": "TEMPLATE_NEVADA",
+      "retrofit": "TEMPLATE_NEVADA_RETROFIT"
+    },
+    "10502": {
+      "default": "TEMPLATE_OKLAHOMA",
+      "retrofit": "TEMPLATE_OKLAHOMA_RETROFIT"
+    },
+    "10503": {
+      "default": "TEMPLATE_PENNSYLVANIA"
+    },
+    "10504": {
+      "default": "TEMPLATE_ARIZONA"
+    },
+    "10507": {
+      "default": "TEMPLATE_TENNESSEE"
+    },
+    "10508": {
+      "default": "TEMPLATE_CALIFORNIA"
+    },
+    "10509": {
+      "default": "TEMPLATE_COLORADO",
+      "retrofit": "TEMPLATE_COLORADO_RETROFIT"
+    },
+    "10510": {
+      "default": "TEMPLATE_MARYLAND",
+      "retrofit": "TEMPLATE_MARYLAND_RETROFIT"
+    },
+    "10511": {
+      "default": "TEMPLATE_WEST_VIRGINIA",
+      "retrofit": "TEMPLATE_WEST_VIRGINIA_RETROFIT"
+    },
+    "10512": {
+      "default": "TEMPLATE_NORTH_CAROLINA"
+    },
+    "10513": {
+      "default": "TEMPLATE_WASHINGTON"
+    },
+    "10514": {
+      "default": "TEMPLATE_SOUTH_DAKOTA"
+    },
+    "10515": {
+      "default": "TEMPLATE_INDIANA"
+    },
+    "10517": {
+      "default": "TEMPLATE_NEW_JERSEY"
+    },
+    "10519": {
+      "default": "TEMPLATE_MASSACHUSETTS"
+    },
+    "10520": {
+      "default": "TEMPLATE_ALABAMA"
+    },
+    "10601": {
+      "default": "TEMPLATE_LONG_ISLAND",
+      "retrofit": "TEMPLATE_LONG_ISLAND_RETROFIT"
+    },
+    "10602": {
+      "default": "TEMPLATE_BOGUE",
+      "retrofit": "TEMPLATE_BOGUE_RETROFIT"
+    },
+    "10655": {
+      "default": "TEMPLATE_CASABLANCA"
+    },
+    "10701": {
+      "default": "TEMPLATE_LANGLEY",
+      "retrofit": "TEMPLATE_LANGLEY_RETROFIT"
+    },
+    "10702": {
+      "default": "TEMPLATE_LEXINGTON"
+    },
+    "10703": {
+      "default": "TEMPLATE_SARATOGA",
+      "retrofit": "TEMPLATE_SARATOGA_RETROFIT"
+    },
+    "10704": {
+      "default": "TEMPLATE_RANGER",
+      "retrofit": "TEMPLATE_RANGER_RETROFIT"
+    },
+    "10705": {
+      "default": "TEMPLATE_YORKTOWN"
+    },
+    "10706": {
+      "default": "TEMPLATE_ENTERPRISE_EAGLE_UNION"
+    },
+    "10707": {
+      "default": "TEMPLATE_HORNET"
+    },
+    "10708": {
+      "default": "TEMPLATE_WASP"
+    },
+    "10709": {
+      "default": "TEMPLATE_ESSEX",
+      "retrofit": "TEMPLATE_ESSEX_RETROFIT"
+    },
+    "10710": {
+      "default": "TEMPLATE_YORKTOWN_II"
+    },
+    "10711": {
+      "default": "TEMPLATE_INTREPID"
+    },
+    "10712": {
+      "default": "TEMPLATE_HORNET_II"
+    },
+    "10713": {
+      "default": "TEMPLATE_FRANKLIN"
+    },
+    "10714": {
+      "default": "TEMPLATE_TICONDEROGA"
+    },
+    "10716": {
+      "default": "TEMPLATE_LEXINGTON_II"
+    },
+    "10717": {
+      "default": "TEMPLATE_BUNKER_HILL"
+    },
+    "10722": {
+      "default": "TEMPLATE_INDEPENDENCE",
+      "retrofit": "TEMPLATE_INDEPENDENCE_RETROFIT"
+    },
+    "10723": {
+      "default": "TEMPLATE_PRINCETON"
+    },
+    "10725": {
+      "default": "TEMPLATE_COWPENS"
+    },
+    "10727": {
+      "default": "TEMPLATE_LANGLEY_II"
+    },
+    "10729": {
+      "default": "TEMPLATE_BATAAN"
+    },
+    "10730": {
+      "default": "TEMPLATE_SAN_JACINTO"
+    },
+    "10738": {
+      "default": "TEMPLATE_SHANGRI_LA"
+    },
+    "10799": {
+      "default": "TEMPLATE_LITTLE_ENTERPRISE"
+    },
+    "10801": {
+      "default": "TEMPLATE_DACE"
+    },
+    "10802": {
+      "default": "TEMPLATE_ALBACORE"
+    },
+    "10803": {
+      "default": "TEMPLATE_CAVALLA"
+    },
+    "10804": {
+      "default": "TEMPLATE_BLUEGILL"
+    },
+    "10805": {
+      "default": "TEMPLATE_ALBACORE_MU"
+    },
+    "10806": {
+      "default": "TEMPLATE_ARCHERFISH"
+    },
+    "10807": {
+      "default": "TEMPLATE_NAUTILUS"
+    },
+    "10808": {
+      "default": "TEMPLATE_FLASHER"
+    },
+    "10809": {
+      "default": "TEMPLATE_HERRING"
+    },
+    "11201": {
+      "default": "TEMPLATE_VESTAL"
+    },
+    "11802": {
+      "default": "TEMPLATE_GUAM"
+    },
+    "19901": {
+      "default": "TEMPLATE_SEATTLE"
+    },
+    "19902": {
+      "default": "TEMPLATE_GEORGIA"
+    },
+    "19903": {
+      "default": "TEMPLATE_ANCHORAGE"
+    },
+    "19904": {
+      "default": "TEMPLATE_KEARSARGE"
+    },
+    "19905": {
+      "default": "TEMPLATE_HALFORD"
+    },
+    "19906": {
+      "default": "TEMPLATE_KANSAS"
+    },
+    "20101": {
+      "default": "TEMPLATE_AMAZON",
+      "retrofit": "TEMPLATE_AMAZON_RETROFIT"
+    },
+    "20102": {
+      "default": "TEMPLATE_ACASTA",
+      "retrofit": "TEMPLATE_ACASTA_RETROFIT"
+    },
+    "20103": {
+      "default": "TEMPLATE_ARDENT",
+      "retrofit": "TEMPLATE_ARDENT_RETROFIT"
+    },
+    "20106": {
+      "default": "TEMPLATE_BEAGLE"
+    },
+    "20107": {
+      "default": "TEMPLATE_BULLDOG"
+    },
+    "20108": {
+      "default": "TEMPLATE_COMET",
+      "retrofit": "TEMPLATE_COMET_RETROFIT"
+    },
+    "20109": {
+      "default": "TEMPLATE_CRESCENT",
+      "retrofit": "TEMPLATE_CRESCENT_RETROFIT"
+    },
+    "20110": {
+      "default": "TEMPLATE_CYGNET",
+      "retrofit": "TEMPLATE_CYGNET_RETROFIT"
+    },
+    "20111": {
+      "default": "TEMPLATE_FOXHOUND",
+      "retrofit": "TEMPLATE_FOXHOUND_RETROFIT"
+    },
+    "20112": {
+      "default": "TEMPLATE_FORTUNE",
+      "retrofit": "TEMPLATE_FORTUNE_RETROFIT"
+    },
+    "20113": {
+      "default": "TEMPLATE_GRENVILLE"
+    },
+    "20114": {
+      "default": "TEMPLATE_GLOWWORM",
+      "retrofit": "TEMPLATE_GLOWWORM_RETROFIT"
+    },
+    "20116": {
+      "default": "TEMPLATE_HARDY"
+    },
+    "20120": {
+      "default": "TEMPLATE_HUNTER"
+    },
+    "20121": {
+      "default": "TEMPLATE_JAVELIN",
+      "retrofit": "TEMPLATE_JAVELIN_RETROFIT"
+    },
+    "20122": {
+      "default": "TEMPLATE_JUNO"
+    },
+    "20123": {
+      "default": "TEMPLATE_VAMPIRE"
+    },
+    "20124": {
+      "default": "TEMPLATE_JUPITER"
+    },
+    "20125": {
+      "default": "TEMPLATE_JERSEY"
+    },
+    "20126": {
+      "default": "TEMPLATE_MATCHLESS"
+    },
+    "20127": {
+      "default": "TEMPLATE_MUSKETEER"
+    },
+    "20129": {
+      "default": "TEMPLATE_ECHO"
+    },
+    "20132": {
+      "default": "TEMPLATE_ESKIMO"
+    },
+    "20133": {
+      "default": "TEMPLATE_ICARUS"
+    },
+    "20134": {
+      "default": "TEMPLATE_JERVIS"
+    },
+    "20135": {
+      "default": "TEMPLATE_JANUS"
+    },
+    "20136": {
+      "default": "TEMPLATE_HERO"
+    },
+    "20137": {
+      "default": "TEMPLATE_NUBIAN"
+    },
+    "20138": {
+      "default": "TEMPLATE_TRAFALGAR"
+    },
+    "20139": {
+      "default": "TEMPLATE_GALLANT"
+    },
+    "20201": {
+      "default": "TEMPLATE_LEANDER",
+      "retrofit": "TEMPLATE_LEANDER_RETROFIT"
+    },
+    "20202": {
+      "default": "TEMPLATE_ACHILLES",
+      "retrofit": "TEMPLATE_ACHILLES_RETROFIT"
+    },
+    "20203": {
+      "default": "TEMPLATE_AJAX",
+      "retrofit": "TEMPLATE_AJAX_RETROFIT"
+    },
+    "20204": {
+      "default": "TEMPLATE_DIDO"
+    },
+    "20207": {
+      "default": "TEMPLATE_SOUTHAMPTON"
+    },
+    "20208": {
+      "default": "TEMPLATE_SHEFFIELD"
+    },
+    "20209": {
+      "default": "TEMPLATE_MANCHESTER"
+    },
+    "20210": {
+      "default": "TEMPLATE_GLOUCESTER"
+    },
+    "20211": {
+      "default": "TEMPLATE_EDINBURGH"
+    },
+    "20212": {
+      "default": "TEMPLATE_BELFAST"
+    },
+    "20213": {
+      "default": "TEMPLATE_ARETHUSA"
+    },
+    "20214": {
+      "default": "TEMPLATE_GALATEA"
+    },
+    "20215": {
+      "default": "TEMPLATE_AURORA"
+    },
+    "20216": {
+      "default": "TEMPLATE_FIJI"
+    },
+    "20217": {
+      "default": "TEMPLATE_JAMAICA"
+    },
+    "20218": {
+      "default": "TEMPLATE_LITTLE_BEL"
+    },
+    "20219": {
+      "default": "TEMPLATE_NEWCASTLE",
+      "retrofit": "TEMPLATE_NEWCASTLE_RETROFIT"
+    },
+    "20220": {
+      "default": "TEMPLATE_SIRIUS"
+    },
+    "20221": {
+      "default": "TEMPLATE_CURACOA",
+      "retrofit": "TEMPLATE_CURACOA_RETROFIT"
+    },
+    "20222": {
+      "default": "TEMPLATE_CURLEW",
+      "retrofit": "TEMPLATE_CURLEW_RETROFIT"
+    },
+    "20223": {
+      "default": "TEMPLATE_SWIFTSURE"
+    },
+    "20224": {
+      "default": "TEMPLATE_BLACK_PRINCE"
+    },
+    "20225": {
+      "default": "TEMPLATE_SHEFFIELD_MU"
+    },
+    "20226": {
+      "default": "TEMPLATE_GLASGOW"
+    },
+    "20227": {
+      "default": "TEMPLATE_HERMIONE"
+    },
+    "20228": {
+      "default": "TEMPLATE_DIDO_MU"
+    },
+    "20229": {
+      "default": "TEMPLATE_PENELOPE"
+    },
+    "20230": {
+      "default": "TEMPLATE_CHARYBDIS"
+    },
+    "20231": {
+      "default": "TEMPLATE_BELLONA"
+    },
+    "20232": {
+      "default": "TEMPLATE_ENTERPRISE_ROYAL_NAVY"
+    },
+    "20233": {
+      "default": "TEMPLATE_SCYLLA"
+    },
+    "20234": {
+      "default": "TEMPLATE_LIVERPOOL"
+    },
+    "20235": {
+      "default": "TEMPLATE_CLEOPATRA"
+    },
+    "20236": {
+      "default": "TEMPLATE_TRINIDAD"
+    },
+    "20301": {
+      "default": "TEMPLATE_LONDON",
+      "retrofit": "TEMPLATE_LONDON_RETROFIT"
+    },
+    "20302": {
+      "default": "TEMPLATE_SHROPSHIRE",
+      "retrofit": "TEMPLATE_SHROPSHIRE_RETROFIT"
+    },
+    "20303": {
+      "default": "TEMPLATE_KENT"
+    },
+    "20304": {
+      "default": "TEMPLATE_SUFFOLK",
+      "retrofit": "TEMPLATE_SUFFOLK_RETROFIT"
+    },
+    "20305": {
+      "default": "TEMPLATE_NORFOLK"
+    },
+    "20306": {
+      "default": "TEMPLATE_DORSETSHIRE"
+    },
+    "20307": {
+      "default": "TEMPLATE_YORK",
+      "retrofit": "TEMPLATE_YORK_RETROFIT"
+    },
+    "20308": {
+      "default": "TEMPLATE_EXETER",
+      "retrofit": "TEMPLATE_EXETER_RETROFIT"
+    },
+    "20309": {
+      "default": "TEMPLATE_SUSSEX"
+    },
+    "20310": {
+      "default": "TEMPLATE_LITTLE_CHESHIRE"
+    },
+    "20313": {
+      "default": "TEMPLATE_DEVONSHIRE"
+    },
+    "20401": {
+      "default": "TEMPLATE_RENOWN"
+    },
+    "20402": {
+      "default": "TEMPLATE_REPULSE"
+    },
+    "20403": {
+      "default": "TEMPLATE_HOOD"
+    },
+    "20404": {
+      "default": "TEMPLATE_LITTLE_RENOWN"
+    },
+    "20501": {
+      "default": "TEMPLATE_QUEEN_ELIZABETH"
+    },
+    "20502": {
+      "default": "TEMPLATE_WARSPITE",
+      "retrofit": "TEMPLATE_WARSPITE_RETROFIT"
+    },
+    "20503": {
+      "default": "TEMPLATE_NELSON",
+      "retrofit": "TEMPLATE_NELSON_RETROFIT"
+    },
+    "20504": {
+      "default": "TEMPLATE_RODNEY"
+    },
+    "20505": {
+      "default": "TEMPLATE_KING_GEORGE_V"
+    },
+    "20506": {
+      "default": "TEMPLATE_PRINCE_OF_WALES"
+    },
+    "20507": {
+      "default": "TEMPLATE_DUKE_OF_YORK"
+    },
+    "20509": {
+      "default": "TEMPLATE_HOWE"
+    },
+    "20510": {
+      "default": "TEMPLATE_VALIANT"
+    },
+    "20511": {
+      "default": "TEMPLATE_REVENGE"
+    },
+    "20513": {
+      "default": "TEMPLATE_VANGUARD"
+    },
+    "20514": {
+      "default": "TEMPLATE_ROYAL_OAK"
+    },
+    "20516": {
+      "default": "TEMPLATE_LION"
+    },
+    "20601": {
+      "default": "TEMPLATE_HERMES",
+      "retrofit": "TEMPLATE_HERMES_RETROFIT"
+    },
+    "20602": {
+      "default": "TEMPLATE_ARGUS"
+    },
+    "20603": {
+      "default": "TEMPLATE_UNICORN",
+      "retrofit": "TEMPLATE_UNICORN_RETROFIT"
+    },
+    "20604": {
+      "default": "TEMPLATE_CENTAUR"
+    },
+    "20605": {
+      "default": "TEMPLATE_CHASER"
+    },
+    "20606": {
+      "default": "TEMPLATE_PERSEUS"
+    },
+    "20607": {
+      "default": "TEMPLATE_ALBION"
+    },
+    "20608": {
+      "default": "TEMPLATE_THESEUS"
+    },
+    "20701": {
+      "default": "TEMPLATE_EAGLE"
+    },
+    "20702": {
+      "default": "TEMPLATE_ARK_ROYAL",
+      "retrofit": "TEMPLATE_ARK_ROYAL_RETROFIT"
+    },
+    "20703": {
+      "default": "TEMPLATE_ILLUSTRIOUS"
+    },
+    "20704": {
+      "default": "TEMPLATE_VICTORIOUS"
+    },
+    "20705": {
+      "default": "TEMPLATE_FORMIDABLE"
+    },
+    "20706": {
+      "default": "TEMPLATE_GLORIOUS"
+    },
+    "20707": {
+      "default": "TEMPLATE_IMPLACABLE"
+    },
+    "20709": {
+      "default": "TEMPLATE_LITTLE_ILLUSTRIOUS"
+    },
+    "20711": {
+      "default": "TEMPLATE_ILLUSTRIOUS_MU"
+    },
+    "20712": {
+      "default": "TEMPLATE_INDOMITABLE"
+    },
+    "20713": {
+      "default": "TEMPLATE_LITTLE_FORMIDABLE"
+    },
+    "20714": {
+      "default": "TEMPLATE_FORMIDABLE_MU"
+    },
+    "21301": {
+      "default": "TEMPLATE_EREBUS"
+    },
+    "21302": {
+      "default": "TEMPLATE_TERROR"
+    },
+    "21304": {
+      "default": "TEMPLATE_ABERCROMBIE"
+    },
+    "29901": {
+      "default": "TEMPLATE_NEPTUNE_ROYAL_NAVY"
+    },
+    "29902": {
+      "default": "TEMPLATE_MONARCH"
+    },
+    "29903": {
+      "default": "TEMPLATE_CHESHIRE"
+    },
+    "29904": {
+      "default": "TEMPLATE_DRAKE"
+    },
+    "29905": {
+      "default": "TEMPLATE_PLYMOUTH"
+    },
+    "30101": {
+      "default": "TEMPLATE_FUBUKI_SAKURA_EMPIRE"
+    },
+    "30102": {
+      "default": "TEMPLATE_SHIRAYUKI"
+    },
+    "30104": {
+      "default": "TEMPLATE_MIYUKI"
+    },
+    "30105": {
+      "default": "TEMPLATE_AYANAMI",
+      "retrofit": "TEMPLATE_AYANAMI_RETROFIT"
+    },
+    "30109": {
+      "default": "TEMPLATE_AKATSUKI"
+    },
+    "30110": {
+      "default": "TEMPLATE_HIBIKI"
+    },
+    "30111": {
+      "default": "TEMPLATE_IKAZUCHI"
+    },
+    "30112": {
+      "default": "TEMPLATE_INAZUMA"
+    },
+    "30113": {
+      "default": "TEMPLATE_SHIRATSUYU",
+      "retrofit": "TEMPLATE_SHIRATSUYU_RETROFIT"
+    },
+    "30114": {
+      "default": "TEMPLATE_YUUDACHI",
+      "retrofit": "TEMPLATE_YUUDACHI_RETROFIT"
+    },
+    "30115": {
+      "default": "TEMPLATE_SHIGURE",
+      "retrofit": "TEMPLATE_SHIGURE_RETROFIT"
+    },
+    "30116": {
+      "default": "TEMPLATE_YUKIKAZE"
+    },
+    "30117": {
+      "default": "TEMPLATE_KAGEROU",
+      "retrofit": "TEMPLATE_KAGEROU_RETROFIT"
+    },
+    "30118": {
+      "default": "TEMPLATE_SHIRANUI",
+      "retrofit": "TEMPLATE_SHIRANUI_RETROFIT"
+    },
+    "30120": {
+      "default": "TEMPLATE_NOWAKI"
+    },
+    "30121": {
+      "default": "TEMPLATE_HATSUHARU",
+      "retrofit": "TEMPLATE_HATSUHARU_RETROFIT"
+    },
+    "30123": {
+      "default": "TEMPLATE_WAKABA"
+    },
+    "30124": {
+      "default": "TEMPLATE_HATSUSHIMO",
+      "retrofit": "TEMPLATE_HATSUSHIMO_RETROFIT"
+    },
+    "30125": {
+      "default": "TEMPLATE_ARIAKE",
+      "retrofit": "TEMPLATE_ARIAKE_RETROFIT"
+    },
+    "30126": {
+      "default": "TEMPLATE_YUUGURE",
+      "retrofit": "TEMPLATE_YUUGURE_RETROFIT"
+    },
+    "30127": {
+      "default": "TEMPLATE_KUROSHIO"
+    },
+    "30128": {
+      "default": "TEMPLATE_OYASHIO"
+    },
+    "30129": {
+      "default": "TEMPLATE_SHIMAKAZE"
+    },
+    "30130": {
+      "default": "TEMPLATE_KAMIKAZE",
+      "retrofit": "TEMPLATE_KAMIKAZE_RETROFIT"
+    },
+    "30131": {
+      "default": "TEMPLATE_MATSUKAZE",
+      "retrofit": "TEMPLATE_MATSUKAZE_RETROFIT"
+    },
+    "30132": {
+      "default": "TEMPLATE_MUTSUKI",
+      "retrofit": "TEMPLATE_MUTSUKI_RETROFIT"
+    },
+    "30133": {
+      "default": "TEMPLATE_KISARAGI",
+      "retrofit": "TEMPLATE_KISARAGI_RETROFIT"
+    },
+    "30135": {
+      "default": "TEMPLATE_UZUKI"
+    },
+    "30137": {
+      "default": "TEMPLATE_MINAZUKI"
+    },
+    "30138": {
+      "default": "TEMPLATE_FUMIZUKI"
+    },
+    "30139": {
+      "default": "TEMPLATE_NAGATSUKI"
+    },
+    "30141": {
+      "default": "TEMPLATE_MIKAZUKI"
+    },
+    "30147": {
+      "default": "TEMPLATE_UMIKAZE"
+    },
+    "30148": {
+      "default": "TEMPLATE_YAMAKAZE"
+    },
+    "30149": {
+      "default": "TEMPLATE_KAWAKAZE"
+    },
+    "30154": {
+      "default": "TEMPLATE_KIYONAMI"
+    },
+    "30156": {
+      "default": "TEMPLATE_NIIZUKI"
+    },
+    "30157": {
+      "default": "TEMPLATE_HARUTSUKI"
+    },
+    "30158": {
+      "default": "TEMPLATE_YOIZUKI"
+    },
+    "30159": {
+      "default": "TEMPLATE_URAKAZE"
+    },
+    "30160": {
+      "default": "TEMPLATE_ISOKAZE"
+    },
+    "30161": {
+      "default": "TEMPLATE_HAMAKAZE",
+      "retrofit": "TEMPLATE_HAMAKAZE_RETROFIT"
+    },
+    "30162": {
+      "default": "TEMPLATE_TANIKAZE",
+      "retrofit": "TEMPLATE_TANIKAZE_RETROFIT"
+    },
+    "30163": {
+      "default": "TEMPLATE_ASASHIO"
+    },
+    "30164": {
+      "default": "TEMPLATE_OOSHIO"
+    },
+    "30165": {
+      "default": "TEMPLATE_MICHISHIO"
+    },
+    "30166": {
+      "default": "TEMPLATE_ARASHIO"
+    },
+    "30172": {
+      "default": "TEMPLATE_URANAMI"
+    },
+    "30179": {
+      "default": "TEMPLATE_HATAKAZE"
+    },
+    "30180": {
+      "default": "TEMPLATE_MAKINAMI"
+    },
+    "30181": {
+      "default": "TEMPLATE_KASUMI_SAKURA_EMPIRE",
+      "retrofit": "TEMPLATE_KASUMI_RETROFIT"
+    },
+    "30182": {
+      "default": "TEMPLATE_HANAZUKI"
+    },
+    "30183": {
+      "default": "TEMPLATE_NAGANAMI"
+    },
+    "30184": {
+      "default": "TEMPLATE_SUZUTSUKI"
+    },
+    "30185": {
+      "default": "TEMPLATE_OITE"
+    },
+    "30186": {
+      "default": "TEMPLATE_KAZAGUMO"
+    },
+    "30188": {
+      "default": "TEMPLATE_WAKATSUKI"
+    },
+    "30189": {
+      "default": "TEMPLATE_HATSUZUKI"
+    },
+    "30190": {
+      "default": "TEMPLATE_ASANAGI"
+    },
+    "30191": {
+      "default": "TEMPLATE_SUZUNAMI"
+    },
+    "30192": {
+      "default": "TEMPLATE_TAEKAZE"
+    },
+    "30194": {
+      "default": "TEMPLATE_FUJINAMI"
+    },
+    "30201": {
+      "default": "TEMPLATE_YUUBARI",
+      "retrofit": "TEMPLATE_YUUBARI_RETROFIT"
+    },
+    "30204": {
+      "default": "TEMPLATE_NAGARA"
+    },
+    "30205": {
+      "default": "TEMPLATE_ISUZU",
+      "retrofit": "TEMPLATE_ISUZU_RETROFIT"
+    },
+    "30206": {
+      "default": "TEMPLATE_NATORI"
+    },
+    "30207": {
+      "default": "TEMPLATE_YURA"
+    },
+    "30208": {
+      "default": "TEMPLATE_KINU",
+      "retrofit": "TEMPLATE_KINU_RETROFIT"
+    },
+    "30209": {
+      "default": "TEMPLATE_ABUKUMA",
+      "retrofit": "TEMPLATE_ABUKUMA_RETROFIT"
+    },
+    "30210": {
+      "default": "TEMPLATE_MOGAMI",
+      "retrofit": "TEMPLATE_MOGAMI_RETROFIT"
+    },
+    "30211": {
+      "default": "TEMPLATE_MIKUMA"
+    },
+    "30212": {
+      "default": "TEMPLATE_SENDAI",
+      "retrofit": "TEMPLATE_SENDAI_RETROFIT"
+    },
+    "30213": {
+      "default": "TEMPLATE_JINTSUU",
+      "retrofit": "TEMPLATE_JINTSUU_RETROFIT"
+    },
+    "30214": {
+      "default": "TEMPLATE_NAKA"
+    },
+    "30220": {
+      "default": "TEMPLATE_AGANO"
+    },
+    "30221": {
+      "default": "TEMPLATE_NOSHIRO"
+    },
+    "30223": {
+      "default": "TEMPLATE_SAKAWA"
+    },
+    "30224": {
+      "default": "TEMPLATE_NOSHIRO_MU"
+    },
+    "30225": {
+      "default": "TEMPLATE_WATARASE"
+    },
+    "30226": {
+      "default": "TEMPLATE_AYASE"
+    },
+    "30227": {
+      "default": "TEMPLATE_MINASE"
+    },
+    "30228": {
+      "default": "TEMPLATE_KIZU"
+    },
+    "30229": {
+      "default": "TEMPLATE_NAYORO"
+    },
+    "30301": {
+      "default": "TEMPLATE_FURUTAKA",
+      "retrofit": "TEMPLATE_FURUTAKA_RETROFIT"
+    },
+    "30302": {
+      "default": "TEMPLATE_KAKO",
+      "retrofit": "TEMPLATE_KAKO_RETROFIT"
+    },
+    "30303": {
+      "default": "TEMPLATE_AOBA"
+    },
+    "30304": {
+      "default": "TEMPLATE_KINUGASA"
+    },
+    "30306": {
+      "default": "TEMPLATE_CHIKUMA"
+    },
+    "30307": {
+      "default": "TEMPLATE_MYOUKOU"
+    },
+    "30308": {
+      "default": "TEMPLATE_NACHI",
+      "retrofit": "TEMPLATE_NACHI_RETROFIT"
+    },
+    "30309": {
+      "default": "TEMPLATE_ASHIGARA"
+    },
+    "30310": {
+      "default": "TEMPLATE_HAGURO"
+    },
+    "30311": {
+      "default": "TEMPLATE_TAKAO"
+    },
+    "30312": {
+      "default": "TEMPLATE_ATAGO"
+    },
+    "30313": {
+      "default": "TEMPLATE_MAYA"
+    },
+    "30314": {
+      "default": "TEMPLATE_CHOUKAI"
+    },
+    "30317": {
+      "default": "TEMPLATE_SUZUYA"
+    },
+    "30318": {
+      "default": "TEMPLATE_KUMANO"
+    },
+    "30319": {
+      "default": "TEMPLATE_UNZEN"
+    },
+    "30320": {
+      "default": "TEMPLATE_ASAMA"
+    },
+    "30321": {
+      "default": "TEMPLATE_UNZEN_CHAN"
+    },
+    "30401": {
+      "default": "TEMPLATE_KONGOU"
+    },
+    "30402": {
+      "default": "TEMPLATE_HIEI"
+    },
+    "30403": {
+      "default": "TEMPLATE_HARUNA"
+    },
+    "30404": {
+      "default": "TEMPLATE_KIRISHIMA"
+    },
+    "30405": {
+      "default": "TEMPLATE_AMAGI"
+    },
+    "30406": {
+      "default": "TEMPLATE_HIEI_CHAN"
+    },
+    "30407": {
+      "default": "TEMPLATE_AMAGI_CHAN"
+    },
+    "30408": {
+      "default": "TEMPLATE_KONGOU_MU"
+    },
+    "30501": {
+      "default": "TEMPLATE_FUSOU",
+      "retrofit": "TEMPLATE_FUSOU_RETROFIT"
+    },
+    "30502": {
+      "default": "TEMPLATE_YAMASHIRO",
+      "retrofit": "TEMPLATE_YAMASHIRO_RETROFIT"
+    },
+    "30503": {
+      "default": "TEMPLATE_ISE",
+      "retrofit": "TEMPLATE_ISE_RETROFIT"
+    },
+    "30504": {
+      "default": "TEMPLATE_HYUUGA",
+      "retrofit": "TEMPLATE_HYUUGA_RETROFIT"
+    },
+    "30505": {
+      "default": "TEMPLATE_NAGATO"
+    },
+    "30506": {
+      "default": "TEMPLATE_MUTSU"
+    },
+    "30507": {
+      "default": "TEMPLATE_KAGA_BB"
+    },
+    "30508": {
+      "default": "TEMPLATE_TOSA"
+    },
+    "30510": {
+      "default": "TEMPLATE_MUSASHI"
+    },
+    "30511": {
+      "default": "TEMPLATE_MIKASA"
+    },
+    "30512": {
+      "default": "TEMPLATE_KII"
+    },
+    "30513": {
+      "default": "TEMPLATE_OWARI"
+    },
+    "30514": {
+      "default": "TEMPLATE_SURUGA"
+    },
+    "30516": {
+      "default": "TEMPLATE_OUMI"
+    },
+    "30517": {
+      "default": "TEMPLATE_MUSASHI_CHAN"
+    },
+    "30601": {
+      "default": "TEMPLATE_HIYOU"
+    },
+    "30602": {
+      "default": "TEMPLATE_JUNYOU"
+    },
+    "30603": {
+      "default": "TEMPLATE_HOUSHOU"
+    },
+    "30604": {
+      "default": "TEMPLATE_ZUIHOU"
+    },
+    "30605": {
+      "default": "TEMPLATE_SHOUHOU",
+      "retrofit": "TEMPLATE_SHOUHOU_RETROFIT"
+    },
+    "30606": {
+      "default": "TEMPLATE_RYUUJOU"
+    },
+    "30607": {
+      "default": "TEMPLATE_RYUUHOU"
+    },
+    "30608": {
+      "default": "TEMPLATE_CHITOSE"
+    },
+    "30609": {
+      "default": "TEMPLATE_CHIYODA"
+    },
+    "30701": {
+      "default": "TEMPLATE_AKAGI"
+    },
+    "30702": {
+      "default": "TEMPLATE_KAGA"
+    },
+    "30703": {
+      "default": "TEMPLATE_SOURYUU",
+      "retrofit": "TEMPLATE_SOURYUU_RETROFIT"
+    },
+    "30704": {
+      "default": "TEMPLATE_HIRYUU",
+      "retrofit": "TEMPLATE_HIRYUU_RETROFIT"
+    },
+    "30705": {
+      "default": "TEMPLATE_SHOUKAKU"
+    },
+    "30706": {
+      "default": "TEMPLATE_ZUIKAKU"
+    },
+    "30707": {
+      "default": "TEMPLATE_TAIHOU"
+    },
+    "30708": {
+      "default": "TEMPLATE_SHINANO"
+    },
+    "30709": {
+      "default": "TEMPLATE_AKAGI_CHAN"
+    },
+    "30710": {
+      "default": "TEMPLATE_AKAGI_MU"
+    },
+    "30711": {
+      "default": "TEMPLATE_TAIHOU_MU"
+    },
+    "30712": {
+      "default": "TEMPLATE_KATSURAGI"
+    },
+    "30713": {
+      "default": "TEMPLATE_TAIHOU_CHAN"
+    },
+    "30714": {
+      "default": "TEMPLATE_SHINANO_CHAN"
+    },
+    "30715": {
+      "default": "TEMPLATE_AMAGI_CV"
+    },
+    "30716": {
+      "default": "TEMPLATE_HAKUHOU"
+    },
+    "30717": {
+      "default": "TEMPLATE_UNRYUU"
+    },
+    "30801": {
+      "default": "TEMPLATE_I_19"
+    },
+    "30802": {
+      "default": "TEMPLATE_I_26"
+    },
+    "30803": {
+      "default": "TEMPLATE_I_58"
+    },
+    "30804": {
+      "default": "TEMPLATE_I_25"
+    },
+    "30805": {
+      "default": "TEMPLATE_I_56"
+    },
+    "30806": {
+      "default": "TEMPLATE_I_168"
+    },
+    "31201": {
+      "default": "TEMPLATE_AKASHI"
+    },
+    "31701": {
+      "default": "TEMPLATE_I_13"
+    },
+    "31702": {
+      "default": "TEMPLATE_I_404"
+    },
+    "31901": {
+      "default": "TEMPLATE_KASHINO"
+    },
+    "39901": {
+      "default": "TEMPLATE_IBUKI"
+    },
+    "39902": {
+      "default": "TEMPLATE_IZUMO"
+    },
+    "39903": {
+      "default": "TEMPLATE_KITAKAZE"
+    },
+    "39904": {
+      "default": "TEMPLATE_AZUMA"
+    },
+    "39905": {
+      "default": "TEMPLATE_HAKURYUU"
+    },
+    "39906": {
+      "default": "TEMPLATE_SHIMANTO"
+    },
+    "39907": {
+      "default": "TEMPLATE_DAISEN"
+    },
+    "40101": {
+      "default": "TEMPLATE_Z1",
+      "retrofit": "TEMPLATE_Z1_RETROFIT"
+    },
+    "40102": {
+      "default": "TEMPLATE_Z2"
+    },
+    "40109": {
+      "default": "TEMPLATE_Z9"
+    },
+    "40111": {
+      "default": "TEMPLATE_Z11"
+    },
+    "40113": {
+      "default": "TEMPLATE_Z13"
+    },
+    "40114": {
+      "default": "TEMPLATE_Z14"
+    },
+    "40115": {
+      "default": "TEMPLATE_Z15"
+    },
+    "40116": {
+      "default": "TEMPLATE_Z16"
+    },
+    "40118": {
+      "default": "TEMPLATE_Z18"
+    },
+    "40119": {
+      "default": "TEMPLATE_Z19"
+    },
+    "40120": {
+      "default": "TEMPLATE_Z20"
+    },
+    "40121": {
+      "default": "TEMPLATE_Z21"
+    },
+    "40123": {
+      "default": "TEMPLATE_Z23",
+      "retrofit": "TEMPLATE_Z23_RETROFIT"
+    },
+    "40124": {
+      "default": "TEMPLATE_Z24"
+    },
+    "40125": {
+      "default": "TEMPLATE_Z25"
+    },
+    "40126": {
+      "default": "TEMPLATE_Z26"
+    },
+    "40128": {
+      "default": "TEMPLATE_Z28"
+    },
+    "40135": {
+      "default": "TEMPLATE_Z35"
+    },
+    "40136": {
+      "default": "TEMPLATE_Z36"
+    },
+    "40143": {
+      "default": "TEMPLATE_Z43"
+    },
+    "40146": {
+      "default": "TEMPLATE_Z46"
+    },
+    "40147": {
+      "default": "TEMPLATE_Z47"
+    },
+    "40152": {
+      "default": "TEMPLATE_Z52"
+    },
+    "40199": {
+      "default": "TEMPLATE_OTTO_VON_ALVENSLEBEN"
+    },
+    "40201": {
+      "default": "TEMPLATE_KONIGSBERG"
+    },
+    "40202": {
+      "default": "TEMPLATE_KARLSRUHE",
+      "retrofit": "TEMPLATE_KARLSRUHE_RETROFIT"
+    },
+    "40203": {
+      "default": "TEMPLATE_KOLN",
+      "retrofit": "TEMPLATE_KOLN_RETROFIT"
+    },
+    "40204": {
+      "default": "TEMPLATE_LEIPZIG",
+      "retrofit": "TEMPLATE_LEIPZIG_RETROFIT"
+    },
+    "40205": {
+      "default": "TEMPLATE_NURNBERG"
+    },
+    "40206": {
+      "default": "TEMPLATE_MAGDEBURG"
+    },
+    "40207": {
+      "default": "TEMPLATE_EMDEN"
+    },
+    "40208": {
+      "default": "TEMPLATE_ELBING"
+    },
+    "40210": {
+      "default": "TEMPLATE_REGENSBURG"
+    },
+    "40211": {
+      "default": "TEMPLATE_DUISBURG"
+    },
+    "40301": {
+      "default": "TEMPLATE_ADMIRAL_HIPPER",
+      "retrofit": "TEMPLATE_ADMIRAL_HIPPER_RETROFIT"
+    },
+    "40302": {
+      "default": "TEMPLATE_BLUCHER"
+    },
+    "40303": {
+      "default": "TEMPLATE_PRINZ_EUGEN"
+    },
+    "40304": {
+      "default": "TEMPLATE_DEUTSCHLAND"
+    },
+    "40305": {
+      "default": "TEMPLATE_ADMIRAL_GRAF_SPEE"
+    },
+    "40307": {
+      "default": "TEMPLATE_ADMIRAL_HIPPER_MU"
+    },
+    "40308": {
+      "default": "TEMPLATE_ROON_MU"
+    },
+    "40309": {
+      "default": "TEMPLATE_PRINZ_HEINRICH"
+    },
+    "40310": {
+      "default": "TEMPLATE_PRINZ_ADALBERT"
+    },
+    "40311": {
+      "default": "TEMPLATE_YORCK"
+    },
+    "40312": {
+      "default": "TEMPLATE_LITTLE_PRINZ_EUGEN"
+    },
+    "40313": {
+      "default": "TEMPLATE_LITTLE_SPEE"
+    },
+    "40314": {
+      "default": "TEMPLATE_FRIEDRICH_CARL"
+    },
+    "40315": {
+      "default": "TEMPLATE_PRINZ_EUGEN_MU"
+    },
+    "40316": {
+      "default": "TEMPLATE_LITTLE_AGIR"
+    },
+    "40317": {
+      "default": "TEMPLATE_PRINZ_MORITZ"
+    },
+    "40401": {
+      "default": "TEMPLATE_SCHARNHORST"
+    },
+    "40402": {
+      "default": "TEMPLATE_GNEISENAU"
+    },
+    "40403": {
+      "default": "TEMPLATE_SEYDLITZ"
+    },
+    "40404": {
+      "default": "TEMPLATE_LUTZOW"
+    },
+    "40405": {
+      "default": "TEMPLATE_BRUNHILDE"
+    },
+    "40406": {
+      "default": "TEMPLATE_ALVITR"
+    },
+    "40407": {
+      "default": "TEMPLATE_ADMIRAL_ZENKER"
+    },
+    "40501": {
+      "default": "TEMPLATE_BISMARCK"
+    },
+    "40502": {
+      "default": "TEMPLATE_TIRPITZ"
+    },
+    "40503": {
+      "default": "TEMPLATE_ULRICH_VON_HUTTEN"
+    },
+    "40504": {
+      "default": "TEMPLATE_THURINGEN"
+    },
+    "40505": {
+      "default": "TEMPLATE_BISMARCK_ZWEI"
+    },
+    "40506": {
+      "default": "TEMPLATE_LITTLE_FRIEDRICH"
+    },
+    "40507": {
+      "default": "TEMPLATE_GOTZ_VON_BERLICHINGEN"
+    },
+    "40601": {
+      "default": "TEMPLATE_WESER"
+    },
+    "40602": {
+      "default": "TEMPLATE_ELBE"
+    },
+    "40603": {
+      "default": "TEMPLATE_JADE"
+    },
+    "40701": {
+      "default": "TEMPLATE_GRAF_ZEPPELIN"
+    },
+    "40702": {
+      "default": "TEMPLATE_ZEPPY"
+    },
+    "40703": {
+      "default": "TEMPLATE_PETER_STRASSER"
+    },
+    "40704": {
+      "default": "TEMPLATE_FRITZ_RUMEY"
+    },
+    "40801": {
+      "default": "TEMPLATE_U_81"
+    },
+    "40802": {
+      "default": "TEMPLATE_U_47"
+    },
+    "40803": {
+      "default": "TEMPLATE_U_557"
+    },
+    "40804": {
+      "default": "TEMPLATE_U_556"
+    },
+    "40805": {
+      "default": "TEMPLATE_U_73"
+    },
+    "40806": {
+      "default": "TEMPLATE_U_101"
+    },
+    "40807": {
+      "default": "TEMPLATE_U_522"
+    },
+    "40808": {
+      "default": "TEMPLATE_U_110"
+    },
+    "40809": {
+      "default": "TEMPLATE_U_96"
+    },
+    "40810": {
+      "default": "TEMPLATE_U_37"
+    },
+    "40811": {
+      "default": "TEMPLATE_U_410"
+    },
+    "40812": {
+      "default": "TEMPLATE_U_1206"
+    },
+    "40813": {
+      "default": "TEMPLATE_U_31"
+    },
+    "40814": {
+      "default": "TEMPLATE_U_552"
+    },
+    "40815": {
+      "default": "TEMPLATE_U_2501"
+    },
+    "49901": {
+      "default": "TEMPLATE_ROON"
+    },
+    "49902": {
+      "default": "TEMPLATE_FRIEDRICH_DER_GROSSE"
+    },
+    "49903": {
+      "default": "TEMPLATE_MAINZ"
+    },
+    "49904": {
+      "default": "TEMPLATE_ODIN"
+    },
+    "49905": {
+      "default": "TEMPLATE_AGIR"
+    },
+    "49906": {
+      "default": "TEMPLATE_AUGUST_VON_PARSEVAL"
+    },
+    "49907": {
+      "default": "TEMPLATE_PRINZ_RUPPRECHT"
+    },
+    "49908": {
+      "default": "TEMPLATE_FELIX_SCHULTZ"
+    },
+    "49909": {
+      "default": "TEMPLATE_HINDENBURG"
+    },
+    "49910": {
+      "default": "TEMPLATE_MECKLENBURG"
+    },
+    "50101": {
+      "default": "TEMPLATE_AN_SHAN",
+      "retrofit": "TEMPLATE_AN_SHAN_RETROFIT"
+    },
+    "50102": {
+      "default": "TEMPLATE_FU_SHUN",
+      "retrofit": "TEMPLATE_FU_SHUN_RETROFIT"
+    },
+    "50103": {
+      "default": "TEMPLATE_CHANG_CHUN",
+      "retrofit": "TEMPLATE_CHANG_CHUN_RETROFIT"
+    },
+    "50104": {
+      "default": "TEMPLATE_TAI_YUAN",
+      "retrofit": "TEMPLATE_TAI_YUAN_RETROFIT"
+    },
+    "50105": {
+      "default": "TEMPLATE_LUNG_WU"
+    },
+    "50106": {
+      "default": "TEMPLATE_HU_PEN"
+    },
+    "50107": {
+      "default": "TEMPLATE_FEI_YUEN"
+    },
+    "50108": {
+      "default": "TEMPLATE_CHANG_FENG"
+    },
+    "50109": {
+      "default": "TEMPLATE_FU_PO"
+    },
+    "50201": {
+      "default": "TEMPLATE_YAT_SEN",
+      "retrofit": "TEMPLATE_YAT_SEN_RETROFIT"
+    },
+    "50202": {
+      "default": "TEMPLATE_NING_HAI",
+      "retrofit": "TEMPLATE_NING_HAI_RETROFIT"
+    },
+    "50203": {
+      "default": "TEMPLATE_PING_HAI",
+      "retrofit": "TEMPLATE_PING_HAI_RETROFIT"
+    },
+    "50204": {
+      "default": "TEMPLATE_YING_SWEI",
+      "retrofit": "TEMPLATE_YING_SWEI_RETROFIT"
+    },
+    "50205": {
+      "default": "TEMPLATE_CHAO_HO",
+      "retrofit": "TEMPLATE_CHAO_HO_RETROFIT"
+    },
+    "50207": {
+      "default": "TEMPLATE_HAI_TIEN"
+    },
+    "50208": {
+      "default": "TEMPLATE_HAI_CHI"
+    },
+    "50209": {
+      "default": "TEMPLATE_CHI_AN"
+    },
+    "50210": {
+      "default": "TEMPLATE_HAI_YUNG"
+    },
+    "50212": {
+      "default": "TEMPLATE_HAI_CHOU"
+    },
+    "50301": {
+      "default": "TEMPLATE_CHIEN_WU"
+    },
+    "50302": {
+      "default": "TEMPLATE_CHANG_WU"
+    },
+    "50401": {
+      "default": "TEMPLATE_HUAN_CH_ANG"
+    },
+    "50601": {
+      "default": "TEMPLATE_CHEN_HAI",
+      "retrofit": "TEMPLATE_CHEN_HAI_RETROFIT"
+    },
+    "50602": {
+      "default": "TEMPLATE_HWAH_JAH",
+      "retrofit": "TEMPLATE_HWAH_JAH_RETROFIT"
+    },
+    "51901": {
+      "default": "TEMPLATE_TING_AN"
+    },
+    "59901": {
+      "default": "TEMPLATE_HARBIN"
+    },
+    "60102": {
+      "default": "TEMPLATE_CARABINIERE"
+    },
+    "60103": {
+      "default": "TEMPLATE_VINCENZO_GIOBERTI"
+    },
+    "60104": {
+      "default": "TEMPLATE_MAESTRALE"
+    },
+    "60105": {
+      "default": "TEMPLATE_LIBECCIO"
+    },
+    "60106": {
+      "default": "TEMPLATE_NICOLOSO_DA_RECCO"
+    },
+    "60107": {
+      "default": "TEMPLATE_POMPEO_MAGNO"
+    },
+    "60108": {
+      "default": "TEMPLATE_ALFREDO_ORIANI"
+    },
+    "60109": {
+      "default": "TEMPLATE_EMANUELE_PESSAGNO"
+    },
+    "60110": {
+      "default": "TEMPLATE_ATTILIO_REGOLO"
+    },
+    "60111": {
+      "default": "TEMPLATE_GIOSUE_CARDUCCI"
+    },
+    "60112": {
+      "default": "TEMPLATE_UGOLINO_VIVALDI"
+    },
+    "60201": {
+      "default": "TEMPLATE_DUCA_DEGLI_ABRUZZI"
+    },
+    "60202": {
+      "default": "TEMPLATE_GIUSEPPE_GARIBALDI"
+    },
+    "60203": {
+      "default": "TEMPLATE_BARTOLOMEO_COLLEONI"
+    },
+    "60204": {
+      "default": "TEMPLATE_ALBERTO_DI_GIUSSANO"
+    },
+    "60301": {
+      "default": "TEMPLATE_TRENTO"
+    },
+    "60302": {
+      "default": "TEMPLATE_ZARA"
+    },
+    "60303": {
+      "default": "TEMPLATE_POLA"
+    },
+    "60304": {
+      "default": "TEMPLATE_TRIESTE"
+    },
+    "60305": {
+      "default": "TEMPLATE_BOLZANO"
+    },
+    "60306": {
+      "default": "TEMPLATE_GORIZIA"
+    },
+    "60501": {
+      "default": "TEMPLATE_VITTORIO_VENETO"
+    },
+    "60502": {
+      "default": "TEMPLATE_LITTORIO"
+    },
+    "60503": {
+      "default": "TEMPLATE_ROMA"
+    },
+    "60505": {
+      "default": "TEMPLATE_CONTE_DI_CAVOUR"
+    },
+    "60506": {
+      "default": "TEMPLATE_GIULIO_CESARE"
+    },
+    "60507": {
+      "default": "TEMPLATE_ANDREA_DORIA"
+    },
+    "60508": {
+      "default": "TEMPLATE_RAFFAELLO"
+    },
+    "60509": {
+      "default": "TEMPLATE_FRANCESCO_CARACCIOLO"
+    },
+    "60701": {
+      "default": "TEMPLATE_AQUILA"
+    },
+    "60702": {
+      "default": "TEMPLATE_IMPERO"
+    },
+    "60801": {
+      "default": "TEMPLATE_TORRICELLI"
+    },
+    "60802": {
+      "default": "TEMPLATE_LEONARDO_DA_VINCI"
+    },
+    "60803": {
+      "default": "TEMPLATE_MAGGIORE_BARACCA"
+    },
+    "69901": {
+      "default": "TEMPLATE_MARCO_POLO"
+    },
+    "69902": {
+      "default": "TEMPLATE_NAPOLI"
+    },
+    "69903": {
+      "default": "TEMPLATE_VITTORIO_CUNIBERTI"
+    },
+    "70102": {
+      "default": "TEMPLATE_GROZNY"
+    },
+    "70103": {
+      "default": "TEMPLATE_MINSK"
+    },
+    "70104": {
+      "default": "TEMPLATE_TASHKENT"
+    },
+    "70105": {
+      "default": "TEMPLATE_TASHKENT_MU"
+    },
+    "70106": {
+      "default": "TEMPLATE_STREMITELNY"
+    },
+    "70107": {
+      "default": "TEMPLATE_GREMYASHCHY"
+    },
+    "70108": {
+      "default": "TEMPLATE_GROMKY"
+    },
+    "70109": {
+      "default": "TEMPLATE_SOOBRAZITELNY"
+    },
+    "70110": {
+      "default": "TEMPLATE_KIEV"
+    },
+    "70111": {
+      "default": "TEMPLATE_OGNEVOY"
+    },
+    "70112": {
+      "default": "TEMPLATE_SVIREPY"
+    },
+    "70113": {
+      "default": "TEMPLATE_OZORNOY"
+    },
+    "70201": {
+      "default": "TEMPLATE_AVRORA"
+    },
+    "70202": {
+      "default": "TEMPLATE_PAMIAT_MERKURIA",
+      "retrofit": "TEMPLATE_PAMIAT_MERKURIA_RETROFIT"
+    },
+    "70203": {
+      "default": "TEMPLATE_CHAPAYEV"
+    },
+    "70204": {
+      "default": "TEMPLATE_KIROV"
+    },
+    "70205": {
+      "default": "TEMPLATE_KUYBYSHEV"
+    },
+    "70206": {
+      "default": "TEMPLATE_MURMANSK"
+    },
+    "70207": {
+      "default": "TEMPLATE_VOROSHILOV"
+    },
+    "70208": {
+      "default": "TEMPLATE_OLEG"
+    },
+    "70209": {
+      "default": "TEMPLATE_KRASNY_KAVKAZ"
+    },
+    "70210": {
+      "default": "TEMPLATE_BOGATYR"
+    },
+    "70301": {
+      "default": "TEMPLATE_TALLINN"
+    },
+    "70302": {
+      "default": "TEMPLATE_KURSK"
+    },
+    "70303": {
+      "default": "TEMPLATE_MOSKVA"
+    },
+    "70501": {
+      "default": "TEMPLATE_GANGUT"
+    },
+    "70502": {
+      "default": "TEMPLATE_SOVETSKY_SOYUZ"
+    },
+    "70504": {
+      "default": "TEMPLATE_SOVETSKAYA_BELORUSSIYA"
+    },
+    "70505": {
+      "default": "TEMPLATE_SOVETSKAYA_ROSSIYA"
+    },
+    "70506": {
+      "default": "TEMPLATE_ARKHANGELSK"
+    },
+    "70507": {
+      "default": "TEMPLATE_SEVASTOPOL"
+    },
+    "70508": {
+      "default": "TEMPLATE_POLTAVA"
+    },
+    "70509": {
+      "default": "TEMPLATE_KAZAN"
+    },
+    "70701": {
+      "default": "TEMPLATE_VOLGA"
+    },
+    "71801": {
+      "default": "TEMPLATE_KRONSHTADT"
+    },
+    "79901": {
+      "default": "TEMPLATE_CHKALOV"
+    },
+    "79902": {
+      "default": "TEMPLATE_ADMIRAL_NAKHIMOV"
+    },
+    "79903": {
+      "default": "TEMPLATE_DMITRI_DONSKOI"
+    },
+    "80101": {
+      "default": "TEMPLATE_LE_TRIOMPHANT"
+    },
+    "80102": {
+      "default": "TEMPLATE_FORBIN",
+      "retrofit": "TEMPLATE_FORBIN_RETROFIT"
+    },
+    "80103": {
+      "default": "TEMPLATE_LE_TEMERAIRE"
+    },
+    "80104": {
+      "default": "TEMPLATE_L_OPINIATRE"
+    },
+    "80105": {
+      "default": "TEMPLATE_LE_HARDI"
+    },
+    "80107": {
+      "default": "TEMPLATE_LE_TERRIBLE"
+    },
+    "80108": {
+      "default": "TEMPLATE_MAILLE_BREZE"
+    },
+    "80109": {
+      "default": "TEMPLATE_LE_TEMERAIRE_MU"
+    },
+    "80201": {
+      "default": "TEMPLATE_EMILE_BERTIN",
+      "retrofit": "TEMPLATE_EMILE_BERTIN_RETROFIT"
+    },
+    "80202": {
+      "default": "TEMPLATE_JEANNE_D_ARC"
+    },
+    "80203": {
+      "default": "TEMPLATE_GUICHEN"
+    },
+    "80204": {
+      "default": "TEMPLATE_DUGUAY_TROUIN"
+    },
+    "80301": {
+      "default": "TEMPLATE_SUFFREN"
+    },
+    "80302": {
+      "default": "TEMPLATE_BRENNUS"
+    },
+    "80303": {
+      "default": "TEMPLATE_DUQUESNE"
+    },
+    "80401": {
+      "default": "TEMPLATE_MASSENA"
+    },
+    "80501": {
+      "default": "TEMPLATE_RICHELIEU"
+    },
+    "80502": {
+      "default": "TEMPLATE_LYON"
+    },
+    "80503": {
+      "default": "TEMPLATE_ALSACE"
+    },
+    "80601": {
+      "default": "TEMPLATE_BOIS_BELLEAU"
+    },
+    "80701": {
+      "default": "TEMPLATE_BEARN"
+    },
+    "80702": {
+      "default": "TEMPLATE_PAINLEVE"
+    },
+    "80801": {
+      "default": "TEMPLATE_SURCOUF"
+    },
+    "89901": {
+      "default": "TEMPLATE_SAINT_LOUIS"
+    },
+    "89902": {
+      "default": "TEMPLATE_CHAMPAGNE"
+    },
+    "89903": {
+      "default": "TEMPLATE_BREST"
+    },
+    "89904": {
+      "default": "TEMPLATE_BAYARD"
+    },
+    "90101": {
+      "default": "TEMPLATE_LE_MARS",
+      "retrofit": "TEMPLATE_LE_MARS_RETROFIT"
+    },
+    "90102": {
+      "default": "TEMPLATE_TARTU"
+    },
+    "90103": {
+      "default": "TEMPLATE_VAUQUELIN"
+    },
+    "90104": {
+      "default": "TEMPLATE_KERSAINT"
+    },
+    "90105": {
+      "default": "TEMPLATE_FLEURET"
+    },
+    "90106": {
+      "default": "TEMPLATE_EPEE"
+    },
+    "90107": {
+      "default": "TEMPLATE_MOGADOR"
+    },
+    "90111": {
+      "default": "TEMPLATE_LE_MALIN"
+    },
+    "90112": {
+      "default": "TEMPLATE_LE_MALIN_MU"
+    },
+    "90113": {
+      "default": "TEMPLATE_L_INDOMPTABLE"
+    },
+    "90114": {
+      "default": "TEMPLATE_L_AUDACIEUX"
+    },
+    "90201": {
+      "default": "TEMPLATE_LA_GALISSONNIERE"
+    },
+    "90202": {
+      "default": "TEMPLATE_MARSEILLAISE"
+    },
+    "90301": {
+      "default": "TEMPLATE_FOCH"
+    },
+    "90302": {
+      "default": "TEMPLATE_ALGERIE"
+    },
+    "90303": {
+      "default": "TEMPLATE_DUPLEIX"
+    },
+    "90401": {
+      "default": "TEMPLATE_DUNKERQUE"
+    },
+    "90402": {
+      "default": "TEMPLATE_STRASBOURG"
+    },
+    "90501": {
+      "default": "TEMPLATE_JEAN_BART"
+    },
+    "90502": {
+      "default": "TEMPLATE_CLEMENCEAU"
+    },
+    "90503": {
+      "default": "TEMPLATE_GASCOGNE_MU"
+    },
+    "90701": {
+      "default": "TEMPLATE_JOFFRE"
+    },
+    "99901": {
+      "default": "TEMPLATE_GASCOGNE"
+    },
+    "99902": {
+      "default": "TEMPLATE_FLANDRE"
+    },
+    "110101": {
+      "default": "TEMPLATE_EVERTSEN"
+    },
+    "110201": {
+      "default": "TEMPLATE_DE_ZEVEN_PROVINCIEN"
+    },
+    "119901": {
+      "default": "TEMPLATE_GOUDEN_LEEUW"
+    },
+    "960001": {
+      "default": "TEMPLATE_ROYAL_FORTUNE"
+    },
+    "960002": {
+      "default": "TEMPLATE_SAO_MARTINHO"
+    },
+    "960003": {
+      "default": "TEMPLATE_GOLDEN_HIND"
+    },
+    "960004": {
+      "default": "TEMPLATE_MARY_CELESTE"
+    },
+    "960005": {
+      "default": "TEMPLATE_WHYDAH"
+    },
+    "960006": {
+      "default": "TEMPLATE_ADVENTURE_GALLEY"
+    },
+    "960007": {
+      "default": "TEMPLATE_GANJ_I_SAWAI"
+    },
+    "960008": {
+      "default": "TEMPLATE_FANCY"
+    },
+    "960009": {
+      "default": "TEMPLATE_AMITY"
+    },
+    "960010": {
+      "default": "TEMPLATE_PORTSMOUTH_ADVENTURE"
+    },
+    "960011": {
+      "default": "TEMPLATE_DOLPHIN"
+    },
+    "960012": {
+      "default": "TEMPLATE_QUEEN_ANNE_S_REVENGE"
+    },
+    "960013": {
+      "default": "TEMPLATE_LYME"
+    },
+    "960014": {
+      "default": "TEMPLATE_PEARL"
+    },
+    "960015": {
+      "default": "TEMPLATE_ROYAL_JAMES"
+    },
+    "960016": {
+      "default": "TEMPLATE_ADVENTURE"
+    },
+    "970101": {
+      "default": "TEMPLATE_HUNTER_META"
+    },
+    "970102": {
+      "default": "TEMPLATE_FORTUNE_META"
+    },
+    "970103": {
+      "default": "TEMPLATE_HATAKAZE_META"
+    },
+    "970104": {
+      "default": "TEMPLATE_KIMBERLY_META"
+    },
+    "970105": {
+      "default": "TEMPLATE_VAMPIRE_META"
+    },
+    "970106": {
+      "default": "TEMPLATE_KASUMI_META"
+    },
+    "970107": {
+      "default": "TEMPLATE_GRENVILLE_META"
+    },
+    "970108": {
+      "default": "TEMPLATE_KAWAKAZE_META"
+    },
+    "970109": {
+      "default": "TEMPLATE_YUUDACHI_META"
+    },
+    "970110": {
+      "default": "TEMPLATE_DEWEY_META"
+    },
+    "970111": {
+      "default": "TEMPLATE_CARABINIERE_META"
+    },
+    "970112": {
+      "default": "TEMPLATE_BRISTOL_META"
+    },
+    "970201": {
+      "default": "TEMPLATE_HELENA_META"
+    },
+    "970202": {
+      "default": "TEMPLATE_MEMPHIS_META"
+    },
+    "970203": {
+      "default": "TEMPLATE_SHEFFIELD_META"
+    },
+    "970204": {
+      "default": "TEMPLATE_LA_GALISSONNIERE_META"
+    },
+    "970205": {
+      "default": "TEMPLATE_JINTSUU_META"
+    },
+    "970206": {
+      "default": "TEMPLATE_KIROV_META"
+    },
+    "970207": {
+      "default": "TEMPLATE_PAMIAT_MERKURIA_META"
+    },
+    "970208": {
+      "default": "TEMPLATE_BOISE_META"
+    },
+    "970209": {
+      "default": "TEMPLATE_CLEVELAND_META"
+    },
+    "970210": {
+      "default": "TEMPLATE_KOLN_META"
+    },
+    "970211": {
+      "default": "TEMPLATE_REGENSBURG_META"
+    },
+    "970212": {
+      "default": "TEMPLATE_KONIGSBERG_META"
+    },
+    "970301": {
+      "default": "TEMPLATE_TRENTO_META"
+    },
+    "970302": {
+      "default": "TEMPLATE_ALGERIE_META"
+    },
+    "970303": {
+      "default": "TEMPLATE_FOCH_META"
+    },
+    "970304": {
+      "default": "TEMPLATE_WICHITA_META"
+    },
+    "970305": {
+      "default": "TEMPLATE_ADMIRAL_HIPPER_META"
+    },
+    "970306": {
+      "default": "TEMPLATE_BOLZANO_META"
+    },
+    "970401": {
+      "default": "TEMPLATE_GNEISENAU_META"
+    },
+    "970402": {
+      "default": "TEMPLATE_SCHARNHORST_META"
+    },
+    "970403": {
+      "default": "TEMPLATE_REPULSE_META"
+    },
+    "970404": {
+      "default": "TEMPLATE_RENOWN_META"
+    },
+    "970405": {
+      "default": "TEMPLATE_HIEI_META"
+    },
+    "970406": {
+      "default": "TEMPLATE_DUNKERQUE_META"
+    },
+    "970501": {
+      "default": "TEMPLATE_FUSOU_META"
+    },
+    "970502": {
+      "default": "TEMPLATE_YAMASHIRO_META"
+    },
+    "970503": {
+      "default": "TEMPLATE_ARIZONA_META"
+    },
+    "970504": {
+      "default": "TEMPLATE_QUEEN_ELIZABETH_META"
+    },
+    "970505": {
+      "default": "TEMPLATE_RODNEY_META"
+    },
+    "970506": {
+      "default": "TEMPLATE_NAGATO_META"
+    },
+    "970507": {
+      "default": "TEMPLATE_GIULIO_CESARE_META"
+    },
+    "970508": {
+      "default": "TEMPLATE_ANDREA_DORIA_META"
+    },
+    "970509": {
+      "default": "TEMPLATE_NEVADA_META"
+    },
+    "970510": {
+      "default": "TEMPLATE_GANGUT_META"
+    },
+    "970601": {
+      "default": "TEMPLATE_HIYOU_META"
+    },
+    "970602": {
+      "default": "TEMPLATE_JUNYOU_META"
+    },
+    "970603": {
+      "default": "TEMPLATE_PRINCETON_META"
+    },
+    "970604": {
+      "default": "TEMPLATE_HOUSHOU_META"
+    },
+    "970605": {
+      "default": "TEMPLATE_ELBE_META"
+    },
+    "970701": {
+      "default": "TEMPLATE_HIRYUU_META"
+    },
+    "970702": {
+      "default": "TEMPLATE_ARK_ROYAL_META"
+    },
+    "970703": {
+      "default": "TEMPLATE_SOURYUU_META"
+    },
+    "970704": {
+      "default": "TEMPLATE_BEARN_META"
+    },
+    "970705": {
+      "default": "TEMPLATE_TAIHOU_META"
+    },
+    "970706": {
+      "default": "TEMPLATE_HORNET_META"
+    },
+    "970707": {
+      "default": "TEMPLATE_GLORIOUS_META"
+    },
+    "970708": {
+      "default": "TEMPLATE_YORKTOWN_META"
+    },
+    "970801": {
+      "default": "TEMPLATE_U_556_META"
+    },
+    "971201": {
+      "default": "TEMPLATE_VESTAL_META"
+    },
+    "971301": {
+      "default": "TEMPLATE_EREBUS_META"
+    },
+    "1010001": {
+      "default": "TEMPLATE_NEPTUNE_NEPTUNIA"
+    },
+    "1010002": {
+      "default": "TEMPLATE_NOIRE"
+    },
+    "1010003": {
+      "default": "TEMPLATE_BLANC"
+    },
+    "1010004": {
+      "default": "TEMPLATE_VERT"
+    },
+    "1010005": {
+      "default": "TEMPLATE_PURPLE_HEART"
+    },
+    "1010006": {
+      "default": "TEMPLATE_BLACK_HEART"
+    },
+    "1010007": {
+      "default": "TEMPLATE_WHITE_HEART"
+    },
+    "1010008": {
+      "default": "TEMPLATE_GREEN_HEART"
+    },
+    "1020001": {
+      "default": "TEMPLATE_BILI_22"
+    },
+    "1020002": {
+      "default": "TEMPLATE_BILI_33"
+    },
+    "1030001": {
+      "default": "TEMPLATE_KUON"
+    },
+    "1030002": {
+      "default": "TEMPLATE_NEKONE"
+    },
+    "1030003": {
+      "default": "TEMPLATE_RURUTIE"
+    },
+    "1030004": {
+      "default": "TEMPLATE_URUURU"
+    },
+    "1030005": {
+      "default": "TEMPLATE_SARAANA"
+    },
+    "1030006": {
+      "default": "TEMPLATE_FUMIRUIRU"
+    },
+    "1040001": {
+      "default": "TEMPLATE_KIZUNA_AI"
+    },
+    "1040002": {
+      "default": "TEMPLATE_ELEGANT_KIZUNA_AI"
+    },
+    "1040003": {
+      "default": "TEMPLATE_ANNIVERSARY_KIZUNA_AI"
+    },
+    "1040004": {
+      "default": "TEMPLATE_SUPER_GAMER_KIZUNA_AI"
+    },
+    "1050001": {
+      "default": "TEMPLATE_SHIRAKAMI_FUBUKI"
+    },
+    "1050002": {
+      "default": "TEMPLATE_TOKINO_SORA"
+    },
+    "1050003": {
+      "default": "TEMPLATE_MINATO_AQUA"
+    },
+    "1050004": {
+      "default": "TEMPLATE_NATSUIRO_MATSURI"
+    },
+    "1050005": {
+      "default": "TEMPLATE_NAKIRI_AYAME"
+    },
+    "1050006": {
+      "default": "TEMPLATE_MURASAKI_SHION"
+    },
+    "1050007": {
+      "default": "TEMPLATE_OKAMI_MIO"
+    },
+    "1060001": {
+      "default": "TEMPLATE_MARIE_ROSE"
+    },
+    "1060002": {
+      "default": "TEMPLATE_HONOKA"
+    },
+    "1060003": {
+      "default": "TEMPLATE_KASUMI_DEAD_OR_ALIVE"
+    },
+    "1060004": {
+      "default": "TEMPLATE_MISAKI"
+    },
+    "1060005": {
+      "default": "TEMPLATE_NAGISA"
+    },
+    "1060006": {
+      "default": "TEMPLATE_NYOTENGU"
+    },
+    "1060007": {
+      "default": "TEMPLATE_MONICA"
+    },
+    "1060008": {
+      "default": "TEMPLATE_LUNA"
+    },
+    "1060009": {
+      "default": "TEMPLATE_TAMAKI"
+    },
+    "1060010": {
+      "default": "TEMPLATE_ELISE"
+    },
+    "1060011": {
+      "default": "TEMPLATE_SHIZUKU"
+    },
+    "1060012": {
+      "default": "TEMPLATE_SHANDY"
+    },
+    "1060013": {
+      "default": "TEMPLATE_TSUKUSHI"
+    },
+    "1060014": {
+      "default": "TEMPLATE_PATTY"
+    },
+    "1060015": {
+      "default": "TEMPLATE_YUKINO"
+    },
+    "1070001": {
+      "default": "TEMPLATE_HARUKA_AMAMI"
+    },
+    "1070002": {
+      "default": "TEMPLATE_CHIHAYA_KISARAGI"
+    },
+    "1070003": {
+      "default": "TEMPLATE_IORI_MINASE"
+    },
+    "1070004": {
+      "default": "TEMPLATE_AZUSA_MIURA"
+    },
+    "1070005": {
+      "default": "TEMPLATE_RITSUKO_AKIZUKI"
+    },
+    "1070006": {
+      "default": "TEMPLATE_AMI_FUTAMI"
+    },
+    "1070007": {
+      "default": "TEMPLATE_MAMI_FUTAMI"
+    },
+    "1080001": {
+      "default": "TEMPLATE_RIKKA_TAKARADA"
+    },
+    "1080002": {
+      "default": "TEMPLATE_AKANE_SHINJO"
+    },
+    "1080003": {
+      "default": "TEMPLATE_HASS"
+    },
+    "1080004": {
+      "default": "TEMPLATE_NAMIKO"
+    },
+    "1080005": {
+      "default": "TEMPLATE_YUME_MINAMI"
+    },
+    "1080006": {
+      "default": "TEMPLATE_CHISE_ASUKAGAWA"
+    },
+    "1080007": {
+      "default": "TEMPLATE_MUJINA"
+    },
+    "1080008": {
+      "default": "TEMPLATE_THE_2ND"
+    },
+    "1080009": {
+      "default": "TEMPLATE_PRINCESS_HIME"
+    },
+    "1090001": {
+      "default": "TEMPLATE_REISALIN_STOUT"
+    },
+    "1090002": {
+      "default": "TEMPLATE_KLAUDIA_VALENTZ"
+    },
+    "1090003": {
+      "default": "TEMPLATE_PATRICIA_ABELHEIM"
+    },
+    "1090004": {
+      "default": "TEMPLATE_LILA_DECYRUS"
+    },
+    "1090005": {
+      "default": "TEMPLATE_SERRI_GLAUS"
+    },
+    "1090006": {
+      "default": "TEMPLATE_KALA_IDEAS"
+    },
+    "1100001": {
+      "default": "TEMPLATE_ASUKA"
+    },
+    "1100002": {
+      "default": "TEMPLATE_IKARUGA"
+    },
+    "1100003": {
+      "default": "TEMPLATE_HOMURA"
+    },
+    "1100004": {
+      "default": "TEMPLATE_YUMI"
+    },
+    "1100005": {
+      "default": "TEMPLATE_FUBUKI_SENRAN_KAGURA"
+    },
+    "1100006": {
+      "default": "TEMPLATE_MURASAKI"
+    },
+    "1100007": {
+      "default": "TEMPLATE_YUYAKI"
+    },
+    "1110001": {
+      "default": "TEMPLATE_LALA_SATALIN_DEVILUKE"
+    },
+    "1110002": {
+      "default": "TEMPLATE_NANA_ASTAR_DEVILUKE"
+    },
+    "1110003": {
+      "default": "TEMPLATE_MOMO_BELIA_DEVILUKE"
+    },
+    "1110004": {
+      "default": "TEMPLATE_GOLDEN_DARKNESS"
+    },
+    "1110005": {
+      "default": "TEMPLATE_HARUNA_SAIRENJI"
+    },
+    "1110006": {
+      "default": "TEMPLATE_YUI_KOTEGAWA"
+    },
+    "1120001": {
+      "default": "TEMPLATE_BLACKROCK_SHOOTER"
+    },
+    "1120002": {
+      "default": "TEMPLATE_DEAD_MASTER"
+    },
+    "1130001": {
+      "default": "TEMPLATE_YUMIA_LIESSFELDT"
+    },
+    "1130002": {
+      "default": "TEMPLATE_ISLA_VON_DUERER"
+    },
+    "1130003": {
+      "default": "TEMPLATE_NINA_FRIEDE"
+    },
+    "1130004": {
+      "default": "TEMPLATE_LENJA"
+    },
+    "1140001": {
+      "default": "TEMPLATE_HESTIA"
+    },
+    "1140002": {
+      "default": "TEMPLATE_RYU_LION"
+    },
+    "1150001": {
+      "default": "TEMPLATE_TOHKA_YATOGAMI"
+    },
+    "1150002": {
+      "default": "TEMPLATE_ORIGAMI_TOBIICHI"
+    },
+    "1150003": {
+      "default": "TEMPLATE_KOTORI_ITSUKA"
+    },
+    "1150004": {
+      "default": "TEMPLATE_YOSHINO"
+    },
+    "1150005": {
+      "default": "TEMPLATE_KURUMI_TOKISAKI"
+    },
+    "1150006": {
+      "default": "TEMPLATE_KAGUYA_YAMAIYUZURU_YAMAI"
+    }
+  }
 }

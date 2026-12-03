@@ -25,15 +25,23 @@ class DockService:
                     pending_revision=state.get('pending_revision'), pending_changes=state.get('pending_changes', []),
                     pending_read=state.get('pending_read'),
                     scan_range=dict(min_level=report['min_level'], max_level=report['max_level']),
-                    min_level=fields.get('MinLevel', 1), max_level=fields.get('MaxLevel', 125))
+                    min_level=fields.get('MinLevel', 1), max_level=fields.get('MaxLevel', 125),
+                    scan_attributes=fields.get('ScanAttributes', True), scan_skills=fields.get('ScanSkills', True),
+                    overwrite_scan=fields.get('OverwriteScan', False))
 
-    def configure(self, instance, min_level, max_level):
+    def configure(self, instance, min_level, max_level, *, scan_attributes=None, scan_skills=None, overwrite_scan=None):
         if not 1 <= min_level <= max_level <= 125:
             raise ApiError('INVALID_PARAMS', '扫描等级范围必须满足 1 ≤ 最低等级 ≤ 最高等级 ≤ 125')
         with self.configs.lock, config_transaction(self.configs.path(instance)):
             data, _ = self.configs.read(instance)
             fields = data.setdefault('DockScan', {}).setdefault('Dock', {})
             fields.update(MinLevel=min_level, MaxLevel=max_level)
+            if scan_attributes is not None:
+                fields['ScanAttributes'] = scan_attributes
+            if scan_skills is not None:
+                fields['ScanSkills'] = scan_skills
+            if overwrite_scan is not None:
+                fields['OverwriteScan'] = overwrite_scan
             atomic_write(str(self.configs.path(instance)), json.dumps(data, ensure_ascii=False, indent=2))
             return self.report(instance)
 
@@ -62,8 +70,14 @@ class DockService:
             database.review(decisions, expected_revision, pending_revision)
         return self.report(instance)
 
+    def apply_pending(self, instance, expected_revision, pending_revision):
+        """Apply every unambiguous pending difference after batch confirmation."""
+        with self._mutation(instance, '批量应用失败') as database:
+            database.review([], expected_revision, pending_revision, apply_unambiguous=True)
+        return self.report(instance)
+
     def stage_import(self, instance, expected_revision, ships):
-        """File and screenshot readings share the ordinary pending-review workflow."""
+        """将导入的舰船及已提供的详情字段送入待确认流程。"""
         with self._mutation(instance, '导入数据无效') as database:
             database.stage_import(ships, expected_revision)
         return self.report(instance)

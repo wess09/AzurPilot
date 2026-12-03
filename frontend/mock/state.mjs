@@ -100,7 +100,7 @@ export function createMockState({ empty = false } = {}) {
   function fleetStatePython(action, params) {
     const output = mindPython(action, {...params, state: fleetStates.get(params.instance),
       config: get(params.instance).values})
-    if (['tech.patch', 'tech.mergeShips', 'dock.patch', 'dock.review', 'dock.importLegacy', 'dock.stageImport'].includes(action)) fleetStates.set(params.instance, output.state)
+    if (['tech.patch', 'tech.mergeShips', 'dock.patch', 'dock.review', 'dock.applyPending', 'dock.importLegacy', 'dock.stageImport'].includes(action)) fleetStates.set(params.instance, output.state)
     if (action === 'dock.importLegacy') get(params.instance).values = output.config
     return output.result
   }
@@ -642,13 +642,16 @@ export function createMockState({ empty = false } = {}) {
       case 'dock.configure': {
         if (params.min_level > params.max_level) fail('INVALID_PARAMS', '最低等级不能大于最高等级')
         if (get(name).status === 'running') fail('INSTANCE_RUNNING', '实例运行中')
-        Object.assign(get(name).values.DockScan.Dock, {MinLevel: params.min_level, MaxLevel: params.max_level})
+        const dock = get(name).values.DockScan.Dock
+        Object.assign(dock, {MinLevel: params.min_level, MaxLevel: params.max_level})
+        if (params.overwrite_scan !== undefined) dock.OverwriteScan = params.overwrite_scan
         return dispatch('dock.report', {instance: name})
       }
       case 'dock.report': return fleetStatePython('dock.report', params)
       case 'dock.importLegacy': return fleetStatePython('dock.importLegacy', params)
       case 'dock.patch': return fleetStatePython('dock.patch', params)
       case 'dock.review': return fleetStatePython('dock.review', params)
+      case 'dock.applyPending': return fleetStatePython('dock.applyPending', params)
       case 'dock.stageImport': return fleetStatePython('dock.stageImport', params)
       case 'mind.catalog': return mindPython('catalog', params)
       case 'fleetTech.catalog': return fleetPython('catalog', params)
@@ -767,7 +770,9 @@ export function createMockState({ empty = false } = {}) {
         if (params.category === 'storage') {
           result.notes = [name === 'demo-alt' ? '尚未运行仓库统计任务。' : '最近完整扫描：2026-10-03 00:00:00；复核 12 页。', '刷新只读取已有快照，运行仓库统计任务后才更新数量。']
           const quantities = [153, 46, 20, 46, 58, 1, 32791, 1204, 881, 497, 1659, 1266, 1628, 745, 5015, 3584, 3785, 5634, 4230, 5297, 699, 859, 884, 753, 767]
-          result.series = storageCatalog.items.map((item, index) => ({
+          // This snapshot fixture has one quantity per sampled item, independent of catalog growth.
+          const items = storageCatalog.items.slice(0, quantities.length)
+          result.series = items.map((item, index) => ({
             key: item.id, label: item.name,
             icon: 'storage:' + item.templates[0].replace('assets/stats/', '').replace('.png', ''),
             points: name === 'demo-alt' ? [] : [8, 3, 1, 0]
@@ -776,10 +781,15 @@ export function createMockState({ empty = false } = {}) {
                 v: Math.max(1, quantities[index] - days * 3), s: '仓库统计（cn）'})),
           }))
           result.tables = [{title: '仓库物品', note: result.notes.join(' '), columns: ['图标', '物品', '分类', '数量', '状态'],
-            rows: storageCatalog.items.map((item, index) => [
+            rows: items.map((item, index) => [
               'storage:' + item.templates[0].replace('assets/stats/', '').replace('.png', ''),
               item.name, item.group, name === 'demo-alt' ? null : quantities[index], name === 'demo-alt' ? '未扫描' : '已复核',
             ])}]
+          if (params.storage_item) {
+            result.series = result.series.filter(item => item.icon === params.storage_item)
+            result.tables[0].rows = result.tables[0].rows.filter(row => row[0] === params.storage_item)
+          }
+          if (params.include_series === false) result.series = []
         } else if (params.category === 'resources') {
           result.series = reportSeries([
             ['oil', '石油', 'Oil'], ['coin', '物资', 'Coin'], ['gem', '钻石', 'Gem'], ['cube', '心智魔方', 'Cube'],

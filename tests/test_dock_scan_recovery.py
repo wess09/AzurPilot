@@ -27,7 +27,8 @@ def repeat_frame(offset):
 class ScanStartupTests(unittest.TestCase):
     def run_startup(self, pixels, count):
         scanner = DockScan.__new__(DockScan)
-        scanner.config = SimpleNamespace(config_name='testpilot', Dock_MinLevel=1, Dock_MaxLevel=125)
+        scanner.config = SimpleNamespace(config_name='testpilot', Dock_MinLevel=1, Dock_MaxLevel=125,
+                                         Dock_OverwriteScan=False)
         scanner.device = Mock(image=pixels)
         scanner.ui_ensure = scanner._close_search = scanner.dock_reset = Mock()
         scanner.dock_sort_method_dsc_set = scanner._prune_scan_evidence = Mock()
@@ -38,7 +39,8 @@ class ScanStartupTests(unittest.TestCase):
             scanner._scan_slots = [dict(name='拉菲', group_type=10117, level=100, review=False)]
             scanner._scan_metadata = dict(reached_bottom=True, physical_count=1)
 
-        scanner._scan_pages = Mock(side_effect=read_pages)
+        scanner._scan_continuous = Mock(side_effect=read_pages)
+        scanner._read_capacity = Mock(return_value=count)
         with tempfile.TemporaryDirectory() as temp:
             config_path = Path(temp) / 'testpilot.json'
             config_path.write_text('{}', encoding='utf-8')
@@ -61,7 +63,7 @@ class ScanStartupTests(unittest.TestCase):
         self.assertTrue(DOCK_EMPTY.appear_on(pixels))
         self.assertFalse(DOCK_EMPTY.match(pixels, offset=(20, 20)))
         scanner, saved = self.run_startup(pixels, 1)
-        scanner._scan_pages.assert_called_once()
+        scanner._scan_continuous.assert_called_once()
         self.assertEqual(len(saved['ships']), 1)
         self.assertEqual(saved['physical_count'], 1)
         self.assertTrue(saved['complete'])
@@ -73,7 +75,7 @@ class ScanStartupTests(unittest.TestCase):
         with Image.open(DOCK_EMPTY.file) as template:
             pixels[y1:y2, x1:x2] = np.array(template.convert('RGB').crop(DOCK_EMPTY.area))
         scanner, saved = self.run_startup(pixels, 0)
-        scanner._scan_pages.assert_not_called()
+        scanner._scan_continuous.assert_not_called()
         self.assertEqual(saved['ships'], [])
         self.assertTrue(saved['reached_bottom'])
         self.assertTrue(saved['complete'])

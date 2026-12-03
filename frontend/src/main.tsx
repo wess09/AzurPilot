@@ -13,12 +13,14 @@ import { PluginProvider } from './plugins/context'
 import { PluginPage } from './plugins/views'
 import { ThemeWallpaper } from './components/ThemeWallpaper'
 import { applyTheme, getThemePreference } from './app/theme'
+import {installImageLoading} from './app/image-loading'
 import {StockExchangeBoundary,StockExchangeFallback} from './components/StockExchangeBoundary'
 import { translateCurrentUi } from './i18n'
 import './styles/modern.css'
 import './styles/minimal.css'
 import './styles/shadcn.css'
 import './plugins/styles.css'
+import './styles/image-loading.css'
 
 // 顶层兜底与路由级兜底共用同一页：路由渲染出错时 React Router 会先接住，
 // 没有 errorElement 就落到它自带的崩溃页（带堆栈），所以两级都要挂上。
@@ -72,4 +74,5 @@ const router = createHashRouter([
 ])
 // 在挂载前应用已保存的主题，避免首屏闪过默认外观。
 applyTheme(getThemePreference())
+installImageLoading(document.documentElement)
 createRoot(document.getElementById('root')!).render(<ErrorBoundary><AppProvider><BackgroundGalleryProvider><BackgroundUrlResolver/><PluginProvider><ThemeWallpaper/><RouterProvider router={router}/></PluginProvider></BackgroundGalleryProvider></AppProvider></ErrorBoundary>)

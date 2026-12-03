@@ -14,6 +14,7 @@ import numpy as np
 
 import module.config.server as server
 
+_import_server = server.server
 server.server = 'en'
 
 from module.base.button import Button
@@ -22,6 +23,8 @@ from module.island.island import Island
 from module.island.island_manufacture import SEASONAL_HANDMADE_ITEMS, IslandManufacture
 import module.island_manufacture.assets as assets
 from module.island_planner import settings_map
+
+server.server = _import_server
 
 FIXTURES = Path(__file__).parent / 'fixtures' / 'island_manufacture_en'
 NEW = {

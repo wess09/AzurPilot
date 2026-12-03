@@ -12,9 +12,10 @@ import {ScanUpdate} from './ScanUpdate'
 // api 整体 mock：用例只关心请求参数与回调时序，不连真实后端。
 vi.mock('../api/client', () => ({api: {request: vi.fn()}}))
 // vi.mock 的工厂执行早于本模块体，connection 必须用 vi.hoisted 声明才能在工厂里引用；用例改 value 模拟断线。
-const connection = vi.hoisted(() => ({value: 'ready'}))
+const connection = vi.hoisted(() => ({value: 'ready', hasInstance: false}))
 vi.mock('../app/context', () => ({useConnection: () => connection.value, useApp: () => ({
-  ui: (key: Parameters<typeof translateUi>[1]) => translateUi('zh-CN', key), instances: [], notify: vi.fn(),
+  ui: (key: Parameters<typeof translateUi>[1]) => translateUi('zh-CN', key),
+  instances: connection.hasInstance ? [{name: 'test', status: 'inactive', region: 'cn'}] : [], notify: vi.fn(),
 })}))
 
 const report: DockReport = {instance: 'test', revision: 'r1', updated_at: '', min_level: 1, max_level: 125,
@@ -24,10 +25,49 @@ function page(value: DockReport | undefined, locked = false) {
   return render(<ScanUpdate instance="test" report={value} locked={locked} onReport={onReport} onBusy={onBusy}/>)
 }
 beforeEach(() => {
-  localStorage.clear(); connection.value = 'ready'; vi.clearAllMocks()
+  localStorage.clear(); connection.value = 'ready'; connection.hasInstance = false; vi.clearAllMocks()
   vi.mocked(api.request).mockReset()
 })
 afterEach(() => {cleanup(); vi.restoreAllMocks()})
+
+it('saves the selected scan passes before starting DockScan', async () => {
+  connection.hasInstance = true
+  vi.mocked(api.request).mockResolvedValueOnce({...report, scan_attributes: false}).mockResolvedValueOnce({} as never)
+  page(report)
+  const attributes = screen.getByRole('checkbox', {name: '扫描基础属性'})
+  const skills = screen.getByRole('checkbox', {name: '扫描技能等级'})
+  expect(attributes.getAttribute('aria-checked')).toBe('true')
+  expect(skills.getAttribute('aria-checked')).toBe('true')
+  fireEvent.click(attributes)
+  fireEvent.click(screen.getByRole('button', {name: translateUi('zh-CN', 'analysis.scan')}))
+  await waitFor(() => expect(api.request).toHaveBeenCalledTimes(2))
+  expect(api.request).toHaveBeenNthCalledWith(1, 'dock.configure', {instance: 'test', min_level: 1, max_level: 125, scan_attributes: false})
+  expect(api.request).toHaveBeenNthCalledWith(2, 'tasks.run', {instance: 'test', task: 'DockScan'})
+})
+
+it('starts an overwrite of the full dock with pending ship differences', async () => {
+  connection.hasInstance = true
+  localStorage.setItem('azurpilot.fleet-view.v1.test.scan.min', JSON.stringify('95'))
+  const pending: DockReport = {...report, pending_revision: 'pending', pending_changes: [{
+    id: 'ship:1', kind: 'ship', operation: 'remove', ship_id: 1, group_type: 10117,
+    name: '拉菲', before: null, after: null, fields: [], candidates: [],
+  }]}
+  vi.mocked(api.request).mockResolvedValueOnce({...pending, overwrite_scan: true}).mockResolvedValueOnce({} as never)
+  page(pending)
+  const start = screen.getByRole<HTMLButtonElement>('button', {name: '扫描船坞'})
+  const overwrite = screen.getByRole('checkbox', {name: '覆盖扫描'})
+  const minimum = screen.getByRole<HTMLInputElement>('spinbutton', {name: translateUi('zh-CN', 'mind.minLevel')})
+  expect(overwrite.getAttribute('aria-checked')).toBe('false')
+  expect(minimum.value).toBe('95')
+  expect(start.disabled).toBe(true)
+  fireEvent.click(overwrite)
+  expect(minimum.value).toBe('1')
+  expect(start.disabled).toBe(false)
+  fireEvent.click(start)
+  await waitFor(() => expect(api.request).toHaveBeenCalledTimes(2))
+  expect(api.request).toHaveBeenNthCalledWith(1, 'dock.configure', {instance: 'test', min_level: 1, max_level: 125, overwrite_scan: true})
+  expect(api.request).toHaveBeenNthCalledWith(2, 'tasks.run', {instance: 'test', task: 'DockScan'})
+})
 
 describe('ship imports', () => {
   it.each([

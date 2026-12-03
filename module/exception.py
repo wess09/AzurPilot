@@ -171,6 +171,14 @@ class GamePageUnknownError(Exception):
     pass
 
 
+class GameLoggedInElsewhereError(Exception):
+    """账号在别处登录。
+
+    检测到「您在别处登录」弹窗时抛出，用于关闭模拟器并等待指定时间后重启进入游戏。
+    """
+    pass
+
+
 class RequestHumanTakeover(Exception):
     """请求人工接管。
 

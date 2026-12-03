@@ -76,6 +76,8 @@ def dispatch(request):
                 result = DockService(configs).review(request['instance'], request['revision'],
                     request['pending_revision'], [DockReviewDecision.model_validate(change).model_dump(exclude_unset=True)
                         for change in request.get('decisions', [])])
+            elif action == 'dock.applyPending':
+                result = DockService(configs).apply_pending(request['instance'], request['revision'], request['pending_revision'])
             elif action == 'mind.plan':
                 result = MindCalculatorService(configs).plan(request['instance'], request['revision'],
                     request.get('ship_ids', []), request.get('target_level', 120))
