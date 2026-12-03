@@ -8,7 +8,9 @@ import unittest
 
 from module.api.config_service import ConfigService
 from module.api.protocol import ApiError, ConfigChange
-from module.config.config_updater import COALITIONS, EVENTS, MIXED_CAMPAIGNS, RAIDS, ConfigUpdater
+from module.config.config_updater import (
+    COALITIONS, EVENTS, GEMS_FARMINGS, MIXED_CAMPAIGNS, RAIDS, UNIFIED_EVENT_PATH, ConfigUpdater,
+)
 from tests.test_api import fixture
 
 
@@ -141,6 +143,87 @@ class CampaignConfigOptionsTests(unittest.TestCase):
             self.assertEqual('12-4', current['OperationHandover']['Campaign']['Name'])
             self.assertIn(current['OperationHandover']['Campaign']['Event'],
                           self.configs.args['OperationHandover']['Campaign']['Event']['option_cn'])
+
+    def test_unified_event_syncs_all_event_tasks_and_preserves_handover_archive(self):
+        self.legacy()
+        candidates = self.configs.args['Event']['Campaign']['Event']['option_cn']
+        target = candidates[-1]
+        latest = candidates[0]
+        archive = 'war_archives_20230525_cn'
+
+        # 先把作战委托设为档案，验证统一活动不会覆盖档案选择
+        self.configs.patch('testpilot', None, [
+            ConfigChange(path='OperationHandover.Campaign.Event', value=archive),
+        ])
+        current = self.configs.patch('testpilot', None, [
+            ConfigChange(path=UNIFIED_EVENT_PATH, value=target),
+        ])
+        saved = self.configs.read_json(self.configs.path('testpilot'))
+        for values in (current['values'], ConfigUpdater().config_update(saved)):
+            self.assertEqual(target, values['EventGeneral']['EventGeneral']['UnifiedEvent'])
+            for task in EVENTS + GEMS_FARMINGS:
+                self.assertEqual(target, values[task]['Campaign']['Event'])
+            self.assertEqual(archive, values['OperationHandover']['Campaign']['Event'])
+
+        # 作战委托切回非档案后，切换统一活动会一键同步全部标准活动任务
+        self.configs.patch('testpilot', None, [
+            ConfigChange(path='OperationHandover.Campaign.Event', value=latest),
+        ])
+        synced = self.configs.patch('testpilot', None, [
+            ConfigChange(path=UNIFIED_EVENT_PATH, value=target),
+        ])
+        for task in EVENTS + MIXED_CAMPAIGNS:
+            self.assertEqual(target, synced['values'][task]['Campaign']['Event'])
+
+        # 切回最新活动时，所有标准活动任务一并切回最新活动
+        back = self.configs.patch('testpilot', None, [
+            ConfigChange(path=UNIFIED_EVENT_PATH, value=latest),
+        ])
+        for task in EVENTS + MIXED_CAMPAIGNS:
+            self.assertEqual(latest, back['values'][task]['Campaign']['Event'])
+        self.assertEqual(latest, back['values']['EventGeneral']['EventGeneral']['UnifiedEvent'])
+
+    def test_unified_event_options_and_cross_region_validation(self):
+        self.legacy()
+        current = self.configs.get('testpilot')
+        cn_unified = self.configs.args['EventGeneral']['EventGeneral']['UnifiedEvent']['option_cn']
+        self.assertEqual(cn_unified, current['options'][UNIFIED_EVENT_PATH])
+        self.assertEqual(self.configs.args['Event']['Campaign']['Event']['option_cn'], cn_unified)
+
+        taiwan = self.distinct_taiwan_event()
+        unified_field = self.configs.args['EventGeneral']['EventGeneral']['UnifiedEvent']
+        unified_field['option'] = [*unified_field['option'], taiwan]
+        unified_field['option_tw'] = [taiwan]
+
+        path = self.configs.path('testpilot')
+        before = path.read_bytes()
+        with self.assertRaises(ApiError) as caught:
+            self.configs.patch('testpilot', None, [
+                ConfigChange(path=UNIFIED_EVENT_PATH, value=taiwan),
+            ])
+        self.assertEqual('INVALID_PARAMS', caught.exception.code)
+        self.assertEqual(before, path.read_bytes())
+
+        # 切到单活动的台服包名时，统一活动自动跟随并显示台服当期活动名
+        self.configs.patch('testpilot', None, [
+            ConfigChange(path=UNIFIED_EVENT_PATH, value=cn_unified[-1]),
+        ])
+        switched = self.configs.patch('testpilot', None, [
+            ConfigChange(path='Alas.Emulator.PackageName', value='com.hkmanjuu.azurlane.gp'),
+        ])
+        self.assertEqual(taiwan, switched['values']['EventGeneral']['EventGeneral']['UnifiedEvent'])
+        self.assertEqual(taiwan, switched['values']['Event']['Campaign']['Event'])
+        self.assertEqual([taiwan], switched['options'][UNIFIED_EVENT_PATH])
+
+        # 同批修改包名与统一活动（任意顺序）按最终服务器校验通过
+        package = ConfigChange(path='Alas.Emulator.PackageName', value='com.hkmanjuu.azurlane.gp')
+        unified = ConfigChange(path=UNIFIED_EVENT_PATH, value=taiwan)
+        for changes in ([unified, package], [package, unified]):
+            with self.subTest(changes=changes):
+                self.legacy()
+                patched = self.configs.patch('testpilot', None, changes)
+                self.assertEqual(taiwan, patched['values']['EventGeneral']['EventGeneral']['UnifiedEvent'])
+                self.assertEqual(taiwan, patched['values']['Event']['Campaign']['Event'])
 
 
 if __name__ == '__main__':

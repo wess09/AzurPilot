@@ -999,6 +999,10 @@ GemsFarming:
 # ==================== Event ====================
 
 EventGeneral:
+  # 游戏同一时间只能选择一个复刻活动；候选列表由 config_updater.insert_event 按服务器插入。
+  UnifiedEvent:
+    value: campaign_main
+    option: [ campaign_main ]
   PtLimit: 0
   TimeLimit: 2023-01-01 00:00:00
 TaskBalancer:
