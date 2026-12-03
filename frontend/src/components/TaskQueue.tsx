@@ -10,6 +10,7 @@ import { api } from '../api/client'
 import { useApp } from '../app/context'
 import { RunNowMenu } from './RunNowMenu'
 import { ContextMenu, type ContextMenuItem } from './ContextMenu'
+import {FleetVirtualList, VIRTUAL_LIST_MIN_ITEMS} from '../pages/FleetVirtualViews'
 
 /** NextRun 的出厂默认值：所有任务共用，落在过去，
  *  调度器下一轮扫描就把它当待运行任务——「清空下一次运行时间」的等价写法。 */
@@ -61,6 +62,7 @@ export function movedBy(before: Box | undefined, after: Box) {
 export function TaskQueue({instance, data, onData}: {instance: string; data?: Overview; onData?: (data: Overview) => void}) {
   const {t, ui, notify, theme} = useApp()
   const grouped = theme === 'minimal'
+  const virtualized = (data?.tasks.length ?? 0) >= VIRTUAL_LIST_MIN_ITEMS
   const navigate = useNavigate()
   const positions = useRef(new Map<string, Placement>())
   const known = useRef(new Set<string>())
@@ -72,7 +74,10 @@ export function TaskQueue({instance, data, onData}: {instance: string; data?: Ov
 
   useLayoutEffect(() => {
     const container = list.current
-    if (!container || grouped) return
+    if (!container || grouped || virtualized) {
+      synced.current = false
+      return
+    }
     // 容器被换掉时，先前的记账对新节点作废，重新建基准。
     const fresh = !synced.current || host.current !== container
     synced.current = true
@@ -164,7 +169,7 @@ export function TaskQueue({instance, data, onData}: {instance: string; data?: Ov
       )
       animation.finished.then(() => source.remove()).catch(() => source.remove())
     }
-  }, [data, grouped])
+  }, [data, grouped, virtualized])
 
   const labels = {
     running: ui('scheduler.running'),
@@ -217,6 +222,11 @@ export function TaskQueue({instance, data, onData}: {instance: string; data?: Ov
     </Link></ContextMenu>
   }
 
+  const renderTasks = (items: QueueTask[], label: string) => <div className="rail-queue-body">
+    <FleetVirtualList items={items} getKey={task => task.name} rowHeight={54} gap={grouped ? 0 : 6}
+      label={label} className="rail-queue-window" renderItem={renderTask}/>
+  </div>
+
   return <div key={grouped ? 'grouped' : 'flat'} className="rail-task-list" ref={list}>
     {tasks.length > 0 ? (
       <>
@@ -232,11 +242,11 @@ export function TaskQueue({instance, data, onData}: {instance: string; data?: Ov
               <h3><Icon size={16} aria-hidden="true"/>{labels[state]}</h3>
               <span>{tasks.length}</span>
             </div>
-            {tasks.length > 0 && <div className="rail-queue-body">{tasks.map(renderTask)}</div>}
+            {tasks.length > 0 && renderTasks(tasks, labels[state])}
           </section>
         }) : (
           <section className="rail-queue-group tasks" aria-label={ui('scheduler.plan')}>
-            <div className="rail-queue-body">{tasks.map(renderTask)}</div>
+            {renderTasks(tasks, ui('scheduler.plan'))}
           </section>
         )}
       </>

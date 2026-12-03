@@ -416,7 +416,9 @@ class TUIBackend:
         """
         target = instance or self.current_instance
         task_meta = self.config_service.args.get(task, {})
-        current_data, _ = self.config_service.read(target)
+        config_payload = self.config_service.get(target)
+        current_data = config_payload["values"]
+        dynamic_options = config_payload.get("options", {})
         task_data = current_data.get(task, {})
 
         groups_result = []
@@ -439,14 +441,15 @@ class TUIBackend:
                 arg_title, arg_help = self.get_arg_title_and_help(group_name, arg_name)
                 current_val = task_data.get(group_name, {}).get(arg_name, meta.get("value"))
 
-                # 选项翻译
-                options = meta.get("option")
+                # 选项翻译（按当前实例服务器使用动态候选）
+                path = f"{task}.{group_name}.{arg_name}"
+                options = dynamic_options.get(path, meta.get("option"))
                 option_list = None
                 if options:
                     option_list = [(opt, self.get_option_title(group_name, arg_name, opt)) for opt in options]
 
                 items.append({
-                    "path": f"{task}.{group_name}.{arg_name}",
+                    "path": path,
                     "group": group_name,
                     "arg": arg_name,
                     "title": arg_title,

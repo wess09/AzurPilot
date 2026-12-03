@@ -27,7 +27,14 @@ test('独立资源页完成图表、归因筛选、分页、导出和控制设�
   await choose(page, '资源', '所有资源')
   await expect(page.getByText('共 149 条', {exact: true})).toBeVisible()
   await page.getByRole('button', {name: '下一页', exact: true}).click()
-  await expect(page.locator('.resource-panel').filter({has: page.getByRole('heading', {name: '收支明细'})}).getByRole('row')).toHaveCount(50)
+  const details = page.getByRole('region', {name: '收支明细', exact: true})
+  await expect(details.getByRole('table')).toHaveAttribute('aria-rowcount', '50')
+  await expect.poll(() => details.locator('tbody tr[aria-rowindex]').count()).toBeLessThan(24)
+  await details.evaluate(element => {
+    element.scrollIntoView({block: 'center'})
+    element.scrollTop = element.scrollHeight
+  })
+  await expect(details.locator('tr[aria-rowindex="50"]')).toBeInViewport()
   const download = page.waitForEvent('download')
   await page.getByRole('button', {name: '导出全部筛选明细', exact: true}).click()
   const csv = await readFile((await (await download).path())!, 'utf8')

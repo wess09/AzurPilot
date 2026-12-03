@@ -1,7 +1,9 @@
 """飓风与雾霭回廊的跨服导航、关卡接入与上游 SP 模板回归。"""
 
+import copy
 import importlib
 import json
+import re
 import unittest
 from pathlib import Path
 from unittest.mock import Mock, call, patch
@@ -9,7 +11,7 @@ from unittest.mock import Mock, call, patch
 from campaign.event_20261022_cn import sp, t1
 from module.campaign.campaign_base import CampaignBase
 from module.config.config import AzurLaneConfig
-from module.config.config_updater import _event_stage_exists, refresh_campaign_events
+from module.config.config_updater import Event, _event_stage_exists, refresh_campaign_events
 from module.campaign.stage_name import normalize_event_stage
 from module.handler.fast_forward import to_map_file_name, to_map_input_name
 from module.template import assets as template_assets
@@ -94,14 +96,32 @@ class WindFogCorridorTests(unittest.TestCase):
                 self.assertGreater(frame.size, 0)
 
     def test_registered_event_uses_shared_directory_for_all_four_servers(self):
+        readme_lines = (ROOT / 'campaign/Readme.md').read_text(encoding='utf-8').splitlines()
+        matched_rows = [
+            Event(line)
+            for line in readme_lines
+            if re.search(r'^\|.+\|$', line) and re.search(r'\d{8}', line) and Event(line).directory == EVENT
+        ]
+        for server in ('cn', 'en', 'jp', 'tw'):
+            with self.subTest(check='readme', server=server):
+                self.assertTrue(any(getattr(row, server) for row in matched_rows))
+
         args = json.loads((ROOT / 'module/config/argument/args.json').read_text(encoding='utf-8'))
-        for task in ('Event', 'Event2', 'Event3', 'EventA', 'EventB', 'EventC', 'EventD', 'EventSp'):
-            for server in ('cn', 'en', 'jp', 'tw'):
+        tasks = ('Event', 'Event2', 'Event3', 'EventA', 'EventB', 'EventC', 'EventD', 'EventSp')
+        for server in ('cn', 'en', 'jp', 'tw'):
+            expected_options = args['Event']['Campaign']['Event'][f'option_{server}']
+            self.assertTrue(expected_options)
+            for candidate in expected_options:
+                with self.subTest(check='directory', server=server, candidate=candidate):
+                    self.assertTrue((ROOT / 'campaign' / candidate).is_dir())
+            for task in tasks:
                 with self.subTest(task=task, server=server):
-                    self.assertEqual(args[task]['Campaign']['Event'][f'option_{server}'], [EVENT])
+                    self.assertEqual(args[task]['Campaign']['Event'][f'option_{server}'], expected_options)
 
     def test_expired_event_resets_missing_stage_but_preserves_valid_stage(self):
-        args = json.loads((ROOT / 'module/config/argument/args.json').read_text(encoding='utf-8'))
+        args = copy.deepcopy(json.loads((ROOT / 'module/config/argument/args.json').read_text(encoding='utf-8')))
+        for task in ('Event', 'EventSp'):
+            args[task]['Campaign']['Event']['option_tw'] = [EVENT]
         for old_stage, expected in (('D3', 'T1'), ('12-4', 'T1'), ('T6', 'T6')):
             with self.subTest(old_stage=old_stage):
                 data = {

@@ -2,7 +2,7 @@
  * @fileoverview 舰队科技页：技术点里程碑与阵营等级的就地登记、草稿暂存与加成汇总。
  */
 import {Button} from '../components/ui/button'
-import {Table, TableBody, TableCell, TableHead, TableHeader, TableRow} from '../components/ui/table'
+import {Table, TableCell, TableHead, TableHeader, TableRow} from '../components/ui/table'
 import {FleetFilterRow, fleetShipTypes as types, fleetAttributes as attrs, fleetRarities as rarities} from '../fleet-tech/filters'
 import {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react'
 import {Link, useParams, useSearchParams} from 'react-router-dom'
@@ -18,6 +18,7 @@ import {fleetFactionOrder, translateFleetTech} from '../fleet-tech/i18n'
 import {useFleetPreference} from '../fleet-tech/preferences'
 import {catalogRows, changeMilestone, complete, matches, milestones, recordFields, shipType, type Bonuses, type Change, type Milestone, type RecordField, type Row, type State} from '../fleet-tech/types'
 import {technologyEfficiency} from '../mind/cultivation'
+import {FleetTableBody} from './FleetVirtualViews'
 import '../fleet-tech/style.css'
 
 const stageLabel = {owned: 'get', full_star: 'star', lv120: 'Lv.120'}
@@ -44,9 +45,9 @@ function effectFor(row: Row, stage: 'get' | 'level', tr: (key: string) => string
  * 舰队科技明细表：里程碑与觉醒标记逐格切换，编辑结果经 onChange 报给父级草稿。
  * modified 里的行加草稿高亮，targetGroup 指定的行加定位高亮（深链滚动目标）。
  */
-export function TechnologyTable({rows, language, tr, mindCosts = {}, editing = false, disabled = false, sort = {column: 'code', direction: 'ascending'}, onSort, onChange, modified = [], targetGroup, scrollLabel, detailed = true}: {
+export function TechnologyTable({rows, language, tr, mindCosts = {}, editing = false, disabled = false, sort = {column: 'code', direction: 'ascending'}, onSort, onChange, modified = [], targetGroup, scrollLabel, detailed = true, resetKey = ''}: {
   rows: Row[]; language: string; tr: (key: string) => string; editing?: boolean; disabled?: boolean; sort?: Sort
-  detailed?: boolean; scrollLabel?: string; mindCosts?: Record<string, number>
+  detailed?: boolean; scrollLabel?: string; resetKey?: string; mindCosts?: Record<string, number>
   onSort?: (column: Column) => void; onChange?: (row: Row, key: RecordField, value: State) => void; modified?: number[]; targetGroup?: string | null
 }) {
   const tableWrapRef = useRef<HTMLDivElement>(null)
@@ -69,7 +70,9 @@ export function TechnologyTable({rows, language, tr, mindCosts = {}, editing = f
     const label = tr(column === 'total' ? 'earnedPoints' : column)
     return <TableHead key={column} scope="col" rowSpan={rowSpan} className={`text-center ${column === 'name' ? 'ft-name-head' : ''} ${column === 'efficiency' || column === 'awakening_pending' ? 'ft-long-head' : ''}`} aria-sort={sort.column === column ? sort.direction : 'none'} title={column === 'efficiency' ? tr('efficiencyHint') : undefined}><Button type="button" variant="ghost" size="sm" onClick={() => onSort?.(column)}><span className={label.length <= 3 ? 'whitespace-nowrap' : undefined}>{label}</span><span aria-hidden="true">{sort.column === column ? sort.direction === 'ascending' ? '↑' : '↓' : '↕'}</span></Button></TableHead>
   }
-  return <div ref={tableWrapRef} className="ft-table-wrap ft-technology-table"><Table scrollLabel={scrollLabel}><TableHeader className="sticky top-0 z-10"><TableRow>{(detailed ? columns.slice(0, 4) : columns.slice(1, 4)).map(column => header(column, 2))}<TableHead scope="colgroup" colSpan={4} className="text-center">{tr('points')}</TableHead><TableHead scope="colgroup" colSpan={detailed ? 2 : 1} className="text-center">{tr('statBonuses')}</TableHead>{detailed && <>{header('efficiency', 2)}{header('awakening_pending', 2)}</>}</TableRow><TableRow>{[...columns.slice(4, 8), ...(detailed ? ['unlock' as const] : []), 'completionBonus' as const].map(column => header(column))}</TableRow></TableHeader><TableBody>{rows.map(row => {
+  return <div ref={tableWrapRef} className="ft-table-wrap ft-technology-table"><Table scrollLabel={scrollLabel} aria-rowcount={rows.length + 2}><TableHeader className="sticky top-0 z-10"><TableRow>{(detailed ? columns.slice(0, 4) : columns.slice(1, 4)).map(column => header(column, 2))}<TableHead scope="colgroup" colSpan={4} className="text-center">{tr('points')}</TableHead><TableHead scope="colgroup" colSpan={detailed ? 2 : 1} className="text-center">{tr('statBonuses')}</TableHead>{detailed && <>{header('efficiency', 2)}{header('awakening_pending', 2)}</>}</TableRow><TableRow>{[...columns.slice(4, 8), ...(detailed ? ['unlock' as const] : []), 'completionBonus' as const].map(column => header(column))}</TableRow></TableHeader>
+    <FleetTableBody items={rows} getKey={row => row.group_type} columns={detailed ? 12 : 8} headerRows={2}
+      resetKey={resetKey} focusId={targetGroup} rowHeight={44} renderItem={row => {
     const title = `${tr('held')}: ${row.current_count} · ${row.current_level === null ? tr('unknown') : `Lv.${row.current_level}`}`
     const identityHighlight = row.lv120 ? 'ft-marked' : ''
     const efficiency = technologyEfficiency(row, mindCosts)
@@ -86,7 +89,7 @@ export function TechnologyTable({rows, language, tr, mindCosts = {}, editing = f
       <TableCell className={`ft-flag text-center ${row.awakening_pending ? 'ft-awakening-pending' : ''}`}><Button type="button" variant="ghost" size="sm" disabled={!editing || disabled} aria-pressed={row.awakening_pending} aria-label={`${row.name} · ${tr('awakening_pending')} · ${tr(row.awakening_pending ? 'marked' : 'notMarked')}`} title={tr('awakeningHint')} onClick={() => onChange?.(row, 'awakening_pending', !row.awakening_pending)}><span className="ft-mark" aria-hidden="true">{stateSymbol(row.awakening_pending)}</span></Button></TableCell>
       </>}
     </TableRow>
-  })}</TableBody></Table></div>
+    }}/></Table></div>
 }
 
 /**
@@ -190,9 +193,6 @@ export function FleetTechnology({reloadRef, busy, onBusy}: {reloadRef: {current:
       return preview ? [preview] : []
     })
   }, [rows, previewRows, filters, query, sort, language, catalog?.mind_costs_100_to_120])
-  useEffect(() => {
-    if (targetGroup && report && catalog) document.getElementById(`technology-${targetGroup}`)?.scrollIntoView?.({block: 'center'})
-  }, [targetGroup, report, catalog])
   const reload = useCallback(() => {
     if (connection !== 'ready' || writing.current || reading) return
     setError('')
@@ -313,7 +313,7 @@ export function FleetTechnology({reloadRef, busy, onBusy}: {reloadRef: {current:
     {bonuses && <section id="fleet-tech-bonuses" className="ft-bonuses"><h2>{tr('bonuses')}{dirty && ` · ${tr('draftPreview')}`}</h2><div className="ft-nation-levels">{Object.entries(catalog.nations).map(([id, values]) => <label key={id}>{tr(`nation.${id}`)} {tr('factionLevel')}<Select disabled={disabled} value={levels[id] == null ? '__unspecified__' : String(levels[id])} onValueChange={value => changeNation(id, value === '__unspecified__' ? null : Number(value))}><SelectTrigger aria-label={`${tr(`nation.${id}`)} ${tr('factionLevel')}`}><SelectValue/></SelectTrigger><SelectContent><SelectItem value="__unspecified__">{tr('unspecified')}</SelectItem>{Array.from({length: values.length + 1}, (_, value) => <SelectItem key={value} value={String(value)}>{value}</SelectItem>)}</SelectContent></Select></label>)}</div><h3>{tr('shipBonuses')}</h3>{bonusList(totals.shipBonuses)}<h3>{tr('nationBonuses')}</h3>{bonusList(totals.nationBonuses)}<h3>{tr('total')}</h3>{bonusList(totals.bonuses)}<p>{tr('unknownImpact')}</p></section>}
     <div className="ft-table-heading"><h2>{tr('detailsTitle')}</h2><p>{tr('pointsLegend')}</p></div>
     {editing && <p className="ft-edit-hint">{tr('inlineEditHint')}</p>}
-    <TechnologyTable detailed={detailed || editing} scrollLabel={ui('analysis.technology')} rows={filtered} language={language} tr={tr} mindCosts={catalog.mind_costs_100_to_120} editing={editing} disabled={disabled} sort={sort} onSort={column => setSort(current => ({column, direction: current.column === column ? current.direction === 'ascending' ? 'descending' : 'ascending' : column === 'efficiency' ? 'descending' : 'ascending'}))} onChange={change} modified={Object.keys(draft?.changes ?? {}).map(Number)} targetGroup={targetGroup}/>
+    <TechnologyTable resetKey={JSON.stringify([instance, query, filters, sort, language])} detailed={detailed || editing} scrollLabel={ui('analysis.technology')} rows={filtered} language={language} tr={tr} mindCosts={catalog.mind_costs_100_to_120} editing={editing} disabled={disabled} sort={sort} onSort={column => setSort(current => ({column, direction: current.column === column ? current.direction === 'ascending' ? 'descending' : 'ascending' : column === 'efficiency' ? 'descending' : 'ascending'}))} onChange={change} modified={Object.keys(draft?.changes ?? {}).map(Number)} targetGroup={targetGroup}/>
     {!filtered.length && <p>{ui('mind.empty')}</p>}
     <footer><small>{tr('version')}：{catalog.updated_at}</small><a href="https://wiki.biligame.com/blhx/舰队科技#舰队科技列表" target="_blank" rel="noreferrer">{tr('attribution')}</a></footer>
   </div>

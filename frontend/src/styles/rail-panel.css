@@ -236,6 +236,7 @@
 .run-now-groups {display: flex; flex-wrap: wrap; gap: 8px}
 
 .rail-queue-body {display: flex; flex-direction: column; gap: 6px; padding: 0}
+.rail-queue-body .rail-queue-window {height: min(48dvh, 26rem);}
 
 .rail-task-item {
   padding: 11px 13px;

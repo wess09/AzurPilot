@@ -202,7 +202,8 @@ class OSShopItemGrid(ItemGrid):
         self.price_ocr = PRICE_OCR
         self.counter_area = counter_area
 
-    def predict(self, image, counter=False, shop_index=None, scroll_pos=None) -> List[OSShopItem]:
+    def predict(self, image, counter=False, shop_index=None, scroll_pos=None,
+                cost=True, price=True) -> List[OSShopItem]:
         """预测图像中的商店物品。
 
         识别物品的名称、数量、成本和价格，可选择性地识别计数器、
@@ -213,11 +214,13 @@ class OSShopItemGrid(ItemGrid):
             counter: 是否识别物品计数器。
             shop_index: 商店索引，用于记录物品所在商店。
             scroll_pos: 滚动位置，用于记录物品在滚动条中的位置。
+            cost: 是否匹配货币图标。
+            price: 是否 OCR 识别价格。
 
         Returns:
             list[OSShopItem]: 识别到的物品列表。
         """
-        super().predict(image, name=True, amount=True, cost=True, price=True)
+        super().predict(image, name=True, amount=True, cost=cost, price=price)
         if counter and len(self.items):
             counter_list = [item.crop(self.counter_area) for item in self.items]
             counter_list = self.counter_ocr.ocr(counter_list, direct_ocr=True)
@@ -229,4 +232,79 @@ class OSShopItemGrid(ItemGrid):
                 i.shop_index = shop_index
                 i.scroll_pos = scroll_pos
 
+        return self.items
+
+
+# 港口商店固定单价，来源：
+# https://github.com/AzurLaneTools/AzurLaneData/blob/main/CN/ShareCfg/world_newshop_data.json
+# 「批量购买」会遮挡末行的价格和货币图标，不能再用这些区域决定是否可以买。
+# 表中商品每份均为 1 件，库存数量由 counter OCR 单独识别。
+PORT_SHOP_PRICES = {
+    'YellowCoins': {
+        'LoggerObscureT2': 1000,
+        'LoggerObscureT3': 3000,
+        'LoggerObscureT4': 9000,
+        'LoggerObscureT5': 15000,
+        'LoggerObscureT6': 30000,
+        'LoggerAbyssalT4': 36000,
+        'LoggerAbyssalT5': 60000,
+        'LoggerAbyssalT6': 100000,
+        'ActionPoint20': 1000,
+        'ActionPoint50': 2500,
+        'ActionPoint100': 5000,
+        'EnergyStorageDevice': 500,
+        'PurpleCoins': 100,
+        'RepairPack': 150,
+        'RepairPack2': 500,
+        'RepairPackTriple': 250,
+        'RepairPackTriple2': 750,
+        'RepairPackFull': 1000,
+        'RepairPackFull2': 2500,
+    },
+    'PurpleCoins': {
+        'TuningSampleOffence': 10,
+        'TuningSampleSurvival': 10,
+        'TuningSampleCombat': 10,
+        'TuningOffenseT2': 20,
+        'TuningSurvivalT2': 20,
+        'TuningCombatT2': 20,
+        'DevelopmentMaterialT1': 1,
+        'DevelopmentMaterialT2': 5,
+        'DevelopmentMaterialT3': 20,
+        'CrystallizedHeatResistantSteel': 5,
+        'NanoceramicAlloy': 5,
+        'NeuroplasticProstheticArm': 5,
+        'SupercavitationGenerator': 5,
+        'METARedBookT1': 1,
+        'METARedBookT2': 5,
+        'GearDesignPlanT2': 50,
+        'GearDesignPlanT3': 300,
+        'OrdnanceTestingReportT1': 20,
+        'OrdnanceTestingReportT2': 100,
+        'OrdnanceTestingReportT3': 500,
+        'PlateRandomT4': 20,
+        'GearPartPrototype': 100,
+        'GearPartSpecialized': 300,
+    },
+}
+
+
+class PortShopItemGrid(OSShopItemGrid):
+    """港口商品按名称确定固定单价，明石商店仍使用图标匹配和价格 OCR。"""
+
+    def predict(self, image, counter=False, shop_index=None, scroll_pos=None) -> List[OSShopItem]:
+        super().predict(image, counter=counter, shop_index=shop_index, scroll_pos=scroll_pos,
+                        cost=False, price=False)
+        items = []
+        for item in self.items:
+            for cost, prices in PORT_SHOP_PRICES.items():
+                if item.name in prices:
+                    item.cost = cost
+                    item.price = prices[item.name]
+                    item.amount = 1
+                    items.append(item)
+                    break
+            else:
+                logger.warning(f'港口商店物品 {item.name} 无固定价格，跳过')
+        self.items = items
         return self.items

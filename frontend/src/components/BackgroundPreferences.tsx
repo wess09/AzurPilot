@@ -3,6 +3,7 @@
  */
 
 import { useEffect, useState, useSyncExternalStore, type FormEvent } from 'react'
+import {FleetVirtualList} from '../pages/FleetVirtualViews'
 import { BookmarkPlus, ExternalLink, FolderOpen, ListPlus, Shuffle, Upload, X } from 'lucide-react'
 import { DEFAULT_BACKGROUND_URLS, disableBackground, galleryUrl, getBackground, openGalleryFolder, retryBackgroundUrl, setBackgroundUrls, subscribeBackground, type BackgroundKind, type BackgroundSource } from '../app/background'
 import { useApp } from '../app/context'
@@ -127,7 +128,8 @@ export function BackgroundPreferences() {
       </Select>
       {source === 'url' && <form className="background-url-form" onSubmit={applyUrls}>
         <div className="background-url-rows">
-          {rows.map((row, index) => <div className="background-url-row" key={row.id}>
+          <FleetVirtualList items={rows} getKey={row => row.id} label={ui('settings.backgroundUrl')}
+            rowHeight={36} gap={8} className="background-url-scroll" renderItem={(row, index) => <div className="background-url-row" key={row.id}>
             <Input
               type="url"
               aria-label={ui('settings.backgroundUrl')}
@@ -137,7 +139,7 @@ export function BackgroundPreferences() {
               onChange={event => changeRow(index, event.target.value)}
             />
             <Button type="button" variant="ghost" size="icon-xs" aria-label={ui('settings.backgroundRemove')} title={ui('settings.backgroundRemove')} onClick={() => removeRow(index)}><X size={14} aria-hidden="true"/></Button>
-          </div>)}
+          </div>}/>
         </div>
         <div className="background-url-actions">
           <Select aria-label={ui('settings.backgroundType')} value={kind} onChange={event => setKind(event.target.value as BackgroundKind)}>
@@ -191,13 +193,15 @@ export function BackgroundPreferences() {
           </Button>
         </div>
         <LoadBoundary ready={galleryRead.ready} error={galleryRead.error} retry={galleryRead.reload}>
-        {gallery.length ? <ul className="background-gallery-list">
-          {gallery.map(entry => <li key={entry.id} className={entry.id === background.entry ? 'active' : undefined}>
+        {gallery.length ? <div className="background-gallery-list">
+          <FleetVirtualList items={gallery} getKey={entry => entry.id} label={ui('settings.backgroundGallery')}
+            rowHeight={42} gap={4} className="background-gallery-scroll" renderItem={entry => <div key={entry.id}
+              className={`background-gallery-entry${entry.id === background.entry ? ' active' : ''}`}>
             {entry.kind === 'video' ? <span className="background-gallery-icon">{ui('settings.backgroundVideo')}</span> : <img src={galleryUrl(entry.id)} alt=""/>}
             <span className="background-gallery-name" title={entry.name}>{entry.name}</span>
             <Button type="button" variant="ghost" size="icon-xs" aria-label={ui('settings.backgroundDelete')} title={ui('settings.backgroundDelete')} disabled={busy} onClick={() => void dropEntry(entry.id)}><X size={14} aria-hidden="true"/></Button>
-          </li>)}
-        </ul> : <p className="background-url-hint">{ui('settings.backgroundGalleryEmpty')}</p>}
+          </div>}/>
+        </div> : <p className="background-url-hint">{ui('settings.backgroundGalleryEmpty')}</p>}
         </LoadBoundary>
       </div>}
       {error && <ErrorBox message={error}/>}

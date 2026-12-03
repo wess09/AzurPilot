@@ -1,4 +1,5 @@
 """同一底账的真实分析服务、人工覆盖与接口边界回归；只使用临时配置。"""
+import base64
 import json
 import tempfile
 import unittest
@@ -143,6 +144,76 @@ class SharedAnalysisTests(unittest.TestCase):
         self.assertEqual(FleetDatabase(self.configs.path('testpilot')).path.read_bytes(), before)
         runtime.start.assert_not_called()
 
+    def test_configuring_scan_passes_keeps_omitted_preferences(self):
+        router = Router(self.configs, Mock())
+        original = self.dock.report('testpilot')
+        self.assertTrue(original['scan_attributes'] and original['scan_skills'])
+        self.assertFalse(original['overwrite_scan'])
+        params = dict(instance='testpilot', min_level=1, max_level=125)
+        with self.assertRaises(ValidationError):
+            router.dispatch('dock.configure', dict(params, scan_skills='false'))
+        router.dispatch('dock.configure', dict(params, scan_attributes=False, overwrite_scan=True))
+        saved = router.dispatch('dock.configure', dict(params, scan_skills=False))
+        self.assertFalse(saved['scan_attributes'] or saved['scan_skills'])
+        reopened = self.dock.report('testpilot')
+        self.assertFalse(reopened['scan_attributes'] or reopened['scan_skills'])
+        self.assertTrue(reopened['overwrite_scan'])
+
+    def test_batch_applies_retirements_and_updates_without_guessing_duplicate_targets(self):
+        name = 'testpilot'
+        router = Router(self.configs, Mock())
+        database = FleetDatabase(self.configs.path(name))
+        ships = [dict(name='杜威', group_type=10102, level=100) for _ in range(1902)]
+        ships.extend([dict(name='拉菲', group_type=10117, level=level) for level in (100, 110)])
+        ships.append(dict(name='卡辛', group_type=10103, level=100))
+        saved = self.dock.patch(name, self.dock.report(name)['revision'], ships)
+        scan = dock_data.build_snapshot([
+            dict(name='卡辛', group_type=10103, level=110),
+            dict(name='拉菲', group_type=10117, level=115),
+            dict(name='贝尔法斯特', group_type=20212, level=125),
+        ], min_level=1, max_level=125, reached_bottom=True, filters_clear=True,
+            physical_count=3, expected_count=3, updated_at='2026-12-02T00:00:00')
+        database.save_scan(scan, saved['revision'])
+        report = self.dock.report(name)
+        self.assertEqual(sum(row['operation'] == 'remove' for row in report['pending_changes']), 1902)
+        params = dict(instance=name, revision=report['revision'], pending_revision=report['pending_revision'])
+        with self.assertRaises(ApiError) as error:
+            router.dispatch('dock.applyPending', dict(params, pending_revision='0' * 64))
+        self.assertEqual(error.exception.code, 'CONFLICT')
+        self.assertEqual(len(self.dock.report(name)['ships']), 1905)
+
+        applied = router.dispatch('dock.applyPending', params)
+        self.assertCountEqual([(ship['name'], ship['level']) for ship in applied['ships']],
+                              [('卡辛', 110), ('拉菲', 100), ('拉菲', 110), ('贝尔法斯特', 125)])
+        self.assertEqual([row['operation'] for row in applied['pending_changes']], ['resolve'])
+        self.assertEqual(len(applied['pending_changes'][0]['candidates']), 2)
+        self.assertTrue(database.load()['technology']['progress']['10102']['owned'])
+
+    def test_detail_contract_validates_json_and_import_preserves_observed_fields(self):
+        name = 'testpilot'
+        router = Router(self.configs, Mock())
+        revision = self.dock.report(name)['revision']
+        details = dict(affinity=95, oil=0, power=2200, skills=[5, None, 10],
+                       base_stats={'cannon': 0, 'antisub': 62}, detail_updated_at='2026-12-01T08:21:27')
+        row = dict(name='杜威', group_type=10102, level=100, **details)
+        for change in (dict(skills=[True]), dict(skills=[0]), dict(base_stats={'armor': 1}),
+                       dict(base_stats={'cannon': -1}), dict(affinity=201)):
+            with self.subTest(change=change), self.assertRaises(ValidationError):
+                router.dispatch('dock.stageImport', dict(instance=name, revision=revision, ships=[dict(row, **change)]))
+
+        encoded = base64.b64encode(json.dumps({'ships': [dict(row, id=91)]}).encode()).decode()
+        imported = self.mind.import_file(name, 'detail.json', encoded)['ships']
+        staged = router.dispatch('dock.stageImport', dict(instance=name, revision=revision, ships=imported))
+        [difference] = staged['pending_changes']
+        self.assertEqual({key: difference['after'][key] for key in details}, details)
+        accepted = router.dispatch('dock.review', dict(instance=name, revision=revision,
+            pending_revision=staged['pending_revision'], decisions=[dict(id=difference['id'], accept=True)]))
+        [ship] = accepted['ships']
+        self.assertEqual({key: ship[key] for key in details}, details)
+        patched = router.dispatch('dock.patch', dict(instance=name, revision=accepted['revision'],
+            changes=[dict(id=ship['id'], base_stats={'cannon': 2})]))
+        self.assertEqual(patched['ships'][0]['base_stats'], {'cannon': 2, 'antisub': 62})
+
     def test_同次读取逐条匹配不能重复使用已经采纳的副本(self):
         report = self.dock.patch('testpilot', self.dock.report('testpilot')['revision'], [
             dict(name='杜威', group_type=10102, level=100),
@@ -242,7 +313,9 @@ class SharedAnalysisTests(unittest.TestCase):
                 [FleetTechChange(group_type=10102, **{field: False})], {})
             row = next(row for row in corrected['ships'] if row['group_type'] == 10102)
             self.assertFalse(row[field])
-            self.assertEqual(self.dock.report('testpilot')['ships'], snapshot['ships'])
+            # dock.report adds display-only names per language; the stored ship facts must be unchanged
+            self.assertEqual([{key: value for key, value in ship.items() if key != 'names'}
+                              for ship in self.dock.report('testpilot')['ships']], snapshot['ships'])
             self.assertEqual(self.tech.report('testpilot'), corrected)
         self.dock.patch('testpilot', self.dock.report('testpilot')['revision'],
                         [dict(id=card_id, delete=True)])

@@ -11,6 +11,35 @@ const asset = (path: string) => `${import.meta.env.BASE_URL}ship-cards/${path}`
 
 export const unknownShipPortrait = asset('unknown-ship.webp')
 
+export type ServerRegion = 'cn' | 'en' | 'jp' | 'tw'
+
+const affinityLabels: Record<ServerRegion, readonly [string, string, string, string, string, string]> = {
+  cn: ['失望', '陌生', '友好', '喜欢', '爱', '誓约'],
+  tw: ['失望', '陌生', '友好', '喜歡', '愛', '誓約'],
+  jp: ['失望', '知り合い', '友好', '好き', '愛', 'ケッコン'],
+  en: ['Disappoint', 'Stranger', 'Friendly', 'Crush', 'Love', 'Oath'],
+}
+
+function resolveRegion(region?: ServerRegion | null, language: Language = 'zh-CN'): ServerRegion {
+  if (region) return region
+  if (language === 'en-US') return 'en'
+  if (language === 'ja-JP') return 'jp'
+  if (language === 'zh-TW') return 'tw'
+  return 'cn'
+}
+
+export function affinityArtwork(affinity: number | null | undefined, nationality?: number, region?: ServerRegion | null, language: Language = 'zh-CN') {
+  if (affinity == null) return undefined
+  const tier = (affinity <= 30 ? 1 : affinity <= 60 ? 2 : affinity <= 80 ? 3 : affinity <= 89 ? 4 : affinity <= 100 ? 5 : 6) as 1 | 2 | 3 | 4 | 5 | 6
+  const variant = nationality === 97 ? '-meta' : nationality === 107 ? '-imas' : ''
+  const server = resolveRegion(region, language)
+  return {
+    src: asset(`intimacy/${server}/intimacy-${tier}${variant}.webp`),
+    label: affinityLabels[server][tier - 1]!,
+    value: affinity,
+  }
+}
+
 export function shipCardArtwork(group: number | null | undefined, retrofit: boolean, rarity: string, nationality?: number, type?: number, language: Language = 'zh-CN') {
   const portrait = group == null ? undefined : portraits[String(group)]
   const english = language === 'en-US'

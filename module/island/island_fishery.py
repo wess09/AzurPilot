@@ -461,12 +461,18 @@ class IslandFishery(Island, WarehouseOCR, LoginHandler, IslandFishMeatExchange):
         collected = False
         was_complete = False
         self.post_close()
-        self.post_open(post_button)
+        opened = self.post_open(post_button)
+        if self.direct_production and not opened:
+            self.posts[post_id].update(crop=None, runs=0, state='unknown')
+            return False
         self.device.screenshot()
         was_complete = self.appear(ISLAND_WORK_COMPLETE, offset=1)
         if was_complete or self.appear(POST_GET, offset=(50, 0)):
             collected = True
-            self.post_get_stay()
+            if not self.post_get_stay() and self.direct_production:
+                self.posts[post_id].update(crop=None, runs=0, state='unknown')
+                self.recover_production_dispatch(post_id)
+                return False
             self.device.screenshot()
 
         if self.appear(ISLAND_WORKING):
@@ -490,7 +496,7 @@ class IslandFishery(Island, WarehouseOCR, LoginHandler, IslandFishMeatExchange):
             if post_index < len(self.fishery_times):
                 self.fishery_times[post_index] = None
         else:
-            if was_complete:
+            if was_complete and not self.direct_production:
                 self.posts[post_id]['crop'] = None
                 self.posts[post_id]['runs'] = 0
                 self.posts[post_id]['state'] = 'idle'
@@ -518,8 +524,13 @@ class IslandFishery(Island, WarehouseOCR, LoginHandler, IslandFishMeatExchange):
             bool: 养殖操作是否成功。
         """
         self.post_close()
-        self.post_open(post_button)
+        opened = self.post_open(post_button)
+        if self.direct_production and not opened:
+            return False
         self.device.screenshot()
+        if self.direct_production and not self.direct_post_is_idle():
+            self.post_close()
+            return False
         item_config = self.name_to_config[product]
         selection = item_config['selection']
         selection_check = item_config['selection_check']
@@ -554,8 +565,13 @@ class IslandFishery(Island, WarehouseOCR, LoginHandler, IslandFishMeatExchange):
                         logger.warning(f"[岛屿-渔场] {self._item_cn(product)}鱼苗不足且无法补买，跳过本次养殖")
                         self.back_to_postmanage_from_dispatch()
                         return False
-                    self.device.sleep(0.3)
-                    if not self.confirm_post_add_order(f"{product}养殖派遣"):
+                    if self.direct_production:
+                        self.appear_then_click(POST_MAX)
+                        confirmed = self.confirm_production_dispatch(product)
+                    else:
+                        self.device.sleep(0.3)
+                        confirmed = self.confirm_post_add_order(f"{product}养殖派遣")
+                    if not confirmed:
                         self.back_to_postmanage_from_dispatch()
                         return False
                     break
@@ -566,9 +582,12 @@ class IslandFishery(Island, WarehouseOCR, LoginHandler, IslandFishMeatExchange):
             self.back_to_postmanage_from_dispatch()
             return False
 
-        self.post_open(post_button)
-        self.device.sleep(0.5)
-        self.device.screenshot()
+        if self.direct_production:
+            self.open_confirmed_working_post(post_button, product)
+        else:
+            self.post_open(post_button)
+            self.device.sleep(0.5)
+            self.device.screenshot()
         # OCR并记录完成时间
         time_work = Duration(ISLAND_WORKING_TIME)
         time_value = time_work.ocr(self.device.image)
@@ -696,24 +715,31 @@ class IslandFishery(Island, WarehouseOCR, LoginHandler, IslandFishMeatExchange):
         else:
             logger.info("[岛屿-渔场] 首轮渔场岗位检查没有发现可收取鱼获")
 
-        self.check_inventory_and_prepare_list()
-        # 先兑换鱼肉再安排养殖：兑换后仍不足目标时，把缺口换算成鱼苗加入养殖需求，
-        # 否则鱼肉目标只会消耗现有的鱼，空闲岗位全给默认产品
-        fish_meat_owned = self._run_fish_meat_exchange()
-        self._add_fish_meat_demand(fish_meat_owned)
-        self._remove_working_fishery_demand()
+        if self.direct_production:
+            self._run_fish_meat_exchange()
+            self.goto_postmanage()
+            self.post_manage_mode(POST_MANAGE_PRODUCTION)
+            self.post_close()
+            self.to_plant_list = []
+            logger.info("[岛屿-渔场] 直产模式：按配置轮养，跳过鱼获库存扫描")
+        else:
+            self.check_inventory_and_prepare_list()
+            fish_meat_owned = self._run_fish_meat_exchange()
+            self._add_fish_meat_demand(fish_meat_owned)
+            self._remove_working_fishery_demand()
 
-        logger.info("[岛屿-渔场] \n当前库存统计:")
-        logger.info(f"[岛屿-渔场] 渔场库存: {self._inv_cn(self.inventory_counts)}")
+            logger.info(f"[岛屿-渔场] 渔场库存: {self._inv_cn(self.inventory_counts)}")
 
-        self.goto_postmanage()
-        self.post_manage_mode(POST_MANAGE_PRODUCTION)
-        self.post_close()
+            self.goto_postmanage()
+            self.post_manage_mode(POST_MANAGE_PRODUCTION)
+            self.post_close()
 
         logger.info(f"[岛屿-渔场] \n空闲岗位统计: {len(idle_posts)}个空闲岗位")
 
         if not idle_posts:
             logger.info("[岛屿-渔场] 没有空闲岗位，跳过养殖")
+        elif self.direct_production:
+            self._schedule_direct_fishery(idle_posts)
         else:
             # 确定需要养殖的产品
             products_to_plant, remaining_idle, supply_post_counts = self._build_supply_plant_products(len(idle_posts))
@@ -793,3 +819,27 @@ class IslandFishery(Island, WarehouseOCR, LoginHandler, IslandFishMeatExchange):
         if self.island_error:
             from module.exception import GameBugError
             raise GameBugError("检测到岛屿ERROR1，需要重启")
+
+    def _schedule_direct_fishery(self, idle_posts):
+        candidates = [
+            item['name'] for item in self.FISHERY_ITEMS
+            if self.fishery_threshold.get(item['name'], 0) > 0
+        ]
+        default = self.default_fish if self.default_fish in self.name_to_config else 'yellowfin_tuna'
+        working = sum(
+            post['crop'] == default and post['state'] == 'working' for post in self.posts.values()
+        )
+        queue = self.direct_slot_plan('fishery', candidates, len(idle_posts), default, self.plant_yellowfin_tuna - working)
+        logger.info(f"[岛屿-渔场] 直产队列: {[self._item_cn(product) for product in queue]}")
+        failed = set()
+        products = iter(queue)
+        for post in idle_posts:
+            for product in products:
+                if product not in failed:
+                    break
+            else:
+                break
+            capacity = self.name_to_config[product].get('buy_max', 4) + 1
+            if not self.post_plant(post['button'], product, post['index'], required_quantity=capacity):
+                failed.add(product)
+                self.recover_production_dispatch(product)

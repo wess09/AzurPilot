@@ -38,7 +38,7 @@ class CardBox:
 
 
 def find_card_boxes(image: Image.Image) -> list[CardBox]:
-    """按 7 列固定横坐标查找每张卡片的上下边框，并微调每一行的纵向位置。"""
+    """用整行边界定位固定七列网格，不按单张卡框亮度决定是否有船。"""
     x1, y1, x2, _ = VIEWPORT
     if image.size == (1280, 720):
         gray = np.asarray(image.crop(VIEWPORT).convert('L'))
@@ -48,35 +48,33 @@ def find_card_boxes(image: Image.Image) -> list[CardBox]:
     else:
         raise ValueError('需要 1280×720 船坞原帧或 1140 像素宽的船坞长图')
 
-    # 只取卡片边框中间段算亮度跳变，避开四个圆角和婚舰边框装饰的干扰。
     lines = np.array([gray[:, x + 15:x + 132].mean(axis=1) for x in COLUMN_LEFTS])
     edges = np.diff(lines, axis=1, prepend=lines[:, :1])
     boxes = []
     row, expected_top = 0, FIRST_TOP
     height = gray.shape[0]
-    while expected_top - 9 + 203 < height:
-        candidates = []
-        for column, edge in enumerate(edges):
-            matches = []
-            for top in range(max(1, expected_top - 9), min(expected_top + 10, height - 203)):
-                bottom = top + 203 + int(np.argmin(edge[top + 203:top + 212]))
-                upper, lower = edge[top], -edge[bottom]
-                if upper >= 30 and lower >= 23:
-                    matches.append((upper + lower + min(upper, lower), top, bottom))
-            if matches:
-                score, top, bottom = max(matches)
-                candidates.append((column, top, bottom, score))
-        if candidates:
-            # 同一排卡片的上下沿应该齐平；用这一排实测的纵坐标推算下一排，避免长图高度误差越积越大。
-            _, anchor, _, _ = max(
-                candidates,
-                key=lambda item: (sum(abs(item[1] - other[1]) <= 2 for other in candidates), item[3]),
-            )
-            aligned = [item for item in candidates if abs(item[1] - anchor) <= 2]
-            expected_top = round(float(np.median([item[1] for item in aligned])))
-            for column, top, bottom, _ in aligned:
-                left = COLUMN_LEFTS[column] + x1
-                boxes.append(CardBox(row, column, (left, top + y1, left + CARD_WIDTH, bottom + y1)))
+    while expected_top + 208 <= height:
+        low, high = max(1, expected_top - 9), min(expected_top + 10, height - 208)
+        if high <= low:
+            break
+        # 一排共享锚点；彩船、婚舰或暗框自身的边缘不必过阈值。
+        top = low + int(np.maximum(edges[:, low:high], 0).sum(axis=0).argmax())
+        bottom = top + 203 + int(np.maximum(-edges[:, top + 203:top + 212], 0).sum(axis=0).argmax())
+        present = []
+        for column, left in enumerate(COLUMN_LEFTS):
+            body = gray[top + 35:top + 180, left + 8:left + 137]
+            # 空位仅有船坞底纹；舰船立绘、名字或属性文字提供正向内容证据。
+            if body.std() >= 12:
+                present.append(column)
+        if not present:
+            break
+        if present != list(range(len(present))):
+            raise ValueError(f'第 {row + 1} 行船坞卡片存在缺格')
+        for column in present:
+            left = COLUMN_LEFTS[column] + x1
+            boxes.append(CardBox(row, column, (left, top + y1, left + CARD_WIDTH, bottom + y1)))
+        if len(present) < 7:
+            break
         row += 1
-        expected_top += ROW_PITCH
+        expected_top = top + ROW_PITCH
     return boxes

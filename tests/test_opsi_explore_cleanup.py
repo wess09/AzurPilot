@@ -215,6 +215,33 @@ class CleanupTests(unittest.TestCase):
     def test_exploration_month_marker_is_not_migrated_as_cleanup_state(self):
         self.assertIsNone(opsi_explore_cleanup_state_redirect({'reset': RESET.isoformat(), 'phase': 'explore'}))
         self.assertIsNone(opsi_explore_cleanup_state_redirect({'reset': RESET.isoformat(), 'phase': 'done'}))
+        self.assertIsNone(opsi_explore_cleanup_state_redirect({
+            'reset': RESET.isoformat(), 'phase': 'explore', 'deferred': [102, 106],
+            'retry': {'stage': 'final', 'queue': [102], 'locked': [106], 'failed': [], 'progressed': False},
+        }))
+        self.assertIsNone(opsi_explore_cleanup_state_redirect({
+            'reset': RESET.isoformat(), 'phase': 'done', 'skipped': [143],
+        }))
+
+    def test_cleanup_skips_unfinished_zones_from_monthly_or_smart_explore(self):
+        # 传统每月开荒最终跳过的海域在独立事件补扫中被排除
+        runner = self.runner(month={'reset': RESET_CYCLE, 'phase': 'done', 'skipped': [24]})
+        with self.assertRaises(TaskEnd):
+            runner.os_explore_cleanup()
+        self.assertEqual([zone for stage, zone in runner.calls if stage == 'enter'], [44, 22])
+        self.assertEqual(runner.config.OpsiExploreCleanup_Progress, '已补扫 2/2')
+
+        # 智能开荒最终跳过的海域同样在独立事件补扫中被排除，而旧月份的 skipped 不影响新月份
+        smart_runner = self.runner(month={'reset': RESET_CYCLE, 'phase': 'done'})
+        values = {
+            'OpsiExplore.OpsiExplore.ExploreProgress': '已完成百分之100.00',
+            'OpsiExplore.OpsiExplore.MeowfficerCleanupState': {'reset': RESET_CYCLE, 'phase': 'done'},
+            'OpsiScheduling.Storage.Storage.SmartExplore': {'reset': RESET_CYCLE, 'phase': 'done', 'skipped': [44]},
+        }
+        smart_runner.config.cross_get = lambda keys, default=None: values.get(keys, default)
+        with self.assertRaises(TaskEnd):
+            smart_runner.os_explore_cleanup()
+        self.assertEqual([zone for stage, zone in smart_runner.calls if stage == 'enter'], [24, 22])
 
     @patch('module.os.tasks.explore.get_os_reset_cycle', return_value=RESET_CYCLE)
     @patch('module.os.tasks.explore.get_os_next_reset', return_value=RESET)
@@ -295,6 +322,138 @@ class CleanupTests(unittest.TestCase):
 
     def test_cleanup_does_not_use_hazard_one_fixed_patrol_coordinates(self):
         OSMap._execute_fixed_patrol_scan(SimpleNamespace(_opsi_meowfficer_cleanup=True), ExecuteFixedPatrolScan=True)
+
+
+class MonthlyExploreTests(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(patch('module.os.tasks.explore.get_os_next_reset', return_value=RESET))
+        self.enterContext(patch('module.os.tasks.explore.get_os_reset_cycle', return_value=RESET_CYCLE))
+        self.enterContext(patch('module.os.tasks.smart_explore.get_os_reset_cycle', return_value=RESET_CYCLE))
+
+    def make_runner(self, filter_str='44 > 106 > 102 > 143', last_zone=0, state=None):
+        runner = OpsiExplore.__new__(OpsiExplore)
+        runner._solved_map_event = set()
+        runner.config = SimpleNamespace(
+            OS_EXPLORE_FILTER=filter_str,
+            OpsiExplore_LastZone=last_zone,
+            OpsiExplore_ExploreProgress='',
+            OpsiExplore_MeowfficerCleanupState=state,
+            OpsiExplore_SpecialRadar=False,
+            OpsiExplore_AllowHazard1Leveling=False,
+            OpsiFleet_Fleet=1,
+            OpsiFleet_Submarine=False,
+            Scheduler_NextRun=RESET,
+            multi_set=nullcontext,
+            cross_get=Mock(return_value=RESET),
+            cross_set=Mock(),
+            check_task_switch=Mock(),
+            task_delay=Mock(),
+            task_call=Mock(),
+            task_stop=Mock(side_effect=TaskEnd),
+        )
+        runner.name_to_zone = lambda zone: SimpleNamespace(zone_id=int(zone), region=1)
+        runner.zone_nearest_azur_port = Mock(return_value=1)
+        for name in ('tuning_sample_use', 'fleet_set', 'os_order_execute', 'handle_after_auto_search',
+                     'os_map_goto_globe', 'globe_update', 'globe_focus_to', 'ensure_no_zone_pinned'):
+            setattr(runner, name, Mock())
+        runner.run_auto_search = Mock(return_value=1)
+        return runner
+
+    def test_monthly_explore_port_retry_multipass_unlock_and_final_skip(self):
+        from module.os.globe_operation import OSExploreError
+
+        # 顺序：44(已安全) -> 106(首次未解锁跳过，待 102 打通后第 2 轮重打过) ->
+        #       102(主遍历延迟，末尾重打第 1 轮经港口重进过并触发复查 106) ->
+        #       143(始终无法打通，最终记入 skipped)
+        runner = self.make_runner('44 > 106 > 102 > 143')
+        unlocked_106 = [False]
+        attempts_102 = [0]
+        goto_history = []
+
+        def goto_side_effect(zone, **kwargs):
+            goto_history.append((zone, kwargs))
+            runner.zone = runner.name_to_zone(zone)
+            if zone == 1:
+                return True
+            if zone == 44:
+                return False
+            if zone == 106 and not unlocked_106[0]:
+                raise OSExploreError('海域 106 未解锁')
+            return True
+
+        safe_checks = []
+
+        def safe_side_effect():
+            current = safe_checks[-1]
+            if current == 102:
+                attempts_102[0] += 1
+                # 主遍历两次均失败（第 1、2 次检查），重打阶段经港口重进后通过（第 3 次失败、第 4 次成功）
+                if attempts_102[0] == 4:
+                    unlocked_106[0] = True
+                    return True
+                return False
+            if current == 106:
+                return unlocked_106[0]
+            if current == 143:
+                return False
+            return True
+
+        runner.globe_goto = Mock(side_effect=goto_side_effect)
+        runner.globe_focus_to = Mock(side_effect=lambda z: safe_checks.append(z.zone_id))
+        runner.zone_has_safe = Mock(side_effect=safe_side_effect)
+
+        with self.assertRaises(TaskEnd):
+            runner.os_explore()
+
+        # 确认过程中从未因 OSExploreError 把 LastZone 清零重跑 44，且最终正常写入 100% 与 skipped=[143]
+        self.assertEqual([z for z, _ in goto_history if z == 44], [44])
+        self.assertIn((1, {'types': ('SAFE', 'DANGEROUS'), 'refresh': False}), goto_history)
+        self.assertEqual(runner.config.OpsiExplore_ExploreProgress, '已完成百分之100.00')
+        self.assertEqual(runner.config.OpsiExplore_LastZone, 0)
+        self.assertEqual(
+            runner.config.OpsiExplore_MeowfficerCleanupState,
+            {'reset': RESET_CYCLE, 'phase': 'done', 'skipped': [143]},
+        )
+        runner.config.task_call.assert_any_call('OpsiExploreCleanup', force_call=False)
+
+    def test_monthly_explore_resumes_deferred_and_retry_across_task_switches(self):
+        runner = self.make_runner('44 > 24 > 22')
+        outcomes = iter([
+            (44, 'uncleared'),
+            (24, 'locked'),
+            (22, 'cleared'),
+            (44, 'cleared'),
+            (24, 'cleared'),
+        ])
+
+        def fake_explore(r, zone, cb):
+            expected_zone, outcome = next(outcomes)
+            self.assertEqual(zone, expected_zone)
+            if outcome != 'locked':
+                cb()
+            return outcome
+
+        # 第 1 次切换发生在主遍历 44 延迟之后，第 2 次切换发生在末尾重打完 44、尚余 24 待复查时
+        switches = iter([TaskEnd(), None, TaskEnd(), None])
+        runner.config.check_task_switch = Mock(side_effect=lambda: (_ for _ in ()).throw(e)
+                                                if (e := next(switches)) is not None else None)
+
+        with patch('module.os.tasks.explore.explore_normal_zone_with_port_retry', side_effect=fake_explore):
+            with self.assertRaises(TaskEnd):
+                runner.os_explore()
+            self.assertEqual(runner.config.OpsiExplore_LastZone, 44)
+            self.assertEqual(runner.config.OpsiExplore_MeowfficerCleanupState['deferred'], [44])
+
+            with self.assertRaises(TaskEnd):
+                runner.os_explore()
+            self.assertEqual(runner.config.OpsiExplore_LastZone, 22)
+            self.assertEqual(runner.config.OpsiExplore_MeowfficerCleanupState['retry']['queue'], [24])
+
+            with self.assertRaises(TaskEnd):
+                runner.os_explore()
+
+        self.assertEqual(runner.config.OpsiExplore_ExploreProgress, '已完成百分之100.00')
+        self.assertEqual(runner.config.OpsiExplore_MeowfficerCleanupState, {'reset': RESET_CYCLE, 'phase': 'done'})
 
 
 if __name__ == '__main__':

@@ -261,19 +261,18 @@ class FleetTechIdentityTests(unittest.TestCase):
         from module.config.config import TaskEnd
         from module.ui.page import page_dock, page_main
         scanner = object.__new__(DockScan)
-        scanner.config = SimpleNamespace(config_name='testpilot', Dock_MinLevel=98, Dock_MaxLevel=125, data={})
+        scanner.config = SimpleNamespace(config_name='testpilot', Dock_MinLevel=98, Dock_MaxLevel=125,
+                                         Dock_OverwriteScan=False, data={})
         scanner.device = SimpleNamespace(image=None)
         scanner.ui_ensure = scanner._close_search = scanner.dock_reset = scanner.dock_sort_method_dsc_set = lambda *args: None
         scanner.ui_ensure = Mock()
         scanner.appear = lambda button, **kwargs: button is DOCK_SEARCH_CLOSED
-        scroll = SimpleNamespace(set_top=lambda _: None, appear=lambda _: True, at_top=lambda _: True, length=1, total=2)
-        with patch('module.retire.dock_scan.DOCK_SCROLL', scroll), \
-                patch('module.retire.enhancement.OCR_DOCK_AMOUNT.ocr', return_value=(100, 0, 100)), \
-                patch('module.ocr.al_ocr.AlOcr'), patch('module.retire.dock_scan.FleetDatabase') as database:
+        scanner._read_capacity = Mock(return_value=100)
+        with patch('module.ocr.al_ocr.AlOcr'), patch('module.retire.dock_scan.FleetDatabase') as database:
             database.return_value.load.return_value = dict(snapshot=None, technology={})
             for error in [TaskEnd('cancelled'), MindCalculatorScanError('OCR failed')]:
                 scanner.ui_ensure.reset_mock()
-                with patch.object(scanner, '_scan_pages', side_effect=error), self.assertRaises(type(error)):
+                with patch.object(scanner, '_scan_continuous', side_effect=error), self.assertRaises(type(error)):
                     scanner.run()
                 database.return_value.save_scan.assert_not_called()
                 self.assertEqual(scanner.ui_ensure.call_args_list, [call(page_main), call(page_dock)])

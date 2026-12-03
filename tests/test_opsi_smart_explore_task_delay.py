@@ -600,6 +600,16 @@ class TestSmartExploreTaskDelay(unittest.TestCase):
         self.run_task('OpsiArchive')
         self.campaign.os_archive.assert_called_once_with()
 
+    def test_deferred_zones_are_not_counted_toward_30_zone_release_threshold(self):
+        # 第 1 轮游标已走完（30 个普通海域），但其中 1 个海域处于延迟待重打时，实际压制仅 29 个，任务仍须让位等待
+        self.route_progress(30)
+        self.config.cross_set('OpsiScheduling.Storage.Storage.SmartExplore.final_deferred', [143])
+        self.postpone()
+        # 补打第 2 轮第 1 个普通海域达到实际压制 30 个后，等待任务正常释放
+        self.route_progress(31)
+        for task in ORDER[:-1]:
+            self.run_task(task)
+
 
 if __name__ == '__main__':
     unittest.main()

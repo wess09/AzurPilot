@@ -100,7 +100,7 @@ export function createMockState({ empty = false } = {}) {
   function fleetStatePython(action, params) {
     const output = mindPython(action, {...params, state: fleetStates.get(params.instance),
       config: get(params.instance).values})
-    if (['tech.patch', 'tech.mergeShips', 'dock.patch', 'dock.review', 'dock.importLegacy', 'dock.stageImport'].includes(action)) fleetStates.set(params.instance, output.state)
+    if (['tech.patch', 'tech.mergeShips', 'dock.patch', 'dock.review', 'dock.applyPending', 'dock.importLegacy', 'dock.stageImport'].includes(action)) fleetStates.set(params.instance, output.state)
     if (action === 'dock.importLegacy') get(params.instance).values = output.config
     return output.result
   }
@@ -642,13 +642,16 @@ export function createMockState({ empty = false } = {}) {
       case 'dock.configure': {
         if (params.min_level > params.max_level) fail('INVALID_PARAMS', '最低等级不能大于最高等级')
         if (get(name).status === 'running') fail('INSTANCE_RUNNING', '实例运行中')
-        Object.assign(get(name).values.DockScan.Dock, {MinLevel: params.min_level, MaxLevel: params.max_level})
+        const dock = get(name).values.DockScan.Dock
+        Object.assign(dock, {MinLevel: params.min_level, MaxLevel: params.max_level})
+        if (params.overwrite_scan !== undefined) dock.OverwriteScan = params.overwrite_scan
         return dispatch('dock.report', {instance: name})
       }
       case 'dock.report': return fleetStatePython('dock.report', params)
       case 'dock.importLegacy': return fleetStatePython('dock.importLegacy', params)
       case 'dock.patch': return fleetStatePython('dock.patch', params)
       case 'dock.review': return fleetStatePython('dock.review', params)
+      case 'dock.applyPending': return fleetStatePython('dock.applyPending', params)
       case 'dock.stageImport': return fleetStatePython('dock.stageImport', params)
       case 'mind.catalog': return mindPython('catalog', params)
       case 'fleetTech.catalog': return fleetPython('catalog', params)

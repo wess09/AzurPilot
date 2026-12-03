@@ -1,13 +1,15 @@
 import {useLayoutEffect, useState, type RefObject} from 'react'
 import {observeElementRect, useVirtualizer, useWindowVirtualizer, type VirtualizerOptions} from '@tanstack/react-virtual'
 
+export const VIRTUAL_LIST_MIN_ITEMS = 40
+
 const observeViewport: typeof observeElementRect = (instance, callback) => observeElementRect(instance, rect => callback({...rect, height: Math.min(rect.height, window.innerHeight)}))
 
 /** Share measured row virtualization between the page-scrolling grid and the table scrollport. */
 export function useFleetVirtualizer<T extends HTMLElement>(content: RefObject<HTMLElement | null>, options: Pick<VirtualizerOptions<HTMLElement, T>, 'count' | 'estimateSize' | 'getItemKey' | 'rangeExtractor' | 'gap' | 'enabled'> & {resetKey: string}) {
   const [viewport, setViewport] = useState<HTMLElement | Window | null>(null)
   const [margin, setMargin] = useState(0)
-  const enabled = options.enabled ?? options.count >= 40
+  const enabled = options.enabled ?? options.count >= VIRTUAL_LIST_MIN_ITEMS
   useLayoutEffect(() => {
     if (!enabled || !content.current) return
     const measure = () => {
@@ -25,12 +27,17 @@ export function useFleetVirtualizer<T extends HTMLElement>(content: RefObject<HT
       setMargin(previous => Math.abs(previous - offset) < 1 ? previous : offset)
     }
     measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(content.current)
-    observer.observe(content.current.parentElement!)
-    if (viewport instanceof HTMLElement) observer.observe(viewport)
-    window.addEventListener('resize', measure)
-    return () => {observer.disconnect(); window.removeEventListener('resize', measure)}
+    let frame = 0
+    const scheduleMeasure = () => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(measure)
+    }
+    const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(scheduleMeasure)
+    observer?.observe(content.current)
+    observer?.observe(content.current.parentElement!)
+    if (viewport instanceof HTMLElement) observer?.observe(viewport)
+    window.addEventListener('resize', scheduleMeasure)
+    return () => {observer?.disconnect(); cancelAnimationFrame(frame); window.removeEventListener('resize', scheduleMeasure)}
   }, [content, enabled, viewport])
   const header = content.current?.tagName === 'TBODY' ? margin : 0
   const common = {count: options.count, estimateSize: options.estimateSize, getItemKey: options.getItemKey,
@@ -39,6 +46,7 @@ export function useFleetVirtualizer<T extends HTMLElement>(content: RefObject<HT
   const isElement = typeof HTMLElement !== 'undefined' && viewport instanceof HTMLElement
   const isWindow = typeof window !== 'undefined' && viewport === window
   const elementRows = useVirtualizer<HTMLElement, T>({...common,
+    anchorTo: content.current?.closest('[data-slot="table-container"]') === viewport ? 'end' : 'start',
     getScrollElement: () => isElement ? viewport as HTMLElement : null, enabled: enabled && isElement, observeElementRect: observeViewport})
   const windowRows = useWindowVirtualizer<T>({...common, enabled: enabled && isWindow})
   const virtualizer = isWindow ? windowRows : elementRows

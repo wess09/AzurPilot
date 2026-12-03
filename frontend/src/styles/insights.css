@@ -344,6 +344,9 @@
 
 /* 表格的简洁显示：不渲染表头，每个数据行一行文字，行内不再有单元格分隔 */
 .table-lines {padding: 10px 18px}
+.statistics-virtual-table > [data-slot=table-container] { max-height: 65dvh; overflow-y: auto; }
+.statistics-virtual-table [data-slot=table-cell],
+.statistics-virtual-table [data-slot=table-head] button { white-space: normal; overflow-wrap: anywhere; }
 .table-line {margin: 0; line-height: 1.9; font-size: 13px}
 .table-line-first {color:var(--text-weak); margin-right: 4px}
 .table-line-cell {white-space: nowrap}

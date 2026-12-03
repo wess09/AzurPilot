@@ -108,11 +108,14 @@ THRESHOLD_GROUPS = {
         2703: 'IslandMineForest.IslandMine.MinIron',
         2704: 'IslandMineForest.IslandMine.MinSulphur',
         2705: 'IslandMineForest.IslandMine.MinSilver',
+        2700: 'IslandMineForest.IslandMine.MinCoal',
     },
     'wood': {
+        2800: 'IslandMineForest.IslandForest.MinRaw',
         2801: 'IslandMineForest.IslandForest.MinPractical',
         2802: 'IslandMineForest.IslandForest.MinSelected',
         2803: 'IslandMineForest.IslandForest.MinElegant',
+        2800: 'IslandMineForest.IslandForest.MinRaw',
     },
     'fishery': {
         5001: 'IslandRancher.IslandFishery.MinShell',
@@ -136,8 +139,8 @@ THRESHOLD_GROUPS = {
 
 # 矿山/林场/渔场的 AzurPilot 产品名 -> 物品 ID，与 DefaultOre/DefaultWood/DefaultFish、UnlockedFish 的选项一致
 PRODUCT_ITEM_IDS = {
-    'mine': {'Copper': 2701, 'Aluminium': 2702, 'Iron': 2703, 'Sulphur': 2704, 'Silver': 2705},
-    'wood': {'Practical': 2801, 'Selected': 2802, 'Elegant': 2803},
+    'mine': {'Copper': 2701, 'Aluminium': 2702, 'Iron': 2703, 'Sulphur': 2704, 'Silver': 2705, 'Coal': 2700},
+    'wood': {'Practical': 2801, 'Selected': 2802, 'Elegant': 2803, 'Raw': 2800},
     'fishery': {
         'shell': 5001, 'catfish': 5002, 'koi_carp': 5003, 'common_carp': 5004, 'shrimp': 5005,
         'crayfish': 5006, 'bass': 5007, 'crab': 5008, 'squid': 5101, 'mackerel': 5102, 'tuna': 5103,
@@ -168,21 +171,23 @@ RANCH_SWITCHES = {
 MANUFACTURE_PRODUCTS = {
     'manufacturing_lumber': {
         'line': 'IslandManufacture.WoodProcessing',
-        'products': {'file_cabinet': 3052, 'paper': 3048, 'notebook': 3049, 'chair_desk': 3050},
+        'products': {'file_cabinet': 3052, 'paper': 3048, 'notebook': 3049, 'chair_desk': 3050,
+                     'choice_wooden_barrel': 3051, 'ornamental_painting': 3117},
     },
     'manufacturing_electronic': {
         'line': 'IslandManufacture.ElectronicProcessing',
-        'products': {'filter_element': 3056, 'ink_cartridge': 3053},
+        'products': {'filter_element': 3056, 'ink_cartridge': 3053, 'clock': 3054, 'battery': 3055},
     },
     'manufacturing_machinery': {
         'line': 'IslandManufacture.Industrial',
-        'products': {'iron_nail': 3044, 'cutlery': 3047, 'charcoal_brush': 3042, 'cable': 3043},
+        'products': {'iron_nail': 3044, 'cutlery': 3047, 'charcoal_brush': 3042, 'cable': 3043, 'chemicals': 3045,
+                     'gunpowder': 3046},
     },
     'manufacturing_crafts': {
         'line': 'IslandManufacture.Handmade',
         'products': {'leather': 3036, 'boot': 3040, 'peanut_oil': 4012, 'cloth': 3035, 'rope': 3037,
                      'shepherd_purse': 4027, 'summer_bouquet': 4042,
-                     'plum_blossom_sachet': 4055, 'winter_bouquet': 4056},
+                     'plum_blossom_sachet': 4055, 'winter_bouquet': 4056, 'gloves': 3038, 'aroma_sachet': 3039},
     },
 }
 MANUFACTURE_LINES = {

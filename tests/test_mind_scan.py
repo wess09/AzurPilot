@@ -80,7 +80,7 @@ class ScanFailureTests(unittest.TestCase):
         database.review([dict(id=row['id'], accept=True) for row in pending['pending_changes']],
                         dock_data.read_snapshot(pending)['revision'], pending['pending_revision'])
         database_before = database.path.read_bytes()
-        config = SimpleNamespace(config_name='testpilot', Dock_MinLevel=95, Dock_MaxLevel=120,
+        config = SimpleNamespace(config_name='testpilot', Dock_MinLevel=95, Dock_MaxLevel=120, Dock_OverwriteScan=False,
                                  data={'MindCalculatorScan': {'MindCalculator': {'Result': {'ships': [
                                      {'name': '拉菲', 'level': 100, 'source': '旧清单'}]}}}}, modified={})
         previous = copy.deepcopy(config.data)
@@ -89,24 +89,23 @@ class ScanFailureTests(unittest.TestCase):
         scanner.ui_ensure, scanner.dock_reset, scanner.dock_sort_method_dsc_set = Mock(), Mock(), Mock()
         scanner._prune_scan_evidence = Mock()
         scanner._close_search = Mock()
+        scanner._read_capacity = Mock(return_value=1)
         scanner.appear = Mock(return_value=False)
         for error, message in ((MindCalculatorScanError('离线中止'), '离线中止'),
                                (MemoryError('模拟分配失败'), '内存不足.*保留共享扫描数据')):
             with self.subTest(error=type(error).__name__):
-                scanner._scan_pages = Mock(side_effect=error)
+                scanner._scan_continuous = Mock(side_effect=error)
                 with patch('module.config.utils.filepath_config', return_value=str(config_path)), \
                         patch('module.retire.dock_scan.server.server', 'cn'), \
-                        patch('module.retire.dock_scan.DOCK_SCROLL') as scroll, patch('module.ocr.al_ocr.AlOcr') as ocr, \
-                        patch('module.retire.enhancement.OCR_DOCK_AMOUNT.ocr', return_value=(1, 0, 1)):
-                    scroll.appear.return_value = scroll.at_top.return_value = True
+                        patch('module.ocr.al_ocr.AlOcr') as ocr:
                     with self.assertRaisesRegex(MindCalculatorScanError, message):
                         scanner.run()
                 self.assertEqual(config.data, previous)
                 self.assertEqual(database.path.read_bytes(), database_before)
                 self.assertEqual(config.modified, {})
                 scanner._prune_scan_evidence.assert_not_called()
-                self.assertEqual(ocr.call_args_list, [call(config=config, name='ppocr_v6', save_debug_images=False),
-                                                      call(config=config, name='azur_lane', save_debug_images=False)])
+                self.assertEqual(ocr.call_args_list, [call(config=config, name='azur_lane', save_debug_images=False),
+                                                      call(config=config, name='ppocr_v6', save_debug_images=False)])
 
     def check_suffix_reread(self, recovered, signatures=None, extra_screenshots=0, kind='suffix', capture_error=False):
         import copy

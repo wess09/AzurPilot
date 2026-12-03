@@ -4,7 +4,9 @@
 
 import type {Catalog, ProgramSaved, ProgramSimulation, ProgramValidation, RuntimeProgramState} from '../scheduler/types'
 import type {MindCatalog, MindShip} from '../mind/types'
+import type {Parameters} from './generated'
 import type {Catalog as FleetTechCatalog, Report as FleetTechReport} from '../fleet-tech/types'
+import type {ShipNames} from '../fleet-tech/shipNames'
 
 /** JSON 标量值：字符串、数字、布尔或 null。 */
 export type Scalar = string | number | boolean | null
@@ -182,19 +184,24 @@ export interface LauncherStatus {
   autostart: {supported: boolean; enabled: boolean | null}; commands: LauncherCommand[]
 }
 
+export type DockDetails = Pick<Parameters['dock.patch']['changes'][number],
+  'affinity' | 'oil' | 'power' | 'skills' | 'base_stats' | 'detail_updated_at' | 'stars' | 'max_stars'>
+
 /** 船坞扫描确认的一条舰船记录。 */
-export interface DockCard {
+export interface DockCard extends DockDetails {
   full_star?: boolean | null; form?: 'base' | 'retrofit' | null
   id: number; group_type: number | null; name: string; level: number
   rarity: string; base_rarity: string; extra_exp: number | null; review: boolean; source: string
+  /** 各服显示名（只读，后端附带）；保存时不回传。 */
+  names?: ShipNames | null
 }
 
 /** 一条待确认的数据变更：kind 区分舰船/科技/国家，operation 为增、改、删或确认，candidates 供同名舰船认领身份。 */
 export interface LedgerDifference {
   id: string; kind: 'ship' | 'technology' | 'nation'; operation: 'add' | 'update' | 'remove' | 'resolve'
-  ship_id: number | null; group_type: number | null; name: string
+  ship_id: number | null; group_type: number | null; name: string; names?: ShipNames | null
   before: Record<string, unknown> | null; after: Record<string, unknown> | null; fields: string[]
-  candidates: {id: number; name: string; level: number}[]
+  candidates: {id: number; name: string; level: number; names?: ShipNames | null}[]
 }
 
 /** 船坞数据报告：已确认的舰船记录与待确认变更，revision 为乐观锁（变旧后禁止保存）。 */
@@ -203,6 +210,7 @@ export interface DockReport {
   pending_revision: string | null; pending_changes: LedgerDifference[]
   legacy_imported?: boolean
   scan_range?: {min_level: number; max_level: number}
+  scan_attributes?: boolean; scan_skills?: boolean; overwrite_scan?: boolean
   instance: string; revision: string; updated_at: string | null; min_level: number; max_level: number
   ships: DockCard[]; complete: boolean; review_count: number; source: string
 }
@@ -214,6 +222,7 @@ export interface Results {
   'dock.importLegacy': DockReport
   'dock.patch': DockReport
   'dock.review': DockReport
+  'dock.applyPending': DockReport
   'dock.stageImport': DockReport
   'launcher.status': LauncherStatus
   'launcher.autostart.set': {commandId: string; status: 'pending'}

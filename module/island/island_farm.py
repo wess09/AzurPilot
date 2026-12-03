@@ -474,7 +474,9 @@ class IslandFarm(Island, WarehouseOCR, LoginHandler):
             logger.info(f"[岛屿-农田] {post_id}: 岗位未解锁，跳过")
             return False
         self.device.screenshot()
-        if self.appear(ISLAND_WORK_COMPLETE, offset=1):
+        complete = self.appear(ISLAND_WORK_COMPLETE, offset=1)
+        available = not self.direct_production or complete or self.direct_post_is_idle()
+        if complete:
             self.posts[post_id]['crop'] = None
             setattr(self, time_var_name, None)
         elif self.appear(ISLAND_WORKING):
@@ -492,8 +494,11 @@ class IslandFarm(Island, WarehouseOCR, LoginHandler):
         elif self.appear(ISLAND_POST_SELECT, offset=1):
             self.posts[post_id]['crop'] = None
             setattr(self, time_var_name, None)
-        self.post_get_and_close()
-        return True
+        closed = self.post_get_and_close()
+        if self.direct_production and not closed:
+            self.recover_production_dispatch(post_id)
+            return False
+        return available
 
     def get_orchard_character_filter(self, product):
         """根据小天城橡胶树配置生成果园派遣角色优先级。
@@ -539,6 +544,9 @@ class IslandFarm(Island, WarehouseOCR, LoginHandler):
             logger.info(f"[岛屿-农田] 岗位{post_button}未解锁，跳过{product}播种")
             return None
         self.device.screenshot()
+        if self.direct_production and not self.direct_post_is_idle():
+            self.post_close()
+            return None
         time_work = Duration(ISLAND_WORKING_TIME)
         selection = self.name_to_config[product]['selection']
         selection_check = self.name_to_config[product]['selection_check']
@@ -583,8 +591,13 @@ class IslandFarm(Island, WarehouseOCR, LoginHandler):
                         logger.warning(f"[岛屿-农田] {self._item_cn(product)}种子不足且无法补买，跳过本次种植")
                         self.back_to_postmanage_from_dispatch()
                         return False
-                    self.device.sleep(0.3)
-                    if not self.confirm_post_add_order(f"{product}种植派遣"):
+                    if self.direct_production:
+                        self.appear_then_click(POST_MAX)
+                        confirmed = self.confirm_production_dispatch(product)
+                    else:
+                        self.device.sleep(0.3)
+                        confirmed = self.confirm_post_add_order(f"{product}种植派遣")
+                    if not confirmed:
                         self.back_to_postmanage_from_dispatch()
                         return False
                     break
@@ -595,9 +608,12 @@ class IslandFarm(Island, WarehouseOCR, LoginHandler):
             self.back_to_postmanage_from_dispatch()
             return False
 
-        self.post_open(post_button)
-        self.device.sleep(0.5)
-        self.device.screenshot()
+        if self.direct_production:
+            self.open_confirmed_working_post(post_button, product)
+        else:
+            self.post_open(post_button)
+            self.device.sleep(0.5)
+            self.device.screenshot()
         time_value = time_work.ocr(self.device.image)
         finish_time = current_time() + time_value
         setattr(self, time_var_name, finish_time)
@@ -623,12 +639,14 @@ class IslandFarm(Island, WarehouseOCR, LoginHandler):
         """
         self.island_error = False
         self.ui_ensure(page_island)
-        self.check_inventory_and_prepare_lists()
-
-        logger.info("[岛屿-农田] \n当前库存统计:")
-        logger.info(f"[岛屿-农田] 农场库存: {self._inv_cn(self.inventory_counts['farm'])}")
-        logger.info(f"[岛屿-农田] 果园库存: {self._inv_cn(self.inventory_counts['orchard'])}")
-        logger.info(f"[岛屿-农田] 苗圃库存: {self._inv_cn(self.inventory_counts['nursery'])}")
+        if self.direct_production:
+            self.to_plant_lists = {'farm': [], 'orchard': [], 'nursery': []}
+            logger.info("[岛屿-农田] 直产模式：按配置轮种，跳过成品库存扫描")
+        else:
+            self.check_inventory_and_prepare_lists()
+            logger.info(f"[岛屿-农田] 农场库存: {self._inv_cn(self.inventory_counts['farm'])}")
+            logger.info(f"[岛屿-农田] 果园库存: {self._inv_cn(self.inventory_counts['orchard'])}")
+            logger.info(f"[岛屿-农田] 苗圃库存: {self._inv_cn(self.inventory_counts['nursery'])}")
 
         self.goto_postmanage()
         self.post_manage_mode(POST_MANAGE_PRODUCTION)
@@ -738,6 +756,13 @@ class IslandFarm(Island, WarehouseOCR, LoginHandler):
             logger.info(f"[岛屿-农田] {category}已有{already_planted_default}个岗位种植了{default_crop}，配置要求{default_count}个")
 
             need_default = max(0, default_count - already_planted_default)
+            if self.direct_production:
+                candidates = self._direct_crop_candidates(category)
+                all_plants_to_plant[category] = self.direct_slot_plan(
+                    category, candidates, idle_count,
+                    default_crop, need_default if self._direct_crop_allowed(category, default_crop) else 0,
+                )
+                continue
 
             # 未达标作物：每个未达标作物最多分配一个岗位，避免单个作物
             # 被重复分配到所有空闲岗位（如香蕉缺 1 个却 4 个岗位全种香蕉）。
@@ -792,6 +817,21 @@ class IslandFarm(Island, WarehouseOCR, LoginHandler):
             from module.exception import GameBugError
             raise GameBugError("检测到岛屿ERROR1，需要重启")
 
+    def _direct_crop_allowed(self, category, crop):
+        if category == 'orchard':
+            return self._is_orchard_crop_in_season(crop) and not (self.ignore_avocado and crop == 'avocado')
+        if category == 'nursery':
+            return self._is_nursery_crop_in_season(crop) and not (self.ignore_pineapple and crop == 'pineapple')
+        return True
+
+    def _direct_crop_candidates(self, category):
+        config = self.INVENTORY_CONFIG[category]
+        return [
+            crop for crop in (item['name'] for item in config['items'])
+            if self.crop_targets[category].get(crop, config['threshold']) > 0
+            and self._direct_crop_allowed(category, crop)
+        ]
+
     def _plant_idle_posts(self, category, idle_posts, crops_to_plant):
         """按空闲岗位顺序播种，并区分岗位不可用与作物种植失败。
 
@@ -804,7 +844,10 @@ class IslandFarm(Island, WarehouseOCR, LoginHandler):
             crops_to_plant (list[str]): 本轮计划播种的作物。
         """
         crop_index = 0
+        failed = set()
         for post_info in idle_posts:
+            while crop_index < len(crops_to_plant) and crops_to_plant[crop_index] in failed:
+                crop_index += 1
             if crop_index >= len(crops_to_plant):
                 logger.info(f"[岛屿-农田] 跳过{category}岗位{post_info['post_id']}: 没有需要种植的作物")
                 continue
@@ -826,6 +869,9 @@ class IslandFarm(Island, WarehouseOCR, LoginHandler):
                 continue
 
             crop_index += 1
+            if self.direct_production and result is False:
+                failed.add(crop_to_plant)
+                self.recover_production_dispatch(crop_to_plant)
             if result:
                 logger.info(f"[岛屿-农田] 播种{category}岗位{post_info['post_id']}成功: {crop_to_plant}")
                 if crop_to_plant in self.to_plant_lists[category]:

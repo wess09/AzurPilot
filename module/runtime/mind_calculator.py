@@ -36,7 +36,8 @@ def catalog():
                     code=handbook_codes.get(row['group_type']),
                     base_name=base['name']['cn'].strip() if row['is_retrofit'] else name,
                     group=group, type=row['type_name'], nationality=base['nationality'],
-                    nation=base.get('nation_name', str(base['nationality'])))
+                    nation=base.get('nation_name', str(base['nationality'])),
+                    names=_display_names(row['name'], name))
         if row['is_retrofit']:
             info.update(group='改造', rarity=RARITIES[max(0, RARITIES.index(rarity) - 1)])
         entries[row['group_type'], name] = info
@@ -45,8 +46,11 @@ def catalog():
         if not base or row['is_retrofit']:
             continue
         for name in row.get('retrofit_names', []):
+            if (row['group_type'], name) in entries:
+                continue
             # 游戏 Ship.getRarity() 在改造后升一档；费用仍取基础稀有度。
             entries[row['group_type'], name] = dict(base, name=name, raw_name=name, group='改造',
+                                                   names=_retrofit_display_names(base['names'], name),
                                                    rarity=RARITIES[max(0, RARITIES.index(base['base_rarity']) - 1)])
     names = defaultdict(list)
     for info in entries.values():
@@ -72,6 +76,46 @@ def catalog():
             aliases[normalize_name(name)][info['group_type'], info['group']] = info
     return dict(source='assets/ship/ship_data.json', updated_at='', ships=ships,
                 aliases={name: list(rows.values()) for name, rows in aliases.items()})
+
+
+# 只有共享资料缺少改造行时才按各服名单补全改造名，名单中不存在的名称不臆造
+RETROFIT_SUFFIX = {'en': ' (Retrofit)', 'jp': '改'}
+
+
+@lru_cache(maxsize=1)
+def _local_name_lists():
+    data = json.loads(SHIP_DATA_FILE.with_name('ship_names.json').read_text(encoding='utf-8'))
+    return {language: frozenset(names) for language, names in data.items() if isinstance(names, list)}
+
+
+def _display_names(names, cn_name):
+    """各服显示名（cn/en/jp/tw），国服名与目录名一致，缺失的语言由前端回退到国服名。"""
+    output = {language: names[language].strip() for language in ('en', 'jp', 'tw') if (names.get(language) or '').strip()}
+    output['cn'] = cn_name
+    return output
+
+
+def _retrofit_display_names(base_names, cn_name):
+    """仅有国服“改”名的改造舰：按各服名单中实际存在的 "X (Retrofit)" / "X改" 补全显示名。"""
+    lists = _local_name_lists()
+    output = {}
+    for language, suffix in RETROFIT_SUFFIX.items():
+        base = (base_names.get(language) or '').strip()
+        if base and base + suffix in lists.get(language, ()):
+            output[language] = base + suffix
+    output['cn'] = cn_name
+    return output
+
+
+def local_names(name, group_type=None):
+    """按目录名（及群组）返回各服显示名；未收录的名称返回 None，由调用方显示原名。"""
+    if not name:
+        return None
+    matches = [info for info in find_ships(name)
+               if group_type is None or info.get('group_type') == group_type]
+    if len(matches) == 1:
+        return matches[0].get('names')
+    return None
 
 
 def normalize_name(name):
@@ -136,18 +180,24 @@ def preference(ship):
     return ship['level'], bool(info and info['group'] == '改造')
 
 
-def recognize(image, source='', *, name_ocr=None, level_ocr=None, row_origins=None):
-    """读取完整卡片；身份不明的条目保留核对提示。"""
+def recognize(image, source='', *, name_ocr=None, level_ocr=None, row_origins=None, identity=None, language=None):
+    """读取完整卡片；身份不明的条目保留核对提示。
+
+    identity 为 FleetTechIdentity 时按群组身份匹配（国际服截图使用本服舰名）。
+    """
     import numpy as np
     from module.retire.assets import DOCK_CHECK
     from module.runtime.mind_recognition import normalize_screenshot, recognize_cards
+    if language is not None:
+        DOCK_CHECK = DOCK_CHECK.split_server()[language]
     image = normalize_screenshot(image)
     pixels = np.array(image)
     left, top, right, bottom = DOCK_CHECK.area
     # Button.match 的反向模板参数对纯色输入可能返回 1，先排除没有文字的页头。
     if pixels[top:bottom, left:right].std() < 10 or not DOCK_CHECK.match(pixels, offset=(0, 0)):
         raise ValueError('截图未显示完整船坞界面，请上传包含顶部“船坞”标识及舰船卡片的游戏截图')
-    cards = recognize_cards(image, source, name_ocr=name_ocr, level_ocr=level_ocr, row_origins=row_origins)
+    cards = recognize_cards(image, source, name_ocr=name_ocr, level_ocr=level_ocr, row_origins=row_origins,
+                            identity=identity, language=language)
     for card in cards:
         if not card.level_reliable:
             location = f'第 {sorted({item.y for item in cards}).index(card.y) + 1} 行第 {card.col + 1} 列'

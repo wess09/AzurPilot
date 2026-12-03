@@ -73,6 +73,7 @@ class FisheryUI:
     def open_post(self, button):
         self.current_post = next(index for index, post in enumerate(self.fishery.posts.values())
                                  if post['button'] is button)
+        return True
 
     def select_product(self, selection, selection_check):
         self.current_product = next(item['name'] for item in self.fishery.FISHERY_ITEMS
@@ -118,6 +119,25 @@ class IslandFisheryQuantityTests(unittest.TestCase):
             logger_patch = patch(module + '.logger')
             logger_patch.start()
             self.addCleanup(logger_patch.stop)
+
+    def test_direct_run_uses_live_fry_restock_and_skips_fish_inventory(self):
+        ui = FisheryUI({'bass': 1, 'shrimp': 1}, positions=2, working={1: ('yellowfin_tuna', 5)})
+        fishery = ui.fishery
+        fishery.config.IslandDirectProduction_Enable = True
+        fishery.direct_post_is_idle = Mock(return_value=True)
+        fishery.confirm_production_dispatch = ui.confirm
+        fishery.open_confirmed_working_post = Mock()
+        fishery.run_fish_meat_exchange = Mock()
+
+        ui.run()
+        ui.run()
+
+        fishery.warehouse_inventory.assert_not_called()
+        self.assertEqual({name for name, _ in ui.orders}, {'bass', 'shrimp'})
+        self.assertEqual(len(ui.orders), 2)
+        self.assertEqual(dict(ui.buys), {'bass': 5, 'shrimp': 8})
+        self.assertEqual(fishery.open_confirmed_working_post.call_count, 2)
+        self.assertEqual(fishery.run_fish_meat_exchange.call_count, 2)
 
     def test_capacity_boundary_uses_existing_fry_and_buys_only_difference(self):
         for product, capacity in (('bass', 5), ('shrimp', 8)):

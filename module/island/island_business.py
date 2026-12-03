@@ -16,6 +16,7 @@ from module.base.utils import crop, get_color, color_similar
 from module.island.island_season import SEASONAL_ITEMS
 from module.island_planner.data import DIC_ISLAND_ITEM
 from module.island_planner.settings_map import DISH_ITEM_IDS
+from module.exception import GameStuckError
 from datetime import timedelta
 
 from module.config.time_source import now as current_time
@@ -1059,6 +1060,8 @@ class IslandBusiness(Island):
 
     def run(self):
         logger.info("[岛屿-经营] === 开始经营模块 ===")
+        if self.direct_production:
+            logger.info("[岛屿-经营] 直产模式：按销售页的可售商品选择季节品与备选商品")
         self.goto_postmanage()
         self.device.sleep(1)
 
@@ -1091,9 +1094,9 @@ class IslandBusiness(Island):
         # 同一商店确认后仍是蓝色说明经营没有开始，再进去只会无限循环
         started_shops = set()
 
-        while True:
+        for _ in self.loop(timeout=600, skip_first=False):
             logger.info("[岛屿-经营] --- 处理商店 ---")
-            status = self._check_start_button_status()
+            status = self._check_start_button_status(skip_first=True)
 
             if status == 'blue':
                 self._has_seen_blue = True
@@ -1148,6 +1151,7 @@ class IslandBusiness(Island):
             else:
                 logger.info("[岛屿-经营] 按钮状态未知，跳过")
                 continue
+        raise GameStuckError("经营列表处理超时")
 
     # ===================================================================
     # 分批模式
@@ -1169,6 +1173,8 @@ class IslandBusiness(Island):
         Args:
             batch_shops: 当前批次的商店列表
         """
+        if self.direct_production:
+            return
         for shop_name, seasonal_map, fallback_key, product_filter, from_filter in self._SEASONAL_REPLACE_CHECKS:
             if not any(s['name'] == shop_name for s in batch_shops):
                 continue
@@ -1842,8 +1848,9 @@ class IslandBusiness(Island):
 
         return next_time
 
-    def _check_start_button_status(self):
-        self.device.screenshot()
+    def _check_start_button_status(self, skip_first=False):
+        if not skip_first:
+            self.device.screenshot()
         if self.appear(BUSINESS_START_BUTTON_BLUE, offset=30):
             return 'blue'
         if self.appear(BUSINESS_START_BUTTON_YELLOW, offset=30):
@@ -2145,12 +2152,23 @@ class IslandBusiness(Island):
         self.device.sleep(1.0)
 
         selected = 0
+        attempted = set()
+        configured = {p['name'] for p in products}
+        fallbacks = self._direct_business_fallbacks(shop_name) if self.direct_production else {}
         # 逐个选择配置的餐品
-        for p in products:
-            if self._click_business_product(p):
+        for product in products:
+            name = product['name']
+            if self.direct_production and name in attempted:
+                continue
+            attempted.add(name)
+            if self._click_business_product(product):
                 selected += 1
-        # 配置的餐品缺货时，用库存里的其他餐品填满空货架（可选）
-        return self._fill_empty_shelves(shop_name, {p['name'] for p in products}, selected)
+                continue
+            fallback = fallbacks.get(name)
+            if fallback and fallback['name'] not in attempted | configured:
+                attempted.add(fallback['name'])
+                selected += self._click_business_product(fallback)
+        return self._fill_empty_shelves(shop_name, attempted | configured, selected)
 
     # 填满空货架：每个商店在岛屿生产规划器中的等级设置，以及各等级的货架数（与规划器一致）
     SHOP_GRADE_KEYS = {
@@ -2201,24 +2219,29 @@ class IslandBusiness(Island):
                 selected += 1
         return selected
 
-    def _click_business_product(self, p):
-        """在餐品列表中查找并点击餐品，找到返回 True。"""
-        b = p.get('button')
-        if not b or not b.file:
+    def _direct_business_fallbacks(self, shop_name):
+        if not self.seasonal_replace_enabled or self.seasonal_threshold <= 0:
+            return {}
+        for shop, seasonal_map, fallback_key, _, _ in self._SEASONAL_REPLACE_CHECKS:
+            seasonal_info = seasonal_map.get(self.season)
+            if shop == shop_name and seasonal_info:
+                fallback_name = getattr(self.config, fallback_key, None)
+                return {seasonal_info['product_name']: self._find_product_by_name(shop_name, fallback_name)}
+        return {}
+
+    def _click_business_product(self, product):
+        button = product.get('button')
+        if not button or not button.file:
             return False
         self.device.screenshot()
-        area_img = crop(self.device.image, self.BUSINESS_PRODUCT_AREA)
-        sim, btn = b.match_result(area_img)
+        sim, match = button.match_result(crop(self.device.image, self.BUSINESS_PRODUCT_AREA))
         if sim < 0.7:
             return False
-        old_area = btn.area
-        new_area = (old_area[0] + self.BUSINESS_PRODUCT_AREA[0],
-                    old_area[1] + self.BUSINESS_PRODUCT_AREA[1],
-                    old_area[2] + self.BUSINESS_PRODUCT_AREA[0],
-                    old_area[3] + self.BUSINESS_PRODUCT_AREA[1])
-        offset_btn = Button(area=new_area, color=(), button=new_area, file=b.file)
-        logger.info(f"[岛屿-经营] 选择餐品: {p['name']} (相似度: {sim:.2f})")
-        self.device.click(offset_btn)
+        left, top, _, _ = self.BUSINESS_PRODUCT_AREA
+        x1, y1, x2, y2 = match.area
+        area = (x1 + left, y1 + top, x2 + left, y2 + top)
+        logger.info(f"[岛屿-经营] 选择餐品: {product['name']} (相似度: {sim:.2f})")
+        self.device.click(Button(area=area, color=(), button=area, file=button.file))
         self.device.sleep(0.5)
         return True
 

@@ -11,16 +11,21 @@ from PIL import Image
 
 import module.config.server as server
 from module.base.timer import Timer
-from module.base.utils import color_similarity_2d
+from module.base.utils import color_similarity_2d, crop_to_text
 from module.device.scroll_capture import scroll_capture_device
 from module.exception import GameStuckError, MindCalculatorScanError
 from module.logger import logger
-from module.retire.assets import DOCK_EMPTY, DOCK_SEARCH_ACTIVE, DOCK_SEARCH_CLOSED
+from module.retire.assets import (DOCK_EMPTY, DOCK_SEARCH_ACTIVE, DOCK_SEARCH_CLOSED,
+                                 DOCK_ATTRIBUTE_OFF, DOCK_ATTRIBUTE_ON,
+                                 DOCK_CAPACITY_NORMAL, DOCK_CAPACITY_SPECIAL)
+from module.retire.dock_attributes import (attribute_state, check_layout, find_detail_boxes, gray_ocr_line,
+                                           merge_page, read_attributes, read_skills)
 from module.retire.dock import CARD_GRIDS, DOCK_SCROLL, Dock
-from module.retire.dock_capture import capture
+from module.retire.dock_capture import capture, dock_top
 from module.retire.dock_card_grid import COLUMN_LEFTS, ROW_PITCH, find_card_boxes
+from module.retire.dock_stars import read_stars
 from module.runtime import dock_data
-from module.runtime.fleet_database import FleetDatabase, FleetDatabaseConflict
+from module.runtime.fleet_database import FleetDatabase
 from module.runtime.fleet_tech_identity import FleetTechIdentity
 from module.runtime.mind_recognition import Card, ScanMerger, ScanPolicy, ScrollMotion, grid_rows, recognize_cards, top_dock_slots
 from module.ui.page import page_dock, page_main
@@ -71,7 +76,7 @@ class DockScan(Dock):
                 continue
 
     def run(self):
-        """完成后事务保存待确认差异；不执行养成、退役、换船或战斗。
+        """读取船坞后保存待确认差异，或以全船坞读数覆盖舰船台账。
 
         Pages:
             in: Any
@@ -80,13 +85,14 @@ class DockScan(Dock):
         from module.config.transaction import config_transaction
         from module.config.utils import filepath_config
         from module.ocr.al_ocr import AlOcr
-        from module.retire.enhancement import OCR_DOCK_AMOUNT
 
-        if server.server != 'cn':
-            raise MindCalculatorScanError('共享船坞自动扫描当前仅支持国服')
+        if server.server not in ('cn', 'en'):
+            raise MindCalculatorScanError('共享船坞自动扫描当前仅支持国服与国际服')
         logger.hr('共享船坞扫描', level=0)
+        overwrite = self.config.Dock_OverwriteScan
+        min_level, max_level = (1, 125) if overwrite else (self.config.Dock_MinLevel, self.config.Dock_MaxLevel)
         try:
-            self._policy = ScanPolicy(self.config.Dock_MinLevel, self.config.Dock_MaxLevel, sorted_desc=True)
+            self._policy = ScanPolicy(min_level, max_level, sorted_desc=True)
         except ValueError as exc:
             raise MindCalculatorScanError(str(exc)) from exc
         self._identity = FleetTechIdentity()
@@ -95,7 +101,7 @@ class DockScan(Dock):
         self._scan_metadata = dict(reached_bottom=False, physical_count=0)
         database = FleetDatabase(filepath_config(self.config.config_name))
         state = database.load()
-        if state.get('pending_revision') is not None:
+        if not overwrite and state.get('pending_revision') is not None:
             raise MindCalculatorScanError('仍有待确认更新，请先采纳或忽略后再开始扫描')
         original = dock_data.read_snapshot(state)
         logger.attr('船坞扫描等级范围', f'{self._policy.min_level}–{self._policy.max_level}（含边界）')
@@ -104,16 +110,13 @@ class DockScan(Dock):
         self._close_search()
         self.dock_reset()
         self.dock_sort_method_dsc_set(True)
-        # 船坞超容时游戏依然会显示所有船，计算总行数要用当前船数（分子）而不是容量上限。
-        expected_count, remaining, capacity = OCR_DOCK_AMOUNT.ocr(self.device.image, clamp=False)
-        if capacity <= 0 or expected_count < 0 or remaining + expected_count != capacity:
-            expected_count = None
+        levels = AlOcr(config=self.config, name='azur_lane', save_debug_images=False)
+        expected_count = self._read_capacity(levels)
         # 舰船立绘可能与空提示的平均颜色相近，必须核对提示文字。
         if self.appear(DOCK_EMPTY, offset=(20, 20)):
             self._scan_metadata['reached_bottom'] = True
         else:
             names = AlOcr(config=self.config, name='ppocr_v6', save_debug_images=False)
-            levels = AlOcr(config=self.config, name='azur_lane', save_debug_images=False)
             try:
                 self._scan_continuous(names, levels, expected_count)
             except MemoryError as exc:
@@ -129,12 +132,16 @@ class DockScan(Dock):
             with config_transaction(filepath_config(self.config.config_name)):
                 if not Path(filepath_config(self.config.config_name)).is_file():
                     raise MindCalculatorScanError('实例配置已删除，未保存本次扫描')
-                database.save_scan(snapshot, expected_revision=original['revision'])
-        except FleetDatabaseConflict as exc:
+                if overwrite:
+                    self._check_scan_stop()
+                database.save_scan(snapshot, expected_revision=original['revision'], overwrite=overwrite,
+                                   expected_pending_revision=state.get('pending_revision'))
+        except ValueError as exc:
             raise MindCalculatorScanError(str(exc)) from exc
         self._prune_scan_evidence()
-        logger.info(f'[船坞扫描] 已读取 {len(snapshot["ships"])} 个物理船位，等待玩家采纳差异；'
-                    f'待核对 {snapshot["review_count"]} 条；完整扫描：{snapshot["complete"]}')
+        outcome = '已覆盖舰船数据' if overwrite else '等待玩家采纳差异'
+        logger.info(f'[船坞扫描] 已读取 {len(snapshot["ships"])} 个物理船位，{outcome}；'
+                    f'待核对 {snapshot["review_count"]} 条；完整扫描：{snapshot["complete"] or overwrite}')
 
     def _check_scan_stop(self):
         event = self.config.stop_event
@@ -142,20 +149,91 @@ class DockScan(Dock):
             self.config.task_stop()
 
     def _scan_continuous(self, names, levels, expected_count):
-        """一路向下拖动截取整个船坞长图并批量识别全部卡片。"""
+        """默认页读取身份；属性页保持排序，直接按相同物理槽位合并。"""
         try:
+            self._attribute_set(0)
             pixels = self._capture_dock()
             boxes = find_card_boxes(Image.fromarray(pixels))
+            check_layout(boxes, expected_count)
             logger.attr('船坞长图', f'{pixels.shape[1]}×{pixels.shape[0]}，共检测到 {len(boxes)} 张卡片')
             if expected_count is not None:
                 logger.attr('船坞容量显示', f'{expected_count} 艘')
             self._scan_panorama(pixels, boxes, names, levels)
+            stars = [read_stars(pixels, box) for box in boxes]
+            merge_page(self._scan_slots, boxes, boxes, stars)
+            del pixels
+            states = [1, 2] if self.config.Dock_ScanAttributes else []
+            if self.config.Dock_ScanSkills:
+                states.append(3)
+            for state in states:
+                self._attribute_set(state)
+                attributes = self._capture_dock()
+                attribute_boxes = find_detail_boxes(attributes, boxes, state)
+                check_layout(attribute_boxes, expected_count, boxes)
+                if state == 3:
+                    merge_page(self._scan_slots, attribute_boxes, boxes,
+                               read_skills(attributes, attribute_boxes, names))
+                    logger.attr('船坞技能扫描', f'{len(attribute_boxes)} 个槽位按默认页顺序合并')
+                else:
+                    merge_page(self._scan_slots, attribute_boxes, boxes,
+                               read_attributes(attributes, attribute_boxes, names, state))
+                del attributes
+            self._attribute_set(0)
         except ValueError as exc:
             raise MindCalculatorScanError(f'船坞连续扫描未完成：{exc}') from exc
         finally:
             self.device.stuck_record_clear()
         self.device.screenshot()
         self._scan_metadata = dict(reached_bottom=True, physical_count=len(boxes))
+
+    def _attribute_set(self, state):
+        """回顶后按卡内文字确认目标属性页。
+
+        Pages:
+            in: page_dock
+            out: page_dock
+        """
+        dock_top(self.device.swipe, self.device.screenshot)
+        for _ in self.loop(timeout=30):
+            current = attribute_state(self.device.image)
+            if current == state:
+                logger.attr('船坞属性页', ('默认', '主属性', '副属性', '技能')[state])
+                return
+            if self.appear_then_click(DOCK_ATTRIBUTE_OFF, offset=(2, 2), interval=2):
+                continue
+            if self.appear_then_click(DOCK_ATTRIBUTE_ON, offset=(2, 2), interval=2):
+                continue
+            if self.handle_popup_confirm():
+                continue
+        raise MindCalculatorScanError('未能确认船坞属性页，保留旧扫描结果')
+
+    def _read_capacity(self, levels):
+        """读取普通与特殊船坞计数，恢复普通显示后返回总船数。"""
+        from module.retire.enhancement import OCR_DOCK_AMOUNT
+        normal = special = None
+        for _ in self.loop(timeout=20):
+            if self.appear(DOCK_CAPACITY_NORMAL):
+                # 只读容量数字，左侧标签的笔画容易被当成额外数字。
+                counter = self.device.image[17:41, 494:590]
+                count, remaining, capacity = OCR_DOCK_AMOUNT.ocr([counter], direct_ocr=True, clamp=False)
+                if capacity > 0 and count >= 0 and count + remaining == capacity:
+                    normal = count
+                if normal is not None and special is not None:
+                    logger.attr('船坞总数', f'{normal} + {special} = {normal + special}')
+                    return normal + special
+                if self.appear_then_click(DOCK_CAPACITY_NORMAL, interval=2):
+                    continue
+            if self.appear(DOCK_CAPACITY_SPECIAL):
+                # 裁掉容量栏的边框和空白，避免把边框识别成额外数字。
+                digits = crop_to_text(gray_ocr_line(self.device.image[17:41, 500:562]), padding=8)
+                text = levels.ocr_for_single_lines([digits])[0].strip()
+                if text.isdecimal():
+                    special = int(text)
+                if self.appear_then_click(DOCK_CAPACITY_SPECIAL, interval=2):
+                    continue
+            if self.handle_popup_confirm():
+                continue
+        raise MindCalculatorScanError('未能确认普通与特殊船坞总数，保留旧扫描结果')
 
     def _capture_dock(self):
         """与材料仓库共用设备取帧和连续拖动。"""
@@ -182,7 +260,7 @@ class DockScan(Dock):
             if card.ship['review'] or note:
                 if box.row not in evidence:
                     _, top, _, bottom = box.area
-                    evidence[box.row] = self._save_scan_evidence(Image.fromarray(pixels[top - 2:bottom + 2]))
+                    evidence[box.row] = self._save_scan_evidence(Image.fromarray(pixels[max(0, top - 2):bottom + 2]))
                 path = evidence[box.row]
                 source = f'第 {box.row + 1} 行第 {box.column + 1} 列'
                 if path:
@@ -339,7 +417,9 @@ class DockScan(Dock):
         # 滑块读数或改变运动标定，也不把静止、近底部当作到底。
         pixels = self.image_crop(DOCK_SCROLL.area, copy=False)[-3:]
         scores = color_similarity_2d(pixels, color=DOCK_SCROLL.color)
-        cap = scores >= DOCK_SCROLL.color_threshold - 18
+        # 国际服端帽最末行实测最高 197（国服样例 204）；仅国际服放宽到阈值 -30（191），
+        # 仍远高于轨道底色（约 56），逐行收窄与连通要求不变，国服保持原阈值。
+        cap = scores >= DOCK_SCROLL.color_threshold - (30 if server.server == 'en' else 18)
         widths = cap.sum(axis=1)
         if not widths[0] > widths[1] > widths[2] >= 1:
             return False
