@@ -43,9 +43,9 @@
   <a href="https://github.com/wess09/AzurPilot/stargazers"><img src="https://img.shields.io/github/stars/wess09/AzurPilot?style=flat-square&color=f5a623&label=Stars" alt="Stars"></a>
   <a href="https://github.com/wess09/AzurPilot/network/members"><img src="https://img.shields.io/github/forks/wess09/AzurPilot?style=flat-square&color=58a6ff&label=Forks" alt="Forks"></a>
   <a href="https://github.com/wess09/AzurPilot/issues"><img src="https://img.shields.io/github/issues/wess09/AzurPilot?style=flat-square&color=d73a49&label=Issues" alt="Open Issues"></a>
-  <a href="https://github.com/wess09/AzurPilot/issues-pr"><img src="https://img.shields.io/github/issues-pr/wess09/AzurPilot?style=flat-square&color=ffb703&label=Pull%20Requests" alt="Pull Requests"></a>
+  <a href="https://github.com/wess09/AzurPilot/pulls"><img src="https://img.shields.io/github/issues-pr/wess09/AzurPilot?style=flat-square&color=ffb703&label=Pull%20Requests" alt="Pull Requests"></a>
   <a href="https://github.com/wess09/AzurPilot/commits/dev"><img src="https://img.shields.io/github/last-commit/wess09/AzurPilot?style=flat-square&color=586069&label=Last%20Commit" alt="Last Commit"></a>
-  <a href="https://github.com/wess09/AzurPilot/graphs/commit-activity"><img src="https://img.shields.io/github/commit-activity/m/wess09/AzurPilot?style=flat-square&color=8957e5&label=Commit%20Activity" alt="Commit Activity"></a>
+  <a href="https://github.com/wess09/AzurPilot/pulse"><img src="https://img.shields.io/github/commit-activity/m/wess09/AzurPilot?style=flat-square&color=8957e5&label=Commit%20Activity" alt="Commit Activity"></a>
 </p>
 
 <p align="center">
@@ -552,55 +552,31 @@ uv run python gui.py -r
 
 사용 전에 아래 기준에 따라 게임 내 설정을 변경해야 합니다:
 
-<table width="100%">
-  <tr>
-    <td width="50%" valign="top">
-      <img src="https://img.shields.io/badge/설정-일반%20옵션-0052cc?style=flat-square" alt="General">
-      <h4>메인 메뉴 → 오른쪽 하단 설정 → 왼쪽 사이드바 옵션</h4>
-      <table>
-        <thead>
-          <tr><th>설정 이름</th><th>권장 값</th></tr>
-        </thead>
-        <tbody>
-          <tr><td>프레임 설정</td><td><b>60 FPS</b></td></tr>
-          <tr><td>대형 작전 설정, TB 안내 축소</td><td><b>켜기</b></td></tr>
-          <tr><td>대형 작전 설정, 자율 모드 중 아이템 자동 제출</td><td><b>켜기</b></td></tr>
-          <tr><td>대형 작전 설정, 안전 해역에서 자율 모드 기본 켜기</td><td><b>끄기</b></td></tr>
-          <tr><td>스토리 자동 재생</td><td><b>켜기</b></td></tr>
-          <tr><td>스토리 자동 재생 속도 조정</td><td><b>초고속</b></td></tr>
-          <tr><td>대기 모드 설정, 대기 모드 활성화</td><td><b>끄기</b></td></tr>
-          <tr><td>기타 설정, 중복 캐릭터 획득 알림</td><td><b>끄기</b></td></tr>
-          <tr><td>기타 설정, 빠른 교체 재확인 화면</td><td><b>끄기</b></td></tr>
-          <tr><td>기타 설정, 정산 캐릭터 표시</td><td><b>끄기</b></td></tr>
-        </tbody>
-      </table>
-    </td>
-    <td width="50%" valign="top">
-      <img src="https://img.shields.io/badge/설정-대형%20작전%20및%20퇴역-00875a?style=flat-square" alt="OS & Retire">
-      <h4>대형 작전 → 오른쪽 상단 레이더 → 지휘 모듈 → 잠수함 지원</h4>
-      <table>
-        <thead>
-          <tr><th>설정 이름</th><th>권장 값</th></tr>
-        </thead>
-        <tbody>
-          <tr><td>X 소모 시 잠수함 출격</td><td><b>체크 해제</b></td></tr>
-        </tbody>
-      </table>
-      <br>
-      <h4>메인 메뉴 → 건조 → 퇴역 → 톱니바퀴 아이콘 → 원클릭 퇴역</h4>
-      <table>
-        <thead>
-          <tr><th>설정 이름</th><th>권장 값</th></tr>
-        </thead>
-        <tbody>
-          <tr><td>선택 우선순위 1 / 2 / 3</td><td><b>R / SR / N</b></td></tr>
-          <tr><td>풀돌파 동명 함선 보유 시 보존 수</td><td><b>보존 안 함</b></td></tr>
-          <tr><td>풀돌파 동명 함선 미보유 시 보존 수</td><td><b>풀돌파 필요 수 또는 보존 안 함</b></td></tr>
-        </tbody>
-      </table>
-    </td>
-  </tr>
-</table>
+### 메인 설정 옵션
+
+경로: 메인 메뉴 → 오른쪽 하단 설정 → 왼쪽 사이드바 옵션.
+
+| 설정 이름 | 권장 값 |
+| --- | --- |
+| 프레임 설정 | **60 FPS** |
+| 대형 작전 설정, TB 안내 축소 | **켜기** |
+| 대형 작전 설정, 자율 모드 중 아이템 자동 제출 | **켜기** |
+| 대형 작전 설정, 안전 해역에서 자율 모드 기본 켜기 | **끄기** |
+| 스토리 자동 재생 | **켜기** |
+| 스토리 자동 재생 속도 조정 | **초고속** |
+| 대기 모드 설정, 대기 모드 활성화 | **끄기** |
+| 기타 설정, 중복 캐릭터 획득 알림 | **끄기** |
+| 기타 설정, 빠른 교체 재확인 화면 | **끄기** |
+| 기타 설정, 정산 캐릭터 표시 | **끄기** |
+
+### 대형 작전 및 원클릭 퇴역 설정
+
+| 메뉴 경로 | 설정 이름 | 권장 값 |
+| --- | --- | --- |
+| 대형 작전 → 레이더 → 지휘 모듈 → 잠수함 지원 | X 소모 시 잠수함 출격 | **체크 해제** |
+| 건조 → 퇴역 → 톱니바퀴 아이콘 → 원클릭 퇴역 | 선택 우선순위 1 / 2 / 3 | **R / SR / N** |
+| 건조 → 퇴역 → 톱니바퀴 아이콘 → 원클릭 퇴역 | 풀돌파 동명 함선 보유 시 보존 수 | **보존 안 함** |
+| 건조 → 퇴역 → 톱니바퀴 아이콘 → 원클릭 퇴역 | 풀돌파 동명 함선 미보유 시 보존 수 | **풀돌파 필요 수 또는 보존 안 함** |
 
 > [!CAUTION]
 > **이미지 인식 주의사항**: UI 요소를 가리는 캐릭터 장비 효과, 특수 동적 스킨 및 화면을 덮는 외부 오버레이 표시를 제거해 주세요.
@@ -620,38 +596,37 @@ AzurPilot은 Claude Code, Cursor, Antigravity 등의 AI 클라이언트에서 �
 
 로컬 stdio 명령이 아닌 원격 HTTP 서비스(SSE 전송)이므로 `url`과 함께 `"type": "sse"`를 명시하세요:
 
-<table width="100%">
-  <tr>
-    <td width="50%" valign="top">
-      <img src="https://img.shields.io/badge/연결-로컬%20호스트-0052cc?style=flat-square" alt="Local MCP"><br><br>
-      <pre lang="json">{
+#### 로컬 연결 설정
+
+```json
+{
   "mcpServers": {
     "azurpilot": {
       "type": "sse",
       "url": "http://127.0.0.1:25548/mcp/sse",
       "headers": {
-        "Authorization": "Bearer &lt;WebUI 비밀번호&gt;"
+        "Authorization": "Bearer <WebUI 비밀번호>"
       }
     }
   }
-}</pre>
-    </td>
-    <td width="50%" valign="top">
-      <img src="https://img.shields.io/badge/연결-클라우드%20%2F%20인트라넷-6f42c1?style=flat-square" alt="Remote MCP"><br><br>
-      <pre lang="json">{
+}
+```
+
+#### 클라우드 서버 또는 인트라넷 연결 설정
+
+```json
+{
   "mcpServers": {
     "azurpilot": {
       "type": "sse",
       "url": "http://[IP_ADDRESS]:25548/mcp/sse",
       "headers": {
-        "Authorization": "Bearer &lt;WebUI 비밀번호&gt;"
+        "Authorization": "Bearer <WebUI 비밀번호>"
       }
     }
   }
-}</pre>
-    </td>
-  </tr>
-</table>
+}
+```
 
 - `[IP_ADDRESS]`를 실제 서버 또는 LAN 주소로 바꾸고, 변경된 포트가 있다면 함께 수정하세요.
 - `X-API-Key: <WebUI 비밀번호>` 헤더도 지원합니다. URL만 입력 가능한 클라이언트는 `?key=<WebUI 비밀번호>` 쿼리를 사용할 수 있으나 URL 자체가 자격 증명이므로 공유에 유의하세요.
@@ -794,42 +769,16 @@ npm test --prefix frontend
 
 ### 핵심 기술 스택 및 AI 도구 카드
 
-<table width="100%">
-  <tr>
-    <td width="50%" valign="top">
-      <img src="https://img.shields.io/badge/Stack-백엔드%20및%20비전%20엔진-3776AB?style=flat-square&logo=python&logoColor=white" alt="Backend">
-      <h4>코어 런타임 및 서비스 계층</h4>
-      <table>
-        <thead>
-          <tr><th>구성 요소</th><th>역할</th></tr>
-        </thead>
-        <tbody>
-          <tr><td><b>Starlette / Uvicorn</b></td><td>비동기 HTTP / WebSocket v1 / 내장 MCP 서버</td></tr>
-          <tr><td><b>OpenCV / RapidOCR / NCNN</b></td><td>템플릿 매칭, 원근 격자 인식 및 OCR</td></tr>
-          <tr><td><b>ONNX Runtime / WindowsML</b></td><td>DirectML 및 Linux/ARM64 추론 백엔드</td></tr>
-          <tr><td><b>adbutils / uiautomator2</b></td><td>화면 캡처 및 터치 제어 브리지</td></tr>
-          <tr><td><b>Textual / Rich / OpenAI / OnePush</b></td><td>TUI 콘솔, AI 오류 분석 및 다중 알림</td></tr>
-        </tbody>
-      </table>
-    </td>
-    <td width="50%" valign="top">
-      <img src="https://img.shields.io/badge/Stack-프론트엔드%20및%20AI%20도구-61DAFB?style=flat-square&logo=react&logoColor=black" alt="Frontend">
-      <h4>WebUI 스택 및 AI 개발 도구</h4>
-      <table>
-        <thead>
-          <tr><th>구성 요소 / 도구</th><th>역할</th></tr>
-        </thead>
-        <tbody>
-          <tr><td><b>React 19 / TypeScript / Vite 8</b></td><td>모던 SPA 콘솔 및 번들링 파이프라인</td></tr>
-          <tr><td><b>Tailwind CSS 4 / Radix UI</b></td><td>디자인 토큰 기반 테마 및 접근성 컴포넌트</td></tr>
-          <tr><td><b>ECharts / CodeMirror / XyFlow</b></td><td>통계/생키 차트, YAML 편집기 및 스케줄 그래프</td></tr>
-          <tr><td><b>Playwright / Vitest</b></td><td>Mock / 실환경 E2E 및 단위 테스트</td></tr>
-          <tr><td><b>AI 모델 및 개발 도구</b></td><td>Gemini · GPT · Claude · GLM · MiMo · DeepSeek · Kimi · Qwen · DouBao / Claude Code · Codex · Cursor · Antigravity · TRAE · ZCode · OpenCode · MiMoCode</td></tr>
-        </tbody>
-      </table>
-    </td>
-  </tr>
-</table>
+| 계층 | 구성 요소 / 도구 | 역할 |
+| --- | --- | --- |
+| 백엔드 및 서비스 | **Starlette / Uvicorn** | 비동기 HTTP / WebSocket v1 / 내장 MCP 서버 |
+| 비전 및 OCR | **OpenCV / RapidOCR / NCNN** | 템플릿 매칭, 원근 격자 인식 및 OCR |
+| 추론 백엔드 | **ONNX Runtime / WindowsML** | DirectML 및 Linux / ARM64 추론 백엔드 |
+| 기기 제어 | **adbutils / uiautomator2** | 화면 캡처 및 터치 제어 브리지 |
+| 운영 및 터미널 | **Textual / Rich / OpenAI / OnePush** | TUI 콘솔, AI 오류 분석 및 다중 알림 |
+| Web 프론트엔드 | **React 19 / TypeScript / Vite 8 / Tailwind CSS 4** | 모던 SPA 콘솔 및 테마 시스템 |
+| 차트 및 테스트 | **ECharts / CodeMirror / XyFlow / Playwright / Vitest** | 통계/생키 차트, YAML 편집기, E2E 및 단위 테스트 |
+| AI 모델 및 도구 | **Gemini · GPT · Claude · GLM · MiMo · DeepSeek · Kimi · Qwen · DouBao** | Claude Code / Codex / Cursor / Antigravity / TRAE / ZCode / OpenCode / MiMoCode와 함께 활용 |
 
 ---
 
@@ -884,6 +833,12 @@ AzurLaneAutoScript와 커뮤니티 포크를 기반으로 계속 개발되고 �
 
 <a href="https://github.com/wess09/alas-launcher/graphs/contributors">
   <img src="https://contrib.rocks/image?repo=wess09/alas-launcher&max=1000" alt="Launcher Contributors">
+</a>
+
+*Android 런타임([AzurPilot-for-Android](https://github.com/wess09/AzurPilot-for-Android))*
+
+<a href="https://github.com/wess09/AzurPilot-for-Android/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=wess09/AzurPilot-for-Android&max=1000" alt="AzurPilot Android Contributors">
 </a>
 
 *ALAS 원본 프로젝트 기여자*

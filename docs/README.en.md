@@ -43,9 +43,9 @@ Continuously evolved from [AzurLaneAutoScript](https://github.com/LmeSzinc/AzurL
   <a href="https://github.com/wess09/AzurPilot/stargazers"><img src="https://img.shields.io/github/stars/wess09/AzurPilot?style=flat-square&color=f5a623&label=Stars" alt="Stars"></a>
   <a href="https://github.com/wess09/AzurPilot/network/members"><img src="https://img.shields.io/github/forks/wess09/AzurPilot?style=flat-square&color=58a6ff&label=Forks" alt="Forks"></a>
   <a href="https://github.com/wess09/AzurPilot/issues"><img src="https://img.shields.io/github/issues/wess09/AzurPilot?style=flat-square&color=d73a49&label=Issues" alt="Open Issues"></a>
-  <a href="https://github.com/wess09/AzurPilot/issues-pr"><img src="https://img.shields.io/github/issues-pr/wess09/AzurPilot?style=flat-square&color=ffb703&label=Pull%20Requests" alt="Pull Requests"></a>
+  <a href="https://github.com/wess09/AzurPilot/pulls"><img src="https://img.shields.io/github/issues-pr/wess09/AzurPilot?style=flat-square&color=ffb703&label=Pull%20Requests" alt="Pull Requests"></a>
   <a href="https://github.com/wess09/AzurPilot/commits/dev"><img src="https://img.shields.io/github/last-commit/wess09/AzurPilot?style=flat-square&color=586069&label=Last%20Commit" alt="Last Commit"></a>
-  <a href="https://github.com/wess09/AzurPilot/graphs/commit-activity"><img src="https://img.shields.io/github/commit-activity/m/wess09/AzurPilot?style=flat-square&color=8957e5&label=Commit%20Activity" alt="Commit Activity"></a>
+  <a href="https://github.com/wess09/AzurPilot/pulse"><img src="https://img.shields.io/github/commit-activity/m/wess09/AzurPilot?style=flat-square&color=8957e5&label=Commit%20Activity" alt="Commit Activity"></a>
 </p>
 
 <p align="center">
@@ -552,55 +552,31 @@ See the [WebUI Launcher docs](modules/entry/gui.md) and [TUI docs](modules/entry
 
 Configure your Azur Lane client according to the standards below:
 
-<table width="100%">
-  <tr>
-    <td width="50%" valign="top">
-      <img src="https://img.shields.io/badge/Settings-General%20Options-0052cc?style=flat-square" alt="General">
-      <h4>Main Menu → Settings (bottom right) → Options (left sidebar)</h4>
-      <table>
-        <thead>
-          <tr><th>Setting</th><th>Recommended Value</th></tr>
-        </thead>
-        <tbody>
-          <tr><td>Frame Rate</td><td><b>60 FPS</b></td></tr>
-          <tr><td>OS Settings, Reduce TB Guidance</td><td><b>On</b></td></tr>
-          <tr><td>OS Settings, Auto-submit items during auto mode</td><td><b>On</b></td></tr>
-          <tr><td>OS Settings, Auto mode default on in safe seas</td><td><b>Off</b></td></tr>
-          <tr><td>Story auto-play</td><td><b>On</b></td></tr>
-          <tr><td>Story auto-play speed</td><td><b>Extra Fast</b></td></tr>
-          <tr><td>Idle mode settings, enable idle mode</td><td><b>Off</b></td></tr>
-          <tr><td>Other settings, duplicate character notification</td><td><b>Off</b></td></tr>
-          <tr><td>Other settings, quick-change second confirmation dialog</td><td><b>Off</b></td></tr>
-          <tr><td>Other settings, show settlement characters</td><td><b>Off</b></td></tr>
-        </tbody>
-      </table>
-    </td>
-    <td width="50%" valign="top">
-      <img src="https://img.shields.io/badge/Settings-OS%20%26%20One--Click%20Retire-00875a?style=flat-square" alt="OS & Retire">
-      <h4>OS → Radar (top right) → Command Module → Submarine Support</h4>
-      <table>
-        <thead>
-          <tr><th>Setting</th><th>Recommended Value</th></tr>
-        </thead>
-        <tbody>
-          <tr><td>Submarine sortie when X consumes</td><td><b>Unchecked</b></td></tr>
-        </tbody>
-      </table>
-      <br>
-      <h4>Main Menu → Build → Retirement → Gear Icon → Quick Retire</h4>
-      <table>
-        <thead>
-          <tr><th>Setting</th><th>Recommended Value</th></tr>
-        </thead>
-        <tbody>
-          <tr><td>Selection priority 1 / 2 / 3</td><td><b>R / SR / N</b></td></tr>
-          <tr><td>Keep duplicates when owning max-LB copy</td><td><b>None</b></td></tr>
-          <tr><td>Keep duplicates when not owning max-LB copy</td><td><b>Enough for max LB or none</b></td></tr>
-        </tbody>
-      </table>
-    </td>
-  </tr>
-</table>
+### General Options
+
+Path: Main Menu → Settings (bottom right) → Options (left sidebar).
+
+| Setting | Recommended Value |
+| --- | --- |
+| Frame Rate | **60 FPS** |
+| OS Settings, Reduce TB Guidance | **On** |
+| OS Settings, Auto-submit items during auto mode | **On** |
+| OS Settings, Auto mode default on in safe seas | **Off** |
+| Story auto-play | **On** |
+| Story auto-play speed | **Extra Fast** |
+| Idle mode settings, enable idle mode | **Off** |
+| Other settings, duplicate character notification | **Off** |
+| Other settings, quick-change second confirmation dialog | **Off** |
+| Other settings, show settlement characters | **Off** |
+
+### Operation Siren & Quick Retire Settings
+
+| Menu Path | Setting | Recommended Value |
+| --- | --- | --- |
+| OS → Radar → Command Module → Submarine Support | Submarine sortie when X consumes | **Unchecked** |
+| Main Menu → Build → Retirement → Gear Icon | Selection priority 1 / 2 / 3 | **R / SR / N** |
+| Main Menu → Build → Retirement → Gear Icon | Keep duplicates when owning max-LB copy | **None** |
+| Main Menu → Build → Retirement → Gear Icon | Keep duplicates when not owning max-LB copy | **Enough for max LB or none** |
 
 > [!CAUTION]
 > **Image Recognition Notes**: Remove obstructive equipment effects, dynamic skins covering UI anchors, or third-party screen overlays that obscure game buttons.
@@ -620,38 +596,37 @@ AzurPilot exposes a built-in Model Context Protocol (MCP) server for AI clients 
 
 Because this is a remote HTTP service (SSE transport) rather than a stdio command, specify `url` and explicitly set `"type": "sse"`:
 
-<table width="100%">
-  <tr>
-    <td width="50%" valign="top">
-      <img src="https://img.shields.io/badge/Connection-Localhost-0052cc?style=flat-square" alt="Local MCP"><br><br>
-      <pre lang="json">{
+#### Local Connection
+
+```json
+{
   "mcpServers": {
     "azurpilot": {
       "type": "sse",
       "url": "http://127.0.0.1:25548/mcp/sse",
       "headers": {
-        "Authorization": "Bearer &lt;WebUI password&gt;"
+        "Authorization": "Bearer <WebUI password>"
       }
     }
   }
-}</pre>
-    </td>
-    <td width="50%" valign="top">
-      <img src="https://img.shields.io/badge/Connection-Cloud%20%2F%20Intranet-6f42c1?style=flat-square" alt="Remote MCP"><br><br>
-      <pre lang="json">{
+}
+```
+
+#### Cloud Server or Intranet Connection
+
+```json
+{
   "mcpServers": {
     "azurpilot": {
       "type": "sse",
       "url": "http://[IP_ADDRESS]:25548/mcp/sse",
       "headers": {
-        "Authorization": "Bearer &lt;WebUI password&gt;"
+        "Authorization": "Bearer <WebUI password>"
       }
     }
   }
-}</pre>
-    </td>
-  </tr>
-</table>
+}
+```
 
 - Replace `[IP_ADDRESS]` with your server or LAN IP (and update the port if customized).
 - `X-API-Key: <WebUI password>` works as an alternative header. URL-only clients may pass `?key=<WebUI password>` in the query string, though headers are strongly preferred since query strings expose credentials.
@@ -794,42 +769,16 @@ npm test --prefix frontend
 
 ### Tech Stack & AI Toolchain
 
-<table width="100%">
-  <tr>
-    <td width="50%" valign="top">
-      <img src="https://img.shields.io/badge/Stack-Backend%20%26%20Vision-3776AB?style=flat-square&logo=python&logoColor=white" alt="Backend">
-      <h4>Core Runtime & Services</h4>
-      <table>
-        <thead>
-          <tr><th>Component</th><th>Role</th></tr>
-        </thead>
-        <tbody>
-          <tr><td><b>Starlette / Uvicorn</b></td><td>Async HTTP / WebSocket v1 / mounted MCP server</td></tr>
-          <tr><td><b>OpenCV / RapidOCR / NCNN</b></td><td>Template matching, grid sensing & OCR</td></tr>
-          <tr><td><b>ONNX Runtime / WindowsML</b></td><td>DirectML (Win) and Linux/ARM64 CPU inference</td></tr>
-          <tr><td><b>adbutils / uiautomator2</b></td><td>Emulator/device screen capture & input</td></tr>
-          <tr><td><b>Textual / Rich / OpenAI / OnePush</b></td><td>TUI console, AI error analysis & alerts</td></tr>
-        </tbody>
-      </table>
-    </td>
-    <td width="50%" valign="top">
-      <img src="https://img.shields.io/badge/Stack-Frontend%20%26%20Tooling-61DAFB?style=flat-square&logo=react&logoColor=black" alt="Frontend">
-      <h4>WebUI Stack & AI Tooling</h4>
-      <table>
-        <thead>
-          <tr><th>Component / Tool</th><th>Role</th></tr>
-        </thead>
-        <tbody>
-          <tr><td><b>React 19 / TypeScript / Vite 8</b></td><td>Modern SPA console and build pipeline</td></tr>
-          <tr><td><b>Tailwind CSS 4 / Radix UI</b></td><td>Design tokens, themes, and accessible primitives</td></tr>
-          <tr><td><b>ECharts / CodeMirror / XyFlow</b></td><td>Trend/Sankey charts, YAML editor & scheduler graph</td></tr>
-          <tr><td><b>Playwright / Vitest</b></td><td>Mock & live E2E suites plus unit tests</td></tr>
-          <tr><td><b>AI Models & Agents</b></td><td>Gemini · GPT · Claude · GLM · MiMo · DeepSeek · Kimi · Qwen · DouBao / Claude Code · Codex · Cursor · Antigravity · TRAE · ZCode · OpenCode · MiMoCode</td></tr>
-        </tbody>
-      </table>
-    </td>
-  </tr>
-</table>
+| Layer | Component / Tool | Role |
+| --- | --- | --- |
+| Backend & API | **Starlette / Uvicorn** | Async HTTP / WebSocket v1 / mounted MCP server |
+| Vision & OCR | **OpenCV / RapidOCR / NCNN** | Template matching, perspective grid sensing & OCR |
+| Inference | **ONNX Runtime / WindowsML** | DirectML (Windows) and Linux / ARM64 inference |
+| Device Control | **adbutils / uiautomator2** | Emulator/device screen capture and touch input |
+| Ops & Terminal | **Textual / Rich / OpenAI / OnePush** | TUI console, AI error analysis & notifications |
+| Web Frontend | **React 19 / TypeScript / Vite 8 / Tailwind CSS 4** | Modern SPA console, themes & accessible primitives |
+| Charts & Testing | **ECharts / CodeMirror / XyFlow / Playwright / Vitest** | Trend/Sankey charts, YAML editor, E2E & unit tests |
+| AI Models & Agents | **Gemini · GPT · Claude · GLM · MiMo · DeepSeek · Kimi · Qwen · DouBao** | Assisted by Claude Code, Codex, Cursor, Antigravity, TRAE, ZCode, OpenCode, MiMoCode |
 
 ---
 
@@ -884,6 +833,12 @@ Continuing from AzurLaneAutoScript and its community forks, contributors across 
 
 <a href="https://github.com/wess09/alas-launcher/graphs/contributors">
   <img src="https://contrib.rocks/image?repo=wess09/alas-launcher&max=1000" alt="Launcher Contributors">
+</a>
+
+*Android runtime ([AzurPilot-for-Android](https://github.com/wess09/AzurPilot-for-Android))*
+
+<a href="https://github.com/wess09/AzurPilot-for-Android/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=wess09/AzurPilot-for-Android&max=1000" alt="AzurPilot Android Contributors">
 </a>
 
 *Original ALAS upstream project*

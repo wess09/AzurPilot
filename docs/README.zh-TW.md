@@ -43,9 +43,9 @@
   <a href="https://github.com/wess09/AzurPilot/stargazers"><img src="https://img.shields.io/github/stars/wess09/AzurPilot?style=flat-square&color=f5a623&label=Stars" alt="Stars"></a>
   <a href="https://github.com/wess09/AzurPilot/network/members"><img src="https://img.shields.io/github/forks/wess09/AzurPilot?style=flat-square&color=58a6ff&label=Forks" alt="Forks"></a>
   <a href="https://github.com/wess09/AzurPilot/issues"><img src="https://img.shields.io/github/issues/wess09/AzurPilot?style=flat-square&color=d73a49&label=Issues" alt="Open Issues"></a>
-  <a href="https://github.com/wess09/AzurPilot/issues-pr"><img src="https://img.shields.io/github/issues-pr/wess09/AzurPilot?style=flat-square&color=ffb703&label=Pull%20Requests" alt="Pull Requests"></a>
+  <a href="https://github.com/wess09/AzurPilot/pulls"><img src="https://img.shields.io/github/issues-pr/wess09/AzurPilot?style=flat-square&color=ffb703&label=Pull%20Requests" alt="Pull Requests"></a>
   <a href="https://github.com/wess09/AzurPilot/commits/dev"><img src="https://img.shields.io/github/last-commit/wess09/AzurPilot?style=flat-square&color=586069&label=Last%20Commit" alt="Last Commit"></a>
-  <a href="https://github.com/wess09/AzurPilot/graphs/commit-activity"><img src="https://img.shields.io/github/commit-activity/m/wess09/AzurPilot?style=flat-square&color=8957e5&label=Commit%20Activity" alt="Commit Activity"></a>
+  <a href="https://github.com/wess09/AzurPilot/pulse"><img src="https://img.shields.io/github/commit-activity/m/wess09/AzurPilot?style=flat-square&color=8957e5&label=Commit%20Activity" alt="Commit Activity"></a>
 </p>
 
 <p align="center">
@@ -552,55 +552,31 @@ uv run python gui.py -r
 
 使用前必須依照以下標準修改遊戲內設定：
 
-<table width="100%">
-  <tr>
-    <td width="50%" valign="top">
-      <img src="https://img.shields.io/badge/設定區-系統與通用選項-0052cc?style=flat-square" alt="General">
-      <h4>主畫面 → 右下角設定 → 左側邊欄選項</h4>
-      <table>
-        <thead>
-          <tr><th>設定名稱</th><th>建議值</th></tr>
-        </thead>
-        <tbody>
-          <tr><td>幀數設定</td><td><b>60 幀</b></td></tr>
-          <tr><td>大型作戰設定，減少 TB 引導</td><td><b>開</b></td></tr>
-          <tr><td>大型作戰設定，自律時自動提交道具</td><td><b>開</b></td></tr>
-          <tr><td>大型作戰設定，安全海域預設開啟自律</td><td><b>關</b></td></tr>
-          <tr><td>劇情自動播放</td><td><b>開啟</b></td></tr>
-          <tr><td>劇情自動播放速度調整</td><td><b>特快</b></td></tr>
-          <tr><td>待機模式設定，啟用待機模式</td><td><b>關</b></td></tr>
-          <tr><td>其他設定，重複角色獲得提示</td><td><b>關</b></td></tr>
-          <tr><td>其他設定，快速更換二次確認介面</td><td><b>關</b></td></tr>
-          <tr><td>其他設定，顯示結算角色</td><td><b>關</b></td></tr>
-        </tbody>
-      </table>
-    </td>
-    <td width="50%" valign="top">
-      <img src="https://img.shields.io/badge/設定區-大型作戰與一鍵退役-00875a?style=flat-square" alt="OS & Retire">
-      <h4>大型作戰 → 右上角雷達 → 指令模組 → 潛艦支援</h4>
-      <table>
-        <thead>
-          <tr><th>設定名稱</th><th>建議值</th></tr>
-        </thead>
-        <tbody>
-          <tr><td>X 消耗時潛艦出擊</td><td><b>取消勾選</b></td></tr>
-        </tbody>
-      </table>
-      <br>
-      <h4>主畫面 → 建造 → 退役 → 左側齒輪 → 一鍵退役設定</h4>
-      <table>
-        <thead>
-          <tr><th>設定名稱</th><th>建議值</th></tr>
-        </thead>
-        <tbody>
-          <tr><td>選擇優先級 1 / 2 / 3</td><td><b>R / SR / N</b></td></tr>
-          <tr><td>擁有滿星同名艦船時，保留數量</td><td><b>不保留</b></td></tr>
-          <tr><td>沒有滿星同名艦船時，保留數量</td><td><b>滿星所需或不保留</b></td></tr>
-        </tbody>
-      </table>
-    </td>
-  </tr>
-</table>
+### 主畫面通用選項
+
+路徑：主畫面 → 右下角設定 → 左側邊欄選項。
+
+| 設定名稱 | 建議值 |
+| --- | --- |
+| 幀數設定 | **60 幀** |
+| 大型作戰設定，減少 TB 引導 | **開** |
+| 大型作戰設定，自律時自動提交道具 | **開** |
+| 大型作戰設定，安全海域預設開啟自律 | **關** |
+| 劇情自動播放 | **開啟** |
+| 劇情自動播放速度調整 | **特快** |
+| 待機模式設定，啟用待機模式 | **關** |
+| 其他設定，重複角色獲得提示 | **關** |
+| 其他設定，快速更換二次確認介面 | **關** |
+| 其他設定，顯示結算角色 | **關** |
+
+### 大型作戰與一鍵退役設定
+
+| 所屬路徑 | 設定名稱 | 建議值 |
+| --- | --- | --- |
+| 大型作戰 → 雷達 → 指令模組 → 潛艦支援 | X 消耗時潛艦出擊 | **取消勾選** |
+| 建造 → 退役 → 左側齒輪 → 一鍵退役 | 選擇優先級 1 / 2 / 3 | **R / SR / N** |
+| 建造 → 退役 → 左側齒輪 → 一鍵退役 | 擁有滿星同名艦船時，保留數量 | **不保留** |
+| 建造 → 退役 → 左側齒輪 → 一鍵退役 | 沒有滿星同名艦船時，保留數量 | **滿星所需或不保留** |
 
 > [!CAUTION]
 > **影像識別注意事項**：請盡量移除或避開**角色設備裝備特效**、**遮擋按鈕的動態造型**以及**任何可能遮蓋遊戲原生 UI 元素的懸浮掛件**，避免範本比對失敗。
@@ -620,38 +596,37 @@ AzurPilot 內建 MCP（Model Context Protocol）伺服端，可直接被支援 M
 
 本服務為遠端 HTTP 服務（SSE 傳輸）而非本機 stdio 指令，請在 `mcpServers` 中填寫 `url` 並顯式宣告 `"type": "sse"`（部分用戶端預設優先嘗試 Streamable HTTP）：
 
-<table width="100%">
-  <tr>
-    <td width="50%" valign="top">
-      <img src="https://img.shields.io/badge/連線方式-本機回環-0052cc?style=flat-square" alt="Local MCP"><br><br>
-      <pre lang="json">{
+#### 本機連線設定
+
+```json
+{
   "mcpServers": {
     "azurpilot": {
       "type": "sse",
       "url": "http://127.0.0.1:25548/mcp/sse",
       "headers": {
-        "Authorization": "Bearer &lt;WebUI 密碼&gt;"
+        "Authorization": "Bearer <WebUI 密碼>"
       }
     }
   }
-}</pre>
-    </td>
-    <td width="50%" valign="top">
-      <img src="https://img.shields.io/badge/連線方式-雲端伺服器%20%2F%20內網-6f42c1?style=flat-square" alt="Remote MCP"><br><br>
-      <pre lang="json">{
+}
+```
+
+#### 雲端伺服器或內網連線設定
+
+```json
+{
   "mcpServers": {
     "azurpilot": {
       "type": "sse",
       "url": "http://[IP_ADDRESS]:25548/mcp/sse",
       "headers": {
-        "Authorization": "Bearer &lt;WebUI 密碼&gt;"
+        "Authorization": "Bearer <WebUI 密碼>"
       }
     }
   }
-}</pre>
-    </td>
-  </tr>
-</table>
+}
+```
 
 - 將 `[IP_ADDRESS]` 替換為實際伺服器或內網位址；如修改了 WebUI 連接埠請同步更新 URL 中的連接埠。
 - 支援使用 `X-API-Key: <WebUI 密碼>` 請求標頭代替 `Authorization`。無法自訂請求標頭的用戶端可將密碼放入查詢參數 `http://[IP_ADDRESS]:25548/mcp/sse?key=<WebUI 密碼>`（注意 URL 本身即憑證，切勿外流或截圖分享）。
@@ -792,44 +767,18 @@ npm run typecheck --prefix frontend
 npm test --prefix frontend
 ```
 
-### 核心技術棧與工具鏈卡片
+### 核心技術棧與工具鏈
 
-<table width="100%">
-  <tr>
-    <td width="50%" valign="top">
-      <img src="https://img.shields.io/badge/技術棧-後端與視覺引擎-3776AB?style=flat-square&logo=python&logoColor=white" alt="Backend">
-      <h4>核心執行階段與服務層</h4>
-      <table>
-        <thead>
-          <tr><th>元件</th><th>主要用途</th></tr>
-        </thead>
-        <tbody>
-          <tr><td><b>Starlette / Uvicorn</b></td><td>非同步 HTTP / WebSocket v1 / MCP 掛載服務</td></tr>
-          <tr><td><b>OpenCV / RapidOCR / NCNN</b></td><td>影像範本比對、網格透視與跨平台 OCR</td></tr>
-          <tr><td><b>ONNX Runtime / WindowsML</b></td><td>Windows DirectML 與 Linux / ARM64 推論後端</td></tr>
-          <tr><td><b>adbutils / uiautomator2</b></td><td>模擬器與實機螢幕擷取及觸控互動</td></tr>
-          <tr><td><b>Textual / Rich / OpenAI / OnePush</b></td><td>TUI 終端、AI 報錯歸因與多平台通知推播</td></tr>
-        </tbody>
-      </table>
-    </td>
-    <td width="50%" valign="top">
-      <img src="https://img.shields.io/badge/技術棧-前端與AI工具鏈-61DAFB?style=flat-square&logo=react&logoColor=black" alt="Frontend">
-      <h4>WebUI 技術棧與輔助開發工具</h4>
-      <table>
-        <thead>
-          <tr><th>元件 / 工具</th><th>主要用途</th></tr>
-        </thead>
-        <tbody>
-          <tr><td><b>React 19 / TypeScript / Vite 8</b></td><td>現代化單頁 Web 控制台與分包建置</td></tr>
-          <tr><td><b>Tailwind CSS 4 / Radix UI</b></td><td>主題樣式原子化與無障礙互動元件</td></tr>
-          <tr><td><b>ECharts / CodeMirror / XyFlow</b></td><td>統計趨勢圖、YAML 編輯與視覺化編排</td></tr>
-          <tr><td><b>Playwright / Vitest</b></td><td>Mock E2E、真實服務 E2E 與元件單元測試</td></tr>
-          <tr><td><b>AI 模型與編碼工具</b></td><td>Gemini · GPT · Claude · GLM · MiMo · DeepSeek · Kimi · Qwen · DouBao / Claude Code · Codex · Cursor · Antigravity · TRAE · ZCode · OpenCode · MiMoCode</td></tr>
-        </tbody>
-      </table>
-    </td>
-  </tr>
-</table>
+| 層級 | 元件 / 工具 | 主要用途 |
+| --- | --- | --- |
+| 後端與服務 | **Starlette / Uvicorn** | 非同步 HTTP / WebSocket v1 / 掛載式 MCP 服務 |
+| 視覺與 OCR | **OpenCV / RapidOCR / NCNN** | 影像範本比對、網格透視與跨平台文字識別 |
+| 推論後端 | **ONNX Runtime / WindowsML** | Windows DirectML 與 Linux / ARM64 推論 |
+| 裝置橋接 | **adbutils / uiautomator2** | 模擬器與實機螢幕擷取及觸控互動 |
+| 維運與終端 | **Textual / Rich / OpenAI / OnePush** | TUI 終端、AI 報錯歸因與多平台通知推播 |
+| Web 前端 | **React 19 / TypeScript / Vite 8 / Tailwind CSS 4** | 現代化單頁控制台、主題體系與元件化互動 |
+| 圖表與測試 | **ECharts / CodeMirror / XyFlow / Playwright / Vitest** | 統計趨勢圖、桑基圖、YAML 編輯、E2E 與單元測試 |
+| AI 模型與工具 | **Gemini · GPT · Claude · GLM · MiMo · DeepSeek · Kimi · Qwen · DouBao** | 配合 Claude Code、Codex、Cursor、Antigravity、TRAE、ZCode、OpenCode、MiMoCode 輔助建置 |
 
 ---
 
@@ -876,7 +825,7 @@ npm test --prefix frontend
   <img src="https://contrib.rocks/image?repo=wess09/AzurPilot&max=1000" alt="AzurPilot Contributors">
 </a>
 
-*啟動器專案（[AzurPilotLauncher](https://github.com/wess09/AzurPilotLauncher) / [alas-launcher](https://github.com/wess09/alas-launcher)）與 Android 端（[AzurPilot-for-Android](https://github.com/wess09/AzurPilot-for-Android)）*
+*啟動器專案（[AzurPilotLauncher](https://github.com/wess09/AzurPilotLauncher) / [alas-launcher](https://github.com/wess09/alas-launcher)）*
 
 <a href="https://github.com/wess09/AzurPilotLauncher/graphs/contributors">
   <img src="https://contrib.rocks/image?repo=wess09/AzurPilotLauncher&max=1000" alt="AzurPilotLauncher Contributors">
@@ -884,6 +833,12 @@ npm test --prefix frontend
 
 <a href="https://github.com/wess09/alas-launcher/graphs/contributors">
   <img src="https://contrib.rocks/image?repo=wess09/alas-launcher&max=1000" alt="Launcher Contributors">
+</a>
+
+*Android 端專案（[AzurPilot-for-Android](https://github.com/wess09/AzurPilot-for-Android)）*
+
+<a href="https://github.com/wess09/AzurPilot-for-Android/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=wess09/AzurPilot-for-Android&max=1000" alt="AzurPilot Android Contributors">
 </a>
 
 *ALAS 原專案的貢獻名單*
