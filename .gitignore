@@ -59,6 +59,8 @@ test/*
 # Documentation
 docs/*
 !docs/modules/
+!docs/images/
+!docs/README.*.md
 
 # Local directories
 /Alasio
