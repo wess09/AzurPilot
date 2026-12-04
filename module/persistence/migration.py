@@ -140,8 +140,10 @@ def assert_no_workers(root):
         if process.pid in startup_ids:
             continue
         command = process.info.get('cmdline') or []
-        # tui.py 已并入 gui.py --tui，仍保留用于识别升级前遗留的旧进程。
-        if not any(Path(part).name.lower() in ('alas.py', 'gui.py', 'tui.py', 'mcp_server_sse.py') for part in command):
+        # 保留旧入口文件名，同时识别 MCP 迁入 module 后的模块启动命令。
+        if not any(Path(part).name.lower() in (
+                'alas.py', 'gui.py', 'tui.py', 'mcp_server_sse.py', 'server_sse.py',
+                'module.mcp.server_sse') for part in command):
             continue
         try:
             if os.path.normcase(str(Path(process.cwd()).resolve())) == root_key:

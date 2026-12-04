@@ -1,4 +1,4 @@
-# MCP SSE 服务器（mcp_server_sse.py）
+# MCP SSE 服务器（module/mcp/server_sse.py）
 
 > 把实例查询、配置修改、调度控制、设备操作与统计读取共 25 个 `azurpilot_` 工具通过 MCP 协议（SSE 传输）暴露给外部 AI 助手，支持独立进程与挂载进 WebUI 两种运行方式；旧工具名只保留在显式兼容入口。
 
@@ -13,7 +13,7 @@ AzurPilot 的常规操作界面是 WebUI，但用户越来越倾向于让 AI 助
 - **破坏性操作直接暴露在 HTTP 上**：`azurpilot_stop_instance`、`azurpilot_patch_config`、`azurpilot_update_application`（git pull + 依赖同步）都含在工具集里。WebUI 的密码校验发生在 PyWebIO/网关会话内部，管不到挂载进来的 ASGI 子应用，所以鉴权单独做了一层（`module/runtime/mcp_auth.py`），密码复用 WebUI 密码而不引入第二把密钥。
 - **进程要轻**：独立 MCP 进程只做协议、鉴权与分发，OCR、界面等重依赖被 CI 守卫禁止进入该进程（见 `tests/test_ci_import.py` 的进程隔离守卫）；设备操作连设备库都不在服务进程加载，而是 spawn 到子进程执行。
 
-在系统中的位置：MCP 是与 WebUI 并列的第二个对外服务。挂载模式下它是 `module/api/app.py` 创建的 Starlette 应用挂在 `/mcp` 路径下的子应用，与 WebUI 共享同一份 `ConfigService`/`RuntimeService`；独立模式下（`uv run python mcp_server_sse.py`）它自己监听 22268 端口并拥有共享状态。两种模式最终都作用于同一批实例进程（`module/runtime`）。
+在系统中的位置：MCP 是与 WebUI 并列的第二个对外服务。挂载模式下它是 `module/api/app.py` 创建的 Starlette 应用挂在 `/mcp` 路径下的子应用，与 WebUI 共享同一份 `ConfigService`/`RuntimeService`；独立模式下（`uv run python -m module.mcp.server_sse`）它自己监听 22268 端口并拥有共享状态。两种模式最终都作用于同一批实例进程（`module/runtime`）。
 
 所有运行入口在业务 worker 启动前执行 `module.persistence.database.initialize()`。首次迁移先备份、转换与检查，失败停止启动并保留旧源；总库完成标记存在而数据库丢失时必须恢复备份。模块导入不创建总库，详见 [普通业务数据存储](../infra/persistence.md)。
 
@@ -40,8 +40,8 @@ AzurPilot 的常规操作界面是 WebUI，但用户越来越倾向于让 AI 助
 ## 3. 模块位置
 
 ```
-mcp_server_sse.py              # ASGI 应用、SSE 传输、工具目录入口、独立模式入口
 module/mcp/
+├── server_sse.py              # ASGI 应用、SSE 传输、工具目录入口、独立模式入口
 ├── __init__.py                # 仅声明边界：MCP 协议适配，不拥有 WebUI 业务服务
 ├── registry.py                # 单一工具注册表：新名称、Schema、注解、旧名称映射
 ├── tools.py                   # Tools：统一校验、分发、操作去重与结构化结果
@@ -53,7 +53,7 @@ module/runtime/mcp_auth.py     # 鉴权：凭据提取、常数时间比对、�
 
 | 文件 | 作用 |
 | --- | --- |
-| `mcp_server_sse.py` | MCP ASGI 应用与传输层；`configure_auth` 注入密码；`__main__` 为独立入口 |
+| `module/mcp/server_sse.py` | MCP ASGI 应用与传输层；`configure_auth` 注入密码；`__main__` 为独立入口 |
 | `module/mcp/registry.py` | 25 个新工具 + 18 个旧名称的集中注册；默认端点只取新名称 |
 | `module/mcp/tools.py` | `Tools` 类：输入校验、旧名称适配、操作台账、错误信封与分发 |
 | `module/mcp/execution.py` | `BoundedCalls` 并发槽；`run_device` spawn 子进程并按超时回收进程树 |
@@ -65,10 +65,10 @@ module/runtime/mcp_auth.py     # 鉴权：凭据提取、常数时间比对、�
 
 | 入口 | 用途 |
 | --- | --- |
-| `uv run python mcp_server_sse.py` | 独立模式：解析密码 → `configure_auth` → uvicorn 监听 `0.0.0.0:22268` |
+| `uv run python -m module.mcp.server_sse` | 独立模式：解析密码 → `configure_auth` → uvicorn 监听 `0.0.0.0:22268` |
 | `module.api.app.create_app()`（`mount_mcp=True`） | 挂载模式：WebUI 工厂在挂载前调用 `configure_auth(password, public_bind=bool(password))`，再把 `create_mcp_app(configs, runtime, manage_runtime=False)` 挂到 `/mcp` |
-| `mcp_server_sse.configure_auth(key, public_bind)` | 注入访问密码并安装 uvicorn access log 脱敏过滤器 |
-| `mcp_server_sse.create_legacy_app(...)` | 显式旧名称兼容入口；追加已弃用工具名，新部署默认不挂载 |
+| `module.mcp.server_sse.configure_auth(key, public_bind)` | 注入访问密码并安装 uvicorn access log 脱敏过滤器 |
+| `module.mcp.server_sse.create_legacy_app(...)` | 显式旧名称兼容入口；追加已弃用工具名，新部署默认不挂载 |
 | `GET <base>/sse` + `POST <base>/mcp/messages` | MCP 客户端的实际传输端点（`<base>` 挂载模式为 `/mcp`，独立模式为服务根） |
 | `Tools.call(name, arguments)` | `call_tool` 的落点，所有工具执行从这里分发 |
 | `Tools.close()` | 关闭入口：两组执行槽禁入并排空，再清理失败设备进程；挂载模式由宿主 lifespan 调用 |
@@ -206,7 +206,7 @@ flowchart TD
 | --- | --- |
 | MCP 客户端（Claude 等 AI 助手） | SSE + JSON-RPC 调用工具 |
 | `module/api/app.py`（WebUI 工厂） | 挂载 `/mcp`、注入共享 configs/runtime、调用 `configure_auth`；关闭时先调 `tools.close()` |
-| `mcp_server_sse.__main__` | 独立进程入口，自带密码解析与 lifespan |
+| `module.mcp.server_sse.__main__` | 独立进程入口，自带密码解析与 lifespan |
 | gui.py | 不直接引用本模块；它启动的 uvicorn 加载 `module.api.app:create_app` 工厂，挂载在其中完成 |
 | `tests/test_mcp_*`、`tests/test_api_mcp_integration.py` | 鉴权、工具、执行与集成的单元测试；`tests/test_ci_import.py` 守护导入与进程隔离 |
 
@@ -357,7 +357,7 @@ MCP 没有自己的 `<Task>.<Group>.<Argument>` 配置，行为由部署配置�
 
 ## 14. 生命周期
 
-独立模式（`uv run python mcp_server_sse.py`）：
+独立模式（`uv run python -m module.mcp.server_sse`）：
 
 1. 导入期：创建模块级 `Server`、`SseServerTransport`、默认 `Tools` 与 `app = create_app()`。
 2. `__main__`：`_resolve_standalone_password()`（deploy.yaml → 公网自动生成并落盘）→ `configure_auth(..., public_bind=True)` → uvicorn 监听 `0.0.0.0:22268`。
@@ -384,7 +384,7 @@ MCP 没有自己的 `<Task>.<Group>.<Argument>` 配置，行为由部署配置�
 
 ## 16. 修改注意事项
 
-- **导入期必须保持轻量**。`mcp_server_sse` 在 CI 中被断言为不加载 `pywebio`、`module.ocr.al_ocr`、`rapidocr`（WebUI 挂载它，OCR 模型只允许出现在工作进程）。往模块级加导入前先想清楚它会被拖进哪个进程。
+- **导入期必须保持轻量**。`module.mcp.server_sse` 在 CI 中被断言为不加载 `pywebio`、`module.ocr.al_ocr`、`rapidocr`（WebUI 挂载它，OCR 模型只允许出现在工作进程）。往模块级加导入前先想清楚它会被拖进哪个进程。
 - **`mcp_auth` 只依赖标准库**是刻意约束（独立进程轻量化 + 可独立单测），不要往上加项目内依赖。
 - **不要给 401 响应加 `WWW-Authenticate`**：MCP 客户端见到它会转向 OAuth metadata 流程，导致无法用静态密码接入。
 - **`configure` 幂等并清空会话表**是有意设计：WebUI 应用工厂可能因热重载/测试多次调用，残留会话表会把旧凭据当有效。改动鉴权初始化时保持该语义。
@@ -415,7 +415,7 @@ MCP 没有自己的 `<Task>.<Group>.<Argument>` 配置，行为由部署配置�
 独立模式启动与客户端接入：
 
 ```bash
-uv run python mcp_server_sse.py
+uv run python -m module.mcp.server_sse
 # [MCP] 启动 AzurPilot MCP 服务 (Port: 22268)
 # [MCP] 鉴权已启用，监听公网=True
 ```

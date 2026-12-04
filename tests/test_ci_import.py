@@ -2,10 +2,10 @@
 
 覆盖两类检查：
 
-1. **入口点导入**：`alas` / `gui` / `mcp_server_sse` / `module.ocr.al_ocr`
+1. **入口点导入**：`alas` / `gui` / `module.mcp.server_sse` / `module.ocr.al_ocr`
    在独立子进程中必须可导入。入口点导入失败说明运行时代码损坏。
 
-2. **进程隔离守卫**：WebUI 进程（挂载 mcp_server_sse 的进程）不得加载 OCR
+2. **进程隔离守卫**：WebUI 进程（挂载 module.mcp.server_sse 的进程）不得加载 OCR
    相关模块（`module.ocr.al_ocr` / `rapidocr`）。
    React API 与 OCR 分属不同进程，模型只在实际需要推理的工作进程中加载。
    旧的伪 PIL 注入已移除，本测试继续守护轻量服务进程的依赖边界。
@@ -72,7 +72,7 @@ class TestEntryPointImports(unittest.TestCase):
         self._assert_import_ok("gui")
 
     def test_mcp_server_sse_imports(self):
-        self._assert_import_ok("mcp_server_sse")
+        self._assert_import_ok("module.mcp.server_sse")
 
     def test_al_ocr_imports_alone(self):
         # 单独导入 al_ocr 必须成功（真实损坏时会在此暴露）。
@@ -86,7 +86,7 @@ class TestProcessIsolation(unittest.TestCase):
         # 独立 MCP 只需要运行服务和认证，不应加载界面或 OCR 模型。
         code = (
             "import sys\n"
-            "import mcp_server_sse\n"
+            "import module.mcp.server_sse\n"
             "assert 'pywebio' not in sys.modules, '不得加载已移除的界面依赖'\n"
             "assert 'module.ocr.al_ocr' not in sys.modules, 'OCR 不得加载进独立 MCP 进程'\n"
             "assert 'rapidocr' not in sys.modules, 'rapidocr 不得加载进独立 MCP 进程'\n"
@@ -98,13 +98,13 @@ class TestProcessIsolation(unittest.TestCase):
         )
 
     def test_webui_app_does_not_load_ocr(self):
-        # 创建完整 WebUI app（挂载 mcp_server_sse）后，
+        # 创建完整 WebUI app（挂载 module.mcp.server_sse）后，
         # module.ocr.al_ocr / rapidocr 不得被加载进同一进程。
         code = (
             "import sys\n"
             "from module.api import app as webui_app\n"
             "application = webui_app.create_app(password='', manage_runtime=False)\n"
-            "assert 'mcp_server_sse' in sys.modules, 'mcp_server_sse 应已加载'\n"
+            "assert 'module.mcp.server_sse' in sys.modules, 'module.mcp.server_sse 应已加载'\n"
             "assert 'module.ocr.al_ocr' not in sys.modules, 'OCR 不得加载进 WebUI 进程'\n"
             "assert 'rapidocr' not in sys.modules, 'rapidocr 不得加载进 WebUI 进程'\n"
         )

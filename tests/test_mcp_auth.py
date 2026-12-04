@@ -290,7 +290,7 @@ class TestSniffSessionId(unittest.TestCase):
 
     def setUp(self):
         mcp_auth._reset()
-        from mcp_server_sse import _sniff_session_id
+        from module.mcp.server_sse import _sniff_session_id
 
         self.sniff = _sniff_session_id
         self.buffer = [b""]
@@ -356,7 +356,7 @@ class TestAsgiGuard(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        from mcp_server_sse import mcp_asgi_app
+        from module.mcp.server_sse import mcp_asgi_app
 
         cls.app = staticmethod(mcp_asgi_app)
 
