@@ -21,11 +21,12 @@ from module.ui.page import get_coalition_page
 from module.ui.switch import Switch
 
 
-# 三服共用图像素材，EX 按各服的关卡名和结算文案读取。
+# EX 按各服的关卡名和结算文案读取。
 VERITAS_EX_TEXT = {
     'cn': ('cnocr', '图书馆', '总得分', '确定'),
     'en': ('ppocr_v6', 'LIBRARY', 'TOTALSCORE', 'CONFIRM'),
     'jp': ('jp', '図書館', '合計スコア', '確定'),
+    'tw': ('ppocr_v6', '圖書館', '總得分', '確定'),
 }
 
 
