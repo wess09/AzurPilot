@@ -91,7 +91,7 @@ class FatalStartupError(Exception):
 
 
 def reload_requested(argv: list[str]) -> bool:
-    """判断启动参数是否要求监听 Python 源码并自动重载。
+    """判断启动参数是否要求 Python 自动重载及前端 Vite 热更新。
 
     只接受精确的 ``-r`` / ``--reload``，避免把 pytest 的 ``-ra`` 或
     其他以 r 开头的短选项误判为重载开关。
@@ -372,9 +372,11 @@ def func(
 
     State.restart_event = ev
     State.dependency_sync_event = dependency_sync_event
+    State.frontend_dev = reload_requested(sys.argv[1:])
 
-    from deploy.frontend import ensure_frontend
-    ensure_frontend()
+    if not State.frontend_dev:
+        from deploy.frontend import ensure_frontend
+        ensure_frontend()
 
     # 解析命令行参数
     parser = argparse.ArgumentParser(description="AzurPilot Web 服务")
@@ -953,11 +955,52 @@ def _prepare_dependency_sync_before_webui_start(
     return True, service, request_queue, response_queue
 
 
+def _start_frontend_dev():
+    """启动 Vite 并确认 HTTP 就绪；启动失败时清理整个开发服务进程树。"""
+    import urllib.error
+    import urllib.request
+    from deploy.frontend import prepare_frontend_dev, run_frontend_dev
+
+    parser = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
+    parser.add_argument('--host')
+    parser.add_argument('-p', '--port', type=int)
+    parser.add_argument('--ssl-key')
+    parser.add_argument('--ssl-cert')
+    args, _ = parser.parse_known_args()
+    host = args.host or State.deploy_config.WebuiHost or '0.0.0.0'
+    host = '127.0.0.1' if host == '0.0.0.0' else '::1' if host in ('::', '[::]') else host
+    host = f'[{host.strip("[]")}]' if ':' in host else host
+    port = args.port or int(State.deploy_config.WebuiPort) or 25548
+    ssl = (args.ssl_key or State.deploy_config.WebuiSSLKey) and (args.ssl_cert or State.deploy_config.WebuiSSLCert)
+    backend = f'{"https" if ssl else "http"}://{host}:{port}'
+    # strictPort 防止 Vite 换端口；预先占用检查避免误把其他 Vite 当作本次启动的服务。
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        probe.bind(('127.0.0.1', 5173))
+    command = prepare_frontend_dev()
+    process = Process(target=run_frontend_dev, args=(command, backend), name='frontend-dev')
+    try:
+        process.start()
+        deadline = time.monotonic() + WEBUI_READY_TIMEOUT
+        while process.is_alive() and time.monotonic() < deadline:
+            try:
+                with urllib.request.urlopen('http://127.0.0.1:5173/@vite/client', timeout=1) as response:
+                    if response.status == 200:
+                        logger.info('[GUI] 前端热更新已启用，请继续访问后端地址 %s（前端请求代理到 Vite）', backend)
+                        return process
+            except (urllib.error.URLError, TimeoutError):
+                pass
+            time.sleep(0.1)
+        raise RuntimeError('Vite 开发服务未能就绪，请检查 npm 输出和 5173 端口占用')
+    except BaseException:
+        _stop_process_tree(process, '前端开发服务')
+        raise
+
+
 def run_webui_supervisor(watch_sources: bool = False) -> int:
     """监督热重载 WebUI 子进程及其独立依赖同步服务，返回本进程退出码。
 
     Args:
-        watch_sources (bool): 监听项目内 .py 变更，稳定后复用重启通道重建 WebUI。
+        watch_sources (bool): 监听 .py 变更重建 WebUI，并通过 npm run dev 热更新前端。
 
     Returns:
         int: 退出状态码（0 表示正常退出，非零表示发生致命故障）。
@@ -972,6 +1015,7 @@ def run_webui_supervisor(watch_sources: bool = False) -> int:
     fatal_error: Optional[FatalStartupError] = None
     should_exit = False
     process = None
+    frontend_process = None
     service = None
     service_request_queue = None
     service_response_queue = None
@@ -1014,22 +1058,28 @@ def run_webui_supervisor(watch_sources: bool = False) -> int:
             logger.info('[GUI] 依赖已就绪，耗时 %.2f 秒', time.perf_counter() - stage_started)
 
             # 首次安装前端依赖可能较慢，必须在子进程监听计时开始前完成。
-            logger.info('[GUI] 检查前端静态资源，必要时安装依赖并构建')
+            logger.info('[GUI] 检查前端开发服务' if watch_sources else '[GUI] 检查前端静态资源，必要时安装依赖并构建')
             stage_started = time.perf_counter()
-            from deploy.frontend import ensure_frontend
             try:
-                ensure_frontend()
-                logger.info('[GUI] 前端静态资源已就绪，耗时 %.2f 秒', time.perf_counter() - stage_started)
+                if watch_sources:
+                    if frontend_process is None:
+                        frontend_process = _start_frontend_dev()
+                    elif not frontend_process.is_alive():
+                        raise RuntimeError('Vite 开发服务已退出，请检查 npm 输出后重新启动')
+                else:
+                    from deploy.frontend import ensure_frontend
+                    ensure_frontend()
+                logger.info('[GUI] 前端已就绪，耗时 %.2f 秒', time.perf_counter() - stage_started)
             except Exception as exc:
                 logger.exception_context(
-                    title='React 前端构建失败',
+                    title='Vite 开发服务启动失败' if watch_sources else 'React 前端构建失败',
                     exc=exc,
-                    impact='前端静态资源不可用，停止创建 WebUI 子进程。',
+                    impact='前端不可用，停止创建 WebUI 子进程。',
                     action='检查 Node.js 安装和 npm 输出，修复后重新启动。',
                     level=50,
                 )
                 raise FatalStartupError(
-                    "React 前端构建失败",
+                    'Vite 开发服务启动失败' if watch_sources else 'React 前端构建失败',
                     exit_code=EXIT_FRONTEND_BUILD_FAILURE,
                 ) from exc
 
@@ -1113,6 +1163,8 @@ def run_webui_supervisor(watch_sources: bool = False) -> int:
             logger.info(f"[GUI] WebUI 服务已就绪 (PID: {process.pid})")
 
             while not should_exit:
+                if frontend_process is not None and not frontend_process.is_alive():
+                    raise FatalStartupError('Vite 开发服务意外退出，请检查 npm 输出', EXIT_FRONTEND_BUILD_FAILURE)
                 if watcher is not None:
                     # 监听是开发辅助能力，扫描异常不能让监督器退出。
                     try:
@@ -1216,6 +1268,8 @@ def run_webui_supervisor(watch_sources: bool = False) -> int:
         fatal_error = exc
     finally:
         _stop_webui_process_tree(process)
+        if not _stop_process_tree(frontend_process, '前端开发服务') and fatal_error is None:
+            fatal_error = FatalStartupError('前端开发服务清理失败', EXIT_PROCESS_TERMINATE_FAILURE)
         _stop_dependency_sync_service(service, service_request_queue)
         if fatal_error is None:
             logger.info("[GUI] AzurPilot Web服务已成功退出")
@@ -1366,7 +1420,7 @@ def main() -> int:
     watch_sources = reload_requested(sys.argv[1:])
     if watch_sources or State.deploy_config.EnableReload:
         if watch_sources:
-            logger.info('[GUI] 进入源码监听热重载监督模式（-r/--reload）')
+            logger.info('[GUI] 进入前后端开发热重载模式（-r/--reload）')
         else:
             logger.info('[GUI] 进入热重载监督模式')
         return run_webui_supervisor(watch_sources=watch_sources)

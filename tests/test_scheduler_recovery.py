@@ -763,6 +763,7 @@ class TestSchedulerRecovery(unittest.TestCase):
     def test_main_continues_when_resource_observation_cannot_get_write_lock(self):
         from module.log_res import LogRes
         from module.scheduler.store import ProgramStore
+        from module.persistence.write_queue import write_queue
 
         directory = Path(self.enterContext(TemporaryDirectory())) / 'config'
         store = ProgramStore(directory)
@@ -778,16 +779,18 @@ class TestSchedulerRecovery(unittest.TestCase):
         script.main = lambda: setattr(recorder, 'Oil', 456)
 
         with patch('module.config.utils.filepath_config', return_value=profile), \
-                patch('module.statistics.resource_flow.observe') as ledger, \
+                patch('module.statistics.resource_flow.observe_async') as ledger, \
                 patch.object(LogRes, '_record_all_resource_snapshot') as snapshot, \
-                self.assertLogs('alas', level='WARNING') as logs, store.database.transaction():
+                patch.object(write_queue, '_schedule'), store.database.transaction():
             self.assertIs(script.run('main'), True)
+            self.assertEqual({}, store.observations('testpilot'))
+            self.assertGreater(write_queue.pending(), 0)
 
-        self.assertIn('实例=testpilot 资源=Oil 来源=Main 错误=SQLITE_BUSY', '\n'.join(logs.output))
         self.assertEqual(456, script.config.modified['Dashboard.Oil.Value'])
-        self.assertEqual({}, store.observations('testpilot'))
-        ledger.assert_not_called()
-        snapshot.assert_not_called()
+        self.assertTrue(write_queue.flush())
+        self.assertEqual(456, store.observations('testpilot')['Oil']['Value'])
+        ledger.assert_called_once()
+        snapshot.assert_called_once_with({'Oil': 456})
         script.config.task_call.assert_not_called()
         script._try_restart_emulator.assert_not_called()
         self.assertEqual({}, script.task_restart_record)

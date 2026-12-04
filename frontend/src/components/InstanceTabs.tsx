@@ -14,10 +14,26 @@ import type { UiKey } from '../i18n'
 import { ErrorBox, Modal } from './ui'
 import { VIRTUAL_LIST_MIN_ITEMS } from '../pages/FleetVirtualViews'
 
-type StatusIconType = ComponentType<{className?: string; size?: number; 'aria-hidden'?: boolean | 'true' | 'false'}>
+type StatusIconProps = {className?: string; size?: number; 'aria-hidden'?: boolean | 'true' | 'false'}
+type StatusIconType = ComponentType<StatusIconProps>
+
+/** 运行中状态的静态圆角三角形图标（与待命圆点同级体量，不触发逐帧动画重绘）。 */
+function StatusRunning({className, size = 14, ...props}: StatusIconProps) {
+  return <svg
+    className={`lucide lucide-play ${className ?? ''}`}
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="currentColor"
+    aria-hidden="true"
+    {...props}
+  >
+    <path d="M7.5 6.5a1.5 1.5 0 0 1 2.26-1.29l9.2 5.5a1.5 1.5 0 0 1 0 2.58l-9.2 5.5A1.5 1.5 0 0 1 7.5 17.5z" />
+  </svg>
+}
 
 /** 待命状态的小圆点图标。 */
-function StatusDot({className, size = 14, ...props}: {className?: string; size?: number; 'aria-hidden'?: boolean | 'true' | 'false'}) {
+function StatusDot({className, size = 14, ...props}: StatusIconProps) {
   return <svg
     className={`lucide lucide-dot ${className ?? ''}`}
     width={size}
@@ -31,9 +47,9 @@ function StatusDot({className, size = 14, ...props}: {className?: string; size?:
   </svg>
 }
 
-/** 图标随状态换：运行与更新带加载动画，出错与停下的静态。 */
+/** 图标随状态换：运行用静态三角形，更新用圆弧加载，出错与停下的静态。 */
 const STATUS_ICON: Record<Status, StatusIconType> = {
-  running: LoaderCircle,
+  running: StatusRunning,
   updating: LoaderCircle,
   error: AlertTriangle,
   stopped: StatusDot,

@@ -106,6 +106,7 @@ class State:
         process_registry: 跨进程共享的 worker 进程登记字典。
         electron: 是否运行在 Electron 宿主环境中。
         webui_host: WebUI 绑定的主机地址。
+        frontend_dev: 是否将前端请求代理到 Vite 开发服务。
         theme: 当前界面主题名称。
         placeholder_images: 预览占位图文件名列表。
         placeholder_index: 当前选中的占位图索引。
@@ -123,6 +124,7 @@ class State:
     process_registry = None
     electron: bool = False
     webui_host: str = None
+    frontend_dev: bool = False
     theme: str = "default"
     placeholder_images: list = [
         "screen1.jpg",

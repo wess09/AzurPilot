@@ -21,6 +21,7 @@ const groupIcons: Record<string, LucideIcon> = {
  *
  * 展开状态只记「用户点开过的分组」；当前任务所在的分组始终展开，
  * 搜索时命中的分组也一律展开，清空搜索后回到用户自己的展开选择。
+ * 舰队功能使用独立页面，此处只展示其余任务分组。
  */
 export function TaskNavTree({ defaultOpenKey, onNavigate }: { defaultOpenKey?: string; onNavigate?: () => void } = {}) {
   const { schema, t, ui } = useApp()
@@ -65,9 +66,9 @@ export function TaskNavTree({ defaultOpenKey, onNavigate }: { defaultOpenKey?: s
 
       <SearchHits search={search} onNavigate={onNavigate}/>
 
-      <nav className="task-nav">
+      <div className="task-nav">
         {schema &&
-          Object.entries(schema.menu).map(([key, group]) => {
+          Object.entries(schema.menu).filter(([key]) => key !== 'FleetManagement').map(([key, group]) => {
             const items = taskNavItems(key, group.tasks)
             const tasks = keyword ? items.filter(matches) : items
             if (!tasks.length) return null
@@ -118,7 +119,7 @@ export function TaskNavTree({ defaultOpenKey, onNavigate }: { defaultOpenKey?: s
               </div>
             )
           })}
-      </nav>
+      </div>
     </div>
   )
 }

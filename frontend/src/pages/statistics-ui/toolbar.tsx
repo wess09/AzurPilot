@@ -4,7 +4,7 @@
  * 从 Statistics.tsx 拆分而来。
  */
 import type {ReactNode} from 'react'
-import {Download, Paintbrush, Play, RefreshCw} from 'lucide-react'
+import {Download, Paintbrush, RefreshCw} from 'lucide-react'
 import {Button} from '../../components/ui/button'
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from '../../components/official-ui/select'
 import {Input} from '../../components/official-ui/input'
@@ -52,12 +52,8 @@ interface ToolbarContext {
   setLootTask: (next: string) => void
   /** 连接状态。 */
   connection: ReturnType<typeof useConnection>
-  /** 盘点任务启动中标记。 */
-  startingStorage: boolean
   /** 刷新进行中标记。 */
   refreshing: boolean
-  /** 启动库存盘点任务。 */
-  runStorageStatistics: () => Promise<void>
   /** 刷新当前分类数据。 */
   refresh: () => Promise<void>
   /** 导出当前分类 CSV。 */
@@ -92,8 +88,8 @@ interface ToolbarContext {
  * @param context 见 {@link ToolbarContext}。
  * @returns 各区块的 ReactNode 与表格设置控件工厂。
  */
-export function createToolbar({ui, category, days, month, period, researchSeries, lootTask, data, setDays, setMonth, setPeriod, setResearchSeries, setLootTask, connection, startingStorage, refreshing, runStorageStatistics, refresh, download, editMode, toggleEditMode, layout, applyLayout, management, selectPage, navigationEntries, chainOf, singleViewToggle, togglePage, movePageBy}: ToolbarContext) {
-  const actions = <>{category === 'storage' && <Button variant="outline" disabled={connection !== 'ready' || startingStorage} onClick={runStorageStatistics}><Play size={15}/>{ui('stats.runStorage')}</Button>}<Button variant="outline" disabled={connection !== 'ready' || refreshing} onClick={refresh}><RefreshCw size={15}/>{refreshing ? ui('stats.refreshing') : ui('stats.refresh')}</Button><Button variant="outline" disabled={!data} onClick={download}><Download size={15}/>{ui('stats.exportCategory')}</Button><Button variant={editMode ? 'default' : 'outline'} aria-pressed={editMode} onClick={toggleEditMode}><Paintbrush size={15}/>{ui('stats.editMode')}</Button></>
+export function createToolbar({ui, category, days, month, period, researchSeries, lootTask, data, setDays, setMonth, setPeriod, setResearchSeries, setLootTask, connection, refreshing, refresh, download, editMode, toggleEditMode, layout, applyLayout, management, selectPage, navigationEntries, chainOf, singleViewToggle, togglePage, movePageBy}: ToolbarContext) {
+  const actions = <><Button variant="outline" disabled={connection !== 'ready' || refreshing} onClick={refresh}><RefreshCw size={15}/>{refreshing ? ui('stats.refreshing') : ui('stats.refresh')}</Button><Button variant="outline" disabled={!data} onClick={download}><Download size={15}/>{ui('stats.exportCategory')}</Button><Button variant={editMode ? 'default' : 'outline'} aria-pressed={editMode} onClick={toggleEditMode}><Paintbrush size={15}/>{ui('stats.editMode')}</Button></>
   const rangeControls = <>
     {(category === 'resources' || category === 'storage') && period === 'day' && <label className="statistics-inline-control"><span className="statistics-inline-label">{ui('stats.range')}</span><Select value={String(days)} onValueChange={value => setDays(Number(value))}><SelectTrigger aria-label={ui('stats.days')}><SelectValue/></SelectTrigger><SelectContent>{[1, 7, 30, 90, 365].map(value => <SelectItem value={String(value)} key={value}>{ui('stats.recentDays', {days: value})}</SelectItem>)}</SelectContent></Select></label>}
     {/* 月份输入框自带日期格式，使用可访问名称区分控件。 */}

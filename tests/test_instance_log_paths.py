@@ -1,5 +1,4 @@
 """使用临时目录验证完整实例名的日志写入与 MCP 读取归属。"""
-import datetime
 from contextlib import contextmanager
 import os
 import tempfile
@@ -10,6 +9,8 @@ from unittest.mock import patch
 
 import module.logger as logging_module
 from module.mcp.tools import Tools
+from module.api.runtime_service import RuntimeService
+from module.runtime.process_manager import ProcessManager
 
 
 class InstanceLogPathTests(unittest.TestCase):
@@ -56,14 +57,18 @@ class InstanceLogPathTests(unittest.TestCase):
             default = logging_module.get_log_file_path('alas', root)
             default.parent.mkdir()
             default.write_text('默认实例私有日志', encoding='utf-8')
-            configs = SimpleNamespace(root=root, path=lambda name: root / 'config' / f'{name}.json')
-            tools = Tools(configs=configs)
-            missing = tools.log_path('account_b')
-            self.assertFalse(missing.exists())
-            self.assertEqual(missing.name, f'{datetime.date.today()}_account_b.txt')
-            self.assertEqual(tools.log_path('alas'), default)
-            missing.write_text('B 的日志', encoding='utf-8')
-            self.assertEqual(tools.log_path('account_b').read_text(encoding='utf-8'), 'B 的日志')
+            configs = SimpleNamespace(directory=root / 'config', path=lambda name: root / 'config' / f'{name}.json')
+            runtime = RuntimeService(configs)
+            tools = Tools(configs=configs, runtime=runtime)
+            with patch.object(ProcessManager, '_processes', {
+                'alas': SimpleNamespace(renderables=['默认实例私有日志']),
+            }):
+                missing = tools.tool_get_logs({'instance': 'account_b'}).payload
+                self.assertEqual(missing['entries'], [])
+                ProcessManager._processes['account_b'] = SimpleNamespace(renderables=['B 的日志'])
+                own = tools.tool_get_logs({'instance': 'account_b'}).payload
+                self.assertEqual([entry['text'] for entry in own['entries']], ['B 的日志'])
+                self.assertNotIn('默认实例私有日志', str(own))
 
 
     @contextmanager

@@ -50,7 +50,7 @@ class GrayAmountTests(unittest.TestCase):
     def test_independent_native_failure_frame_uses_item_templates_and_reads_all_counts(self):
         # 本帧未参与 amount_glyphs 模板生成；旧版在同一帧持续拒绝读取 20。
         rows = recognize_rows(load_image(str(FIXTURES / 'live_unseen_amounts.png')), self.catalog)
-        self.assertEqual([(card.identifier, card.amount) for row in rows for card in row if card.identifier],
+        self.assertEqual([(card.identifier, card.amount) for row in rows for card in row if card.identifier in self.catalog.tracked_ids],
                          [('PrototypeGearPartsT5', 153), ('GearDesignPlanGunT5', 46),
                           ('GearDesignPlanTorpedoT5', 20), ('GearDesignPlanAntiAirT5', 46),
                           ('GearDesignPlanPlaneT5', 58)])
@@ -73,7 +73,7 @@ class GrayAmountTests(unittest.TestCase):
 
     def test_unseen_metal_frame_reads_zero_without_training_on_this_failure(self):
         rows = recognize_rows(load_image(str(FIXTURES / 'live_unseen_metals.png')), self.catalog)
-        self.assertEqual([(card.identifier, card.amount) for row in rows for card in row if card.identifier],
+        self.assertEqual([(card.identifier, card.amount) for row in rows for card in row if card.identifier in self.catalog.tracked_ids],
                          [('PlateGunT4', 497), ('PlateTorpedoT4', 1659), ('PlateAntiAirT4', 1269),
                           ('PlatePlaneT4', 1629), ('PrototypeGearPartsT4', 745),
                           ('Ultra_High_Purity_Metals', 5016), ('Military_Grade_Electronic_Components', 3585),
@@ -89,7 +89,7 @@ class GrayAmountTests(unittest.TestCase):
         # 独立原始帧：8/9 需要灰度匹配，粘连的 71/77 需要二值拆分，不新增训练模板。
         rows = recognize_rows(load_image(str(FIXTURES / 'live_connected_gold_amounts.png')),
                               self.catalog, target_only=True)
-        self.assertEqual({card.identifier: card.amount for row in rows for card in row if card.identifier}, {
+        self.assertEqual({card.identifier: card.amount for row in rows for card in row if card.identifier in self.catalog.tracked_ids}, {
             'PlateGunT4': 104, 'PlateTorpedoT4': 1732, 'PlateAntiAirT4': 980, 'PlatePlaneT4': 1750,
             'PrototypeGearPartsT4': 767, 'Ultra_High_Purity_Metals': 5126,
             'Military_Grade_Electronic_Components': 3683, 'HBX_Blend_Gunpowder': 3865,

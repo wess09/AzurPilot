@@ -141,6 +141,9 @@ class StorageStatistics(StorageUI):
                 layout = previous = None
                 continue
             thumb = scroll.area[1] + float(np.mean(pixels)) if has_scroll else None
+            if previous is not None and layout is not None and len(pixels) and len(layout[1]):
+                if abs(float(np.mean(pixels)) - float(np.mean(layout[1]))) > 1.5:
+                    raise StorageRecognitionError('同页核对期间滚动条位置变化')
             at_top = not has_scroll or pixels[0] <= 1
             # 滚动条滑块底部的圆角末端有两行像素偏暗，允许最多差 3 像素判定到底。
             at_bottom = not has_scroll or pixels[-1] >= scroll.total - 3
@@ -183,6 +186,10 @@ class StorageStatistics(StorageUI):
                     raise StorageRecognitionError('滚动条标定需要至少两行完整材料')
                 origin_rows, origin_thumb, origin_y = rows, thumb, rows[0][0].area[1]
                 origin_length = scroll.length
+                if len(rows) == 2:
+                    # 两行视口不能拖过一整行，否则标定前后没有共同的完整材料行。
+                    half_row = round((rows[1][0].area[1] - rows[0][0].area[1]) / 2)
+                    calibration_y = (541, 541 - half_row)
                 # 滑块有最小长度，拖动它十几个像素在大仓库可能直接跨过多行。
                 # 在列表内只拖约一行，保留完整重叠格来测量滑块响应。
                 self._scroll_materials((1160, calibration_y[0]), (1160, calibration_y[1]))

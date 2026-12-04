@@ -108,17 +108,17 @@ class EquipmentCodeHandler(StorageHandler):
         return True
 
     def equipment_code_supported(self):
-        """检测当前模拟器控制方式是否支持装备码自动输入（需 uiautomator2 系列）。
+        """检测当前控制方式是否支持装备码输入，ADB 使用已有 Shell 输入链路。
 
         Returns:
             bool: 支持返回 True，否则返回 False。
         """
         method = self.config.Emulator_ControlMethod
-        if method in U2_CONTROL_METHODS:
+        if method == 'ADB' or method in U2_CONTROL_METHODS:
             return True
 
         logger.warning(
-            f"装备码需要基于 uiautomator2 的控制方式，"
+            f"装备码需要 ADB 或基于 uiautomator2 的控制方式，"
             f"当前控制方式为 {method}，跳过装备更换"
         )
         return False
@@ -403,6 +403,10 @@ class EquipmentCodeHandler(StorageHandler):
 
             if self._code_wait_preview_loaded():
                 return True
+
+        if self.config.Emulator_ControlMethod == 'ADB':
+            logger.warning('ADB 装备码预览未加载，保留当前装备，不切换输入法')
+            return False
 
         self.device.input_text_fastinput_ime(code, EQUIPMENT_CODE_TEXTBOX)
         if self._code_wait_preview_loaded(wait_for_keyboard=True):

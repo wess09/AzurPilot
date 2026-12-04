@@ -88,7 +88,8 @@ class ResourceFlowTests(unittest.TestCase):
         task.ui_goto_storage = Mock()
         task._storage_enter_material = Mock()
         task._scan_pass = Mock(return_value=SimpleNamespace(rows=[], pages=1))
-        catalog = Mock(servers=['cn'], version=1)
+        task._supports_continuous_capture = Mock(return_value=False)
+        catalog = Mock(servers=['cn'], version=1, tracked_ids={'Chip'})
         catalog.snapshot_items.return_value = [{'id': 'Chip', 'amount': 13393}]
         with flow.task_session('testpilot', 'StorageStatistics'), patch('module.storage.statistics.StorageCatalog', return_value=catalog), patch('module.storage.statistics.save_snapshot') as save:
             task.run()
@@ -201,7 +202,7 @@ class ResourceFlowTests(unittest.TestCase):
                 shop = object.__new__(shop_type)
                 shop.config, shop.device = self.config, Mock()
                 shop.shop_interval_clear = shop.interval_reset = Mock()
-                shop.appear = Mock(side_effect=lambda button, **kwargs: button is arrow and 'interval' not in kwargs)
+                shop.appear = Mock(side_effect=lambda button, **kwargs: button.name == arrow.name and 'interval' not in kwargs)
                 shop.appear_then_click = shop.handle_retirement = shop.shop_obstruct_handle = Mock(return_value=False)
                 shop.info_bar_count = Mock(return_value=0)
                 shop.shop_purchase_result_handle = Mock(side_effect=[True, False])
@@ -228,7 +229,7 @@ class ResourceFlowTests(unittest.TestCase):
                 shop = object.__new__(shop_type)
                 shop.config, shop.device = self.config, Mock()
                 shop.shop_interval_clear = shop.interval_reset = Mock()
-                shop.appear = Mock(side_effect=lambda button, **kwargs: button is arrow and 'interval' not in kwargs)
+                shop.appear = Mock(side_effect=lambda button, **kwargs: button.name == arrow.name and 'interval' not in kwargs)
                 shop.appear_then_click = shop.handle_retirement = shop.shop_buy_handle = Mock(return_value=False)
                 shop.shop_obstruct_handle = shop.shop_purchase_result_handle = Mock(return_value=False)
                 shop.info_bar_count = Mock(side_effect=[1, 0])

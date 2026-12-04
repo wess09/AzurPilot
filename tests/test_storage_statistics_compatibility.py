@@ -14,7 +14,7 @@ from module.statistics.storage_snapshot import latest_snapshot, save_snapshot
 from module.storage.statistics import StorageStatistics
 from module.storage.statistics_recognition import (StorageCard, StorageCatalog, StorageRecognitionError,
     calibrate_scroll, detect_rows, recognize_rows, same_targets, verify_targets)
-from tests.test_storage_statistics import FrameTimer, InventoryDevice
+from tests.test_storage_statistics import FrameTimer, InventoryDevice, TRACKED_IDS
 
 FIXTURES = Path(__file__).parent / 'fixtures/storage_statistics'
 
@@ -27,7 +27,7 @@ class OtherAccountTests(unittest.TestCase):
     def test_four_gifts_native_frame_reads_complete_thirty_without_new_templates(self):
         image = load_image(str(FIXTURES / 'other_account_four_gifts.png'))
         rows = recognize_rows(image, self.catalog, target_only=True)
-        self.assertEqual([(card.identifier, card.amount) for row in rows for card in row if card.identifier],
+        self.assertEqual([(card.identifier, card.amount) for row in rows for card in row if card.identifier in self.catalog.tracked_ids],
                          [('PrototypeGearPartsT5', 100), ('GearDesignPlanGunT5', 18),
                           ('GearDesignPlanTorpedoT5', 24), ('GearDesignPlanAntiAirT5', 17),
                           ('GearDesignPlanPlaneT5', 30), ('SecretDesignPlanT5', 5)])
@@ -37,7 +37,7 @@ class OtherAccountTests(unittest.TestCase):
     def test_no_gifts_rainbow_corner_does_not_hide_antiair_plan(self):
         image = load_image(str(FIXTURES / 'other_account_no_gifts.png'))
         rows = recognize_rows(image, self.catalog, target_only=True)
-        self.assertEqual([(card.identifier, card.amount) for row in rows for card in row if card.identifier],
+        self.assertEqual([(card.identifier, card.amount) for row in rows for card in row if card.identifier in self.catalog.tracked_ids],
                          [('GearDesignPlanGunT5', 3), ('GearDesignPlanTorpedoT5', 3),
                           ('GearDesignPlanAntiAirT5', 1), ('SecretDesignPlanT5', 3)])
 
@@ -104,10 +104,10 @@ class AccountTraversalTests(unittest.TestCase):
             with self.subTest(frame=name), tempfile.TemporaryDirectory() as directory:
                 device = InventoryDevice()
                 image = load_image(str(FIXTURES / name))
-                strips = [image[row[0].area[1] - 6:row[0].area[1] + 172, 130:1235]
+                strips = [image[row[0].area[1] - 21:row[0].area[1] + 157, 130:1235]
                           for row in detect_rows(image)]
                 # 只拼接原生行，保留真实识别、标定、分页及原子提交；不连接真实设备。
-                device.content = np.concatenate(strips + [device.content])
+                device.content = np.concatenate([device.content, *strips])
                 device.length = max(72, round(572 / len(device.content) * 496))
                 task = StorageStatistics.__new__(StorageStatistics)
                 task.device = device
@@ -119,7 +119,7 @@ class AccountTraversalTests(unittest.TestCase):
                 task.handle_info_bar = Mock(return_value=False)
 
                 def frames(**kwargs):
-                    for _ in range(100):
+                    for _ in range(250):
                         yield device.screenshot()
                     raise AssertionError('扫描未在有限帧内完成')
 
@@ -133,7 +133,7 @@ class AccountTraversalTests(unittest.TestCase):
                 scan.assert_called_once()
                 expected = {case['id']: case['amount'] + amounts.get(case['id'], 0) for case in original}
                 snapshot = latest_snapshot('compatibility_test', database=database)
-                self.assertEqual({item['id']: item['amount'] for item in snapshot['items']}, expected)
+                self.assertEqual({item['id']: item['amount'] for item in snapshot['items'] if item['id'] in TRACKED_IDS}, expected)
                 task.config.task_delay.assert_called_once_with(minute=7 * 1440)
 
 

@@ -49,7 +49,11 @@ class FleetEmotionTests(unittest.TestCase):
     def test_existing_multiple_ship_types_are_cleared(self):
         self._check_filter_transitions({'vanguard', 'main', 'ss'})
 
-    def _check_filter_transitions(self, initial_indices):
+    def test_candidate_filters_are_applied_in_one_panel(self):
+        self._check_filter_transitions({'vanguard', 'main', 'ss'},
+                                       index='cl', faction='meta', rarity='super_rare')
+
+    def _check_filter_transitions(self, initial_indices, **filters):
         # 使用真实 Setting 检测截图上的选中状态；虚拟面板记录操作，禁止设备连接。
         runner = FleetManagement.__new__(FleetManagement)
         runner.config = SimpleNamespace(SERVER='cn')
@@ -89,12 +93,14 @@ class FleetEmotionTests(unittest.TestCase):
         runner.dock_filter_confirm = lambda **kwargs: events.append(('confirm', copy.deepcopy(selected)))
         runner.dock_filter.reset_first = False
         try:
-            runner._prepare_dock()
+            runner._prepare_dock(**filters)
         finally:
             runner.dock_filter.reset_first = True
         confirms = [event[1] for event in events if isinstance(event, tuple) and event[0] == 'confirm']
-        self.assertEqual([c['index'] for c in confirms], [{'all'}])
+        self.assertEqual([c['index'] for c in confirms], [{filters.get('index', 'all')}])
         self.assertEqual([c['sort'] for c in confirms], [{'level'}])
+        for key in ('faction', 'rarity'):
+            self.assertEqual([c[key] for c in confirms], [{filters.get(key, 'all')}])
         first_confirm = events.index(('confirm', confirms[0]))
         self.assertLess(events.index(('sort', 'level')), first_confirm)
         if initial_indices != {'all'}:

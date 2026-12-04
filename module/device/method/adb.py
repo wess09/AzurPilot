@@ -317,6 +317,16 @@ class Adb(Connection):
         if m:
             return m.group('package')
 
+        # MuMu / Android 12 不一定在 window windows 中报告焦点；activity top
+        # 会列出后台任务，最后一项并不代表前台，必须先读取实际 resumed activity。
+        output = self.adb_shell(['dumpsys', 'activity', 'activities'])
+        for field in ('topResumedActivity', 'mResumedActivity'):
+            resumed = re.search(
+                rf'^\s*{field}\s*[=:]\s*ActivityRecord\{{\S+\s+\S+\s+([^/\s]+)/',
+                output, re.MULTILINE)
+            if resumed:
+                return resumed.group(1)
+
         # 尝试: adb shell dumpsys activity top
         _activityRE = re.compile(
             r'ACTIVITY (?P<package>[^\s]+)/(?P<activity>[^/\s]+) \w+ pid=(?P<pid>\d+)'

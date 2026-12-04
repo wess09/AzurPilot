@@ -58,11 +58,28 @@
 .panel-note {font-size: 10px; color: var(--muted); padding: 13px 20px}
 .multi-options {display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end}
 .multi-options label {display: flex; gap: 5px; align-items: center; font-size: 11px}
+.fleet-info-groups {display: grid; gap: 24px}
+.fleet-info-group > h2 {font-size: 14px; font-weight: 600; margin-bottom: 12px}
 .fleet-grid {display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 20px}
 .fleet-column {padding: 18px 22px; border-bottom: 1px solid var(--border)}
 .fleet-column h3 {font-size: 10px; color: var(--muted); font-weight: 500; margin-bottom: 13px}
 .fleet-column > div {display: flex; justify-content: space-between; padding: 9px 0; font-size: 12px}
 .fleet-column small, .fleet-column p {font-size: 10px; color: var(--muted)}
+.fleet-rotation-grid {grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr))}
+.fleet-rotation-grid .fleet-column {padding: 14px 16px}
+.fleet-rotation-card {width: 100%; padding: 0; text-align: left; cursor: pointer; transition: border-color .15s, box-shadow .15s, transform .12s, opacity .15s}
+.fleet-rotation-card:hover:not(:disabled) {transform: translateY(-1px)}
+.fleet-rotation-card:focus-visible {outline: 2px solid var(--theme-focus, var(--theme-accent, #2563eb)); outline-offset: 2px}
+.fleet-rotation-card.is-swap {border-color: var(--theme-accent, var(--accent, #2563eb)); box-shadow: 0 0 0 1px var(--theme-accent, var(--accent, #2563eb)), 0 4px 12px rgb(37 99 235 / .14)}
+.fleet-rotation-card.is-keep .fleet-member-art {opacity: .62; filter: saturate(.55)}
+.fleet-rotation-card.is-keep:hover:not(:disabled) .fleet-member-art {opacity: .82; filter: saturate(.8)}
+.fleet-rotation-badge {position: absolute; top: 5px; right: 5px; display: inline-flex; align-items: center; gap: 2px; padding: 2px 6px; border-radius: 5px; background: rgb(0 0 0 / .55); color: #fff; font-size: 10px; font-weight: 600; line-height: 1.4}
+.fleet-rotation-badge.is-swap {background: var(--theme-accent, var(--accent, #2563eb)); color: #fff}
+.fleet-rotation-grid .fleet-column > div.fleet-rotation-sources {display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 8px; padding: 0}
+.fleet-rotation-chip {display: inline-flex; align-items: center; gap: 6px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); font-size: 12px; font-weight: 400; color: var(--muted); cursor: pointer; user-select: none; transition: border-color .15s, background-color .15s, color .15s}
+.fleet-rotation-chip.is-active {border-color: color-mix(in srgb, var(--theme-accent, var(--accent)) 45%, var(--border)); background: color-mix(in srgb, var(--theme-accent, var(--accent)) 8%, var(--surface)); color: var(--text); font-weight: 500}
+.fleet-rotation-status {margin-top: auto; border-bottom: 0}
+.fleet-rotation-status p {font-size: 12px; line-height: 1.5; margin: 0}
 /* 设置卡片：小号 muted 分组标签 + 紧凑内边距 */
 .config-group .panel-heading {padding: 13px 18px 3px}
 .config-group .panel-heading h2 {font-size: 13px; font-weight: 500; color: var(--muted); letter-spacing: .3px}
@@ -90,3 +107,56 @@
 .config-toolbar .input-icon > input {font-size: 13px}
 .config-group .small-label, .group-nav {font-size: 12px}
 
+
+/* Formation cards reuse the ship catalog artwork and existing surface tokens. */
+.fleet-info-groups {display: grid; gap: 24px}
+.fleet-info-group > h2 {margin-bottom: 12px}
+.fleet-info-group .fleet-grid {grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr))}
+.fleet-info-group .fleet-column {padding: 14px 16px}
+.fleet-column > .fleet-member-grid {display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 0}
+.fleet-member-card {min-width: 0; overflow: hidden; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); box-shadow: 0 2px 5px #00000008}
+.fleet-member-art {position: relative; aspect-ratio: 3 / 4; background-size: cover; background-position: center; overflow: hidden}
+.fleet-member-image, .fleet-member-image img {display: block; width: 100%; height: 100%}
+.fleet-member-image img {object-fit: cover; object-position: top}
+.fleet-member-position {position: absolute; top: 5px; left: 5px; padding: 2px 5px; border-radius: 5px; background: rgb(0 0 0 / .55); color: #fff; font-size: 10px; line-height: 1.4}
+.fleet-member-emotion {position: absolute; top: 5px; right: 5px; display: inline-flex; flex-direction: column; align-items: center; gap: 1px; filter: drop-shadow(0 1px 2px rgb(0 0 0 / .55))}
+.fleet-member-emotion-icon {display: block; width: 22px; height: 22px; object-fit: contain}
+.fleet-member-emotion-value {padding: 0 5px; border-radius: 999px; background: rgb(0 0 0 / .62); color: #fff; font-size: 10px; font-weight: 700; line-height: 14px; font-variant-numeric: tabular-nums}
+.fleet-member-art-footer {position: absolute; inset: auto 0 0; display: flex; align-items: end; padding: 18px 7px 5px; color: #fff; background: linear-gradient(transparent, rgb(0 0 0 / .72)); pointer-events: none}
+.fleet-member-level {display: inline-flex; align-items: baseline; gap: 2px; font-size: 13px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; text-shadow: 0 1px 2px rgb(0 0 0 / .45)}
+.fleet-member-level small {color: inherit; font-size: 10px; font-weight: 600}
+.fleet-member-body {padding: 8px}
+.fleet-member-body h4 {font-size: 12px; line-height: 1.5; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap}
+.fleet-member-body small {display: block; line-height: 1.5; font-size: 10px; overflow-wrap: anywhere}
+.fleet-member-card.fleet-empty-slot {border-style: dashed; color: var(--muted); box-shadow: none}
+.fleet-empty-slot .fleet-member-art {display: grid; place-items: center; background: var(--surface-muted)}
+.fleet-empty-slot .fleet-member-body {text-align: center}
+
+.fleet-slot-editor {min-width: 0; display: grid; grid-template-rows: subgrid; grid-row: span 2}
+.fleet-slot-editor > .fleet-member-card {width: 100%}
+.fleet-slot-candidates {display: grid; gap: 5px; padding-top: 6px; min-width: 0}
+.fleet-slot-candidates > span {font-size: 10px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap}
+.fleet-rotation-fallback > summary {font-size: 12px; cursor: pointer}
+.fleet-rotation-fallback > h3 {margin-top: 12px}
+.fleet-candidate-dialog[data-slot="dialog-content"] {width: min(1040px, 96vw); max-width: 96vw}
+.fleet-candidate-search-row {display: flex; flex-wrap: wrap; gap: 8px; align-items: center}
+.fleet-candidate-search-row > input {flex: 1; min-width: 200px}
+.fleet-candidate-search-row select,
+.fleet-candidate-filters select {height: 32px; padding: 0 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); font-size: 12px}
+.fleet-candidate-filters {display: flex; flex-wrap: wrap; gap: 8px; padding-top: 10px; align-items: center}
+.fleet-candidate-ranges {display: flex; flex-wrap: wrap; gap: 10px 14px; padding: 10px 0 8px; align-items: center; font-size: 12px}
+.fleet-candidate-ranges label {display: inline-flex; gap: 5px; align-items: center; cursor: pointer}
+.fleet-candidate-range {display: inline-flex; gap: 6px; align-items: center}
+.fleet-candidate-range input {width: 68px; height: 30px; font-size: 12px}
+.fleet-candidate-toolbar {display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; padding-bottom: 10px; border-bottom: 1px solid var(--border); margin-bottom: 10px; font-size: 12px}
+.fleet-candidate-toolbar-actions {display: flex; flex-wrap: wrap; gap: 8px; align-items: center}
+.fleet-candidate-content {display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 16px; max-height: 52vh; overflow: auto}
+.fleet-candidate-cards {display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 10px; align-content: start; min-width: 0}
+.fleet-candidate-card {text-align: left; cursor: pointer}
+.fleet-candidate-card.is-selected {outline: 2px solid var(--accent); outline-offset: -2px}
+.fleet-candidate-queue {min-width: 0}
+.fleet-candidate-queue h3 {font-size: 13px; margin-bottom: 10px}
+.fleet-candidate-queue li {display: flex; align-items: center; gap: 4px; font-size: 12px; padding: 5px 0}
+.fleet-candidate-queue li > span {flex: 1; overflow-wrap: anywhere}
+.fleet-candidate-queue li > small {font-variant-numeric: tabular-nums; flex-shrink: 0}
+@media (max-width: 640px) {.fleet-candidate-content {grid-template-columns: minmax(0, 1fr)} .fleet-candidate-queue {grid-row: 1}}

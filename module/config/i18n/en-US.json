@@ -33,7 +33,7 @@
       "help": ""
     },
     "FleetManagement": {
-      "name": "Fleet Management",
+      "name": "Fleet",
       "help": ""
     },
     "RunParams": {
@@ -169,10 +169,6 @@
     "Research": {
       "name": "Research Lab",
       "help": ""
-    },
-    "StorageStatistics": {
-      "name": "Inventory statistics",
-      "help": "Read three rows per page and scan selected gold/rainbow materials once, with a brief check on each page before updating statistics. Disabled by default. When enabled, run at the configured interval (7 days by default); manual runs are also available. No items are used or consumed. Only verified CN templates are supported."
     },
     "Dorm": {
       "name": "Dorm",
@@ -394,12 +390,16 @@
       "name": "Run Params",
       "help": "Tunable runtime parameters for scheduler, watchdog, devices and UI wait pacing. Keep defaults for normal use."
     },
+    "StorageStatistics": {
+      "name": "Inventory statistics",
+      "help": "Read three rows per page and scan selected gold/rainbow materials once, with a brief check on each page before updating statistics. Disabled by default. When enabled, run at the configured interval (7 days by default); manual runs are also available. No items are used or consumed. Only verified CN templates are supported."
+    },
     "FleetScan": {
       "name": "Fleet Scan",
       "help": "Scan ships assigned to fleets"
     },
     "DockScan": {
-      "name": "Dock data scan",
+      "name": "Ship scan",
       "help": "Read dock cards into shared data for mental-chip and fleet-technology analysis; does not upgrade or swap ships."
     },
     "Daemon": {

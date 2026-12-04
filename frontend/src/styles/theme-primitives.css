@@ -332,7 +332,6 @@ button:focus-visible, a:focus-visible, summary:focus-visible {outline-color: var
 /* 状态色要落在图标与实例名上：这两层会被 .breadcrumb span 一类规则改成 muted */
 .instance-tab.running .instance-tab-icon, .instance-tab.running .instance-tab-name {color: var(--theme-success)}
 .instance-tab.error .instance-tab-icon, .instance-tab.error .instance-tab-name {color: var(--theme-danger)}
-.instance-tab.running .instance-tab-icon,
 .instance-tab.updating .instance-tab-icon {animation: spin 1.1s linear infinite}
 
 /* 加号：静态只有图标，悬停与按下才现出圆圈。圆圈由伪元素画，盒子比它左右各宽出一段间距——
@@ -364,5 +363,5 @@ button:focus-visible, a:focus-visible, summary:focus-visible {outline-color: var
 /* 动效只作强化：关掉后选中态仍靠底色与竖线区分 */
 @media (prefers-reduced-motion: reduce) {
   .instance-tab, .instance-tab-create, .instance-tab-create > .lucide {transition: none}
-  .instance-tab.running .instance-tab-icon, .instance-tab.updating .instance-tab-icon {animation: none}
+  .instance-tab.updating .instance-tab-icon {animation: none}
 }

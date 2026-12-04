@@ -62,6 +62,7 @@ def test_policy_network_failure_does_not_block_updates():
 @pytest.mark.parametrize('cdn_enabled, cdn_success', [(True, True), (True, False), (False, False)])
 def test_runtime_update_closes_cdn_and_falls_back_to_git(operation, cdn_enabled, cdn_success):
     manager = Mock(spec=RuntimeGitManager)
+    manager.MirrorChyan = False
     manager.GitOverCdn = cdn_enabled
     manager.Branch = 'master'
     client = manager.goc_client
@@ -83,6 +84,7 @@ def test_runtime_update_closes_cdn_and_falls_back_to_git(operation, cdn_enabled,
 
 def test_runtime_closes_cdn_when_update_raises():
     manager = Mock(spec=RuntimeGitManager)
+    manager.MirrorChyan = False
     manager.GitOverCdn = True
     manager.goc_client.update.side_effect = OSError('cannot write pack')
     with pytest.raises(OSError):

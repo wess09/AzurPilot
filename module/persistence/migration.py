@@ -117,7 +117,7 @@ def _startup_process_ids():
                 break
             result.add(parent.pid)
             command, executable = parent_command, parent_executable
-    except (psutil.NoSuchProcess, psutil.AccessDenied):
+    except (psutil.NoSuchProcess, psutil.AccessDenied, OSError):
         # 无法确认身份时不豁免；后续扫描仍按原规则检查该进程。
         pass
     return result

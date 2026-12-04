@@ -39,6 +39,7 @@ class StorageScheduleTests(unittest.TestCase):
         self.task.ui_goto_storage = Mock()
         self.task._storage_enter_material = Mock()
         self.task._scan_pass = Mock(return_value=SimpleNamespace(rows=[], pages=10))
+        self.task._supports_continuous_capture = Mock(return_value=False)
 
     def test_default_and_custom_days_schedule_from_successful_completion(self):
         for days in (7, 1, 14, 3650):

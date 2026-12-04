@@ -299,6 +299,26 @@ def _ensure_dependencies(command, directory, flags):
     logger.info(f'前端依赖安装完成，耗时 {time.perf_counter() - started:.2f} 秒')
 
 
+def prepare_frontend_dev():
+    """准备 Vite 开发依赖，复用构建流程的依赖缓存与安装锁。"""
+    directory = Path(__file__).resolve().parents[1] / 'frontend'
+    command = npm_command()
+    flags = {'creationflags': subprocess.CREATE_NO_WINDOW} if hasattr(subprocess, 'CREATE_NO_WINDOW') else {}
+    with config_transaction(directory.parent / 'cache/frontend-build', timeout=3 * _INSTALL_TIMEOUT + _BUILD_TIMEOUT):
+        _ensure_dependencies(command, directory, flags)
+    return command
+
+
+def run_frontend_dev(command, backend):
+    """在监督器管理的子进程中运行 npm dev，代理到实际后端地址。"""
+    directory = Path(__file__).resolve().parents[1] / 'frontend'
+    flags = {'creationflags': subprocess.CREATE_NO_WINDOW} if hasattr(subprocess, 'CREATE_NO_WINDOW') else {}
+    subprocess.run(
+        [*command, 'run', 'dev', '--', '--host', '127.0.0.1', '--port', '5173', '--strictPort'],
+        cwd=directory, env={**os.environ, 'AZURPILOT_BACKEND': backend}, check=True, **flags,
+    )
+
+
 def ensure_frontend(root=None):
     """缺少或过期时构建前端；已有对应版本的产物不要求安装 Node。
 

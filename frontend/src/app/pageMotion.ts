@@ -15,7 +15,7 @@ type NavDirection = 'forward' | 'back' | 'fade'
 const PRIMARY_NAV_ORDER = ['/updater', '/interface', '/remote', '/configs', '/settings']
 // 实例内一级页的展示顺序：与顶层导航一样用于同深度互跳的横向方向判断；
 // 这些页挂在实例路径前缀之下，orderIndex 对本表改用 endsWith 匹配。
-const INSTANCE_PAGE_ORDER = ['/overview', '/resources', '/statistics']
+const INSTANCE_PAGE_ORDER = ['/overview', '/resources', '/statistics', '/fleet']
 
 /**
  * 计算路由路径的层级深度。

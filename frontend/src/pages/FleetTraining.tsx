@@ -229,7 +229,7 @@ export function FleetTraining() {
       </>
     }/>
     <p className="muted">{ui('training.help')}</p>
-    <p><Link to={`/i/${instance}/task/FleetSwitch?tab=rotation`}>{ui('training.slotConfig')}</Link></p>
+    <p><Link to={`/i/${instance}/fleet?tab=rotation`}>{ui('training.slotConfig')}</Link></p>
     {conflict && <p role="alert">{ui('edit.conflict')} <Button type="button" variant="outline" onClick={() => {setDirty(false); setConflict(false); read.reload()}}>{ui('edit.reloadDiscard')}</Button></p>}
     <LoadBoundary ready={loaded} error={error || read.error} retry={read.reload}>
     {loaded && <>

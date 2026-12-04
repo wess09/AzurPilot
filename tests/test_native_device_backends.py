@@ -52,6 +52,7 @@ class TestNativeAppControl(unittest.TestCase):
                 device = self.device(method)
                 device.adb_shell.side_effect = [
                     'mCurrentFocus=null',
+                    'No resumed activity available',
                     'ACTIVITY com.example.launcher/.MainActivity abc123 pid=10\n'
                     'ACTIVITY com.bilibili.azurlane/com.manjuu.azurlane.MainActivity def456 pid=20',
                 ]
@@ -59,9 +60,35 @@ class TestNativeAppControl(unittest.TestCase):
                 self.assertTrue(device.app_is_running())
 
                 self.assertEqual(device.adb_shell.call_args_list, [
-                    call(['dumpsys', 'window', 'windows']), call(['dumpsys', 'activity', 'top']),
+                    call(['dumpsys', 'window', 'windows']),
+                    call(['dumpsys', 'activity', 'activities']), call(['dumpsys', 'activity', 'top']),
                 ])
                 device.app_current_uiautomator2.assert_not_called()
+
+    def test_resumed_activity_wins_over_background_wireguard_task(self):
+        for field in ('topResumedActivity=', 'mResumedActivity: '):
+            with self.subTest(field=field):
+                device = self.device('ADB')
+                device.adb_shell.side_effect = [
+                    'No focus fields on this Android build',
+                    field + 'ActivityRecord{123abc u0 '
+                    'com.bilibili.azurlane/com.manjuu.azurlane.MainActivity t1937}\n'
+                    'mLastPausedActivity: ActivityRecord{456def u0 '
+                    'com.wireguard.android/.activity.MainActivity t1936}',
+                ]
+                self.assertTrue(device.app_is_running())
+                self.assertEqual(device.adb_shell.call_count, 2)
+
+    def test_resumed_activity_does_not_treat_background_game_as_foreground(self):
+        device = self.device('ADB')
+        device.adb_shell.side_effect = [
+            'mCurrentFocus=null',
+            'mLastPausedActivity: ActivityRecord{123abc u0 '
+            'com.bilibili.azurlane/com.manjuu.azurlane.MainActivity t1937}\n'
+            'topResumedActivity=ActivityRecord{456def u0 '
+            'com.wireguard.android/.activity.MainActivity t1936}',
+        ]
+        self.assertFalse(device.app_is_running())
 
     def test_adb_foreground_check_does_not_assume_game_is_running(self):
         device = self.device('ADB')

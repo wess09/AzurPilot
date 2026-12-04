@@ -81,7 +81,7 @@ class LocalLegacyImportTests(unittest.TestCase):
         self.assertTrue(tech[10103]['owned'])
         self.assertTrue(tech[10103]['lv120'])
         self.assertEqual(self.tech.report('testpilot')['nation_levels']['1'], 3)
-        saved = json.loads(self.path.read_text())
+        saved = json.loads(self.path.read_text(encoding='utf-8'))
         self.assertEqual(self.path.read_bytes(), original)
         self.assertTrue(all(deep_get(saved, key) == deep_get(self.data, key) for key in LEGACY_PATHS))
         self.assertEqual(saved['DockScan']['Dock']['MinLevel'], self.data['DockScan']['Dock']['MinLevel'])

@@ -106,6 +106,33 @@ class RotationIntegrationTests(unittest.TestCase):
         self.manager.rotate_slot.assert_not_called()
         self.inventory_reader.inventory.assert_not_called()
 
+    def test_candidates_only_morale_rotation_precedes_sources_and_preserves_pending_job(self):
+        self.config.cross_set_many({ROTATION_PATH + '.Rules': json.dumps({'1': {
+            'slots': [4], 'sources': [3], 'candidates': {'4': ['拉菲']}}}),
+            ROTATION_PATH + '.SelectedOnly': True})
+        self.manager.RESULT_PATH = 'FleetInfo.FleetInfo.Result'
+        candidate = dict(name='拉菲', level=80, emotion=150, review=False, _favourite_only=False)
+
+        def replace(fleet, slot, ship):
+            pending = self.config.cross_get(ROTATION_PATH + '.State')['1']['pending']
+            self.assertEqual(('拉菲', 0), (pending['incoming'], pending['source']))
+            self.assertIn('candidate', pending)
+            self.live[fleet][slot] = 150
+            snapshots = self.snapshots()
+            result = self.config.cross_get(self.manager.RESULT_PATH)
+            result['vanguard'][str(fleet)][slot - 4]['name'] = ship['name']
+            self.config.cross_set(self.manager.RESULT_PATH, result)
+            return snapshots
+
+        with patch('module.retire.fleet_favourite.LedgerShips') as direct, patch('module.retire.fleet_favourite.FavouriteShips') as common:
+            direct.return_value.find.return_value = candidate
+            common.return_value.replace.side_effect = replace
+            self.assertTrue(preflight_rotation(self.runner, 5, 'normal'))
+            direct.return_value.find.assert_called_once()
+            common.return_value.find.assert_not_called()
+        self.manager.rotate_slot.assert_not_called()
+        self.assertEqual(150, self.live[1][4])
+
     def test_partial_reserves_precede_common_for_each_morale_slot(self):
         self.config.cross_set_many({ROTATION_PATH + '.Rules': json.dumps({'1': {
             'slots': [4, 5], 'sources': [3, 4, 5], 'favourite': True}}),

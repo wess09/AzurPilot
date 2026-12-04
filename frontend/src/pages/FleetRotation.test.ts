@@ -11,6 +11,10 @@ describe('智能换船配置和入口', () => {
     expect(rotationRules('{"1":{"slots":[3,4,5],"sources":[3,4,5,6]}}')[1]).toEqual({slots: [3, 4, 5], sources: [3, 4, 5, 6], favourite: false})
     expect(() => rotationRules('broken')).toThrow()
   })
+  it('保存指定替补队列的顺序与台账引用，兼容旧舰名列表', () => {
+    expect(rotationRules({1: {slots: [4], candidates: {'4': ['能代', {id: 7, name: '贝尔法斯特'}, '能代']}}})[1]?.candidates).toEqual({'4': ['能代', {id: 7, name: '贝尔法斯特'}]})
+    for (const candidates of [{7: []}, {4: [{id: -1, name: '能代'}]}, {4: '能代'}, {4: ['']}]) expect(() => rotationRules({1: {candidates}})).toThrow()
+  })
   it('配置入口收进智能换船，旧名称仍可用于页签', () => {
     expect(taskNavItems('FleetManagement', ['FleetInfo'])).toContain(FLEET_SWITCH)
     expect(taskNavItems('FleetManagement', ['FleetInfo'])).not.toContain(FLEET_ROTATION)

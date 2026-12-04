@@ -101,12 +101,15 @@ class MigrationProcessTests(unittest.TestCase):
 
     def test_unverified_parent_is_not_exempt(self):
         import psutil
-        current = self.process(os.getpid(), self.base_interpreter, ['gui.py'])
-        parent = self.process(1000001, self.interpreter, ['gui.py'])
-        parent.exe.side_effect = psutil.AccessDenied(parent.pid)
-        current.parents.return_value = [parent]
-        with self.assertRaisesRegex(MigrationError, 'PID 1000001'):
-            self.scan(current, [parent])
+        for method, error in (('exe', psutil.AccessDenied(1000001)),
+                              ('cmdline', OSError(299, 'Partial process memory read'))):
+            with self.subTest(method=method):
+                current = self.process(os.getpid(), self.base_interpreter, ['gui.py'])
+                parent = self.process(1000001, self.interpreter, ['gui.py'])
+                getattr(parent, method).side_effect = error
+                current.parents.return_value = [parent]
+                with self.assertRaisesRegex(MigrationError, 'PID 1000001'):
+                    self.scan(current, [parent])
 
     def test_entry_from_another_installation_does_not_block(self):
         current = self.process(os.getpid(), self.base_interpreter, ['gui.py'])
