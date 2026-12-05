@@ -71,6 +71,14 @@ ISLAND_SHOP_ITEM_SIMILARITY = 0.93
 # 匹配后再逐像素比较颜色（5x5 模糊后各像素 RGB 最大差的 95 分位数），
 # 实测正确商品不超过 6，鲈鱼苗误认鲫鱼苗约 40
 ISLAND_SHOP_ITEM_COLOR_THRESHOLD = 20
+# 商店商品列表一屏只显示 6 列 × 2 行，其余商品在下方，需要向上滑动列表才能看到。
+# 只搜当前屏时，列表下半部分的商品会被当成「未解锁」而永远买不到
+# （国服棉花种子、鱿鱼鱼苗在 12-03~12-05 共 26 次补货全部失败）。
+# 滑动区域取格子主体，避开左侧栏与右侧滚动条；单次滑动距离小于一屏高度，
+# 保证两次滑动之间有重叠，不会漏掉停在两屏交界处的商品。
+ISLAND_SHOP_LIST_SWIPE_BOX = (240, 190, 1200, 640)
+ISLAND_SHOP_LIST_SWIPE_DISTANCE = 320
+ISLAND_SHOP_LIST_SWIPE_MAX = 5
 
 
 def shop_item_color_matches(button, image, threshold=ISLAND_SHOP_ITEM_COLOR_THRESHOLD):
@@ -1713,6 +1721,66 @@ class Island(SelectCharacter):
         logger.warning(f"[岛屿] 切换商店页签超时: tab={tab_button}, check={tab_check}, clicked={click_count}")
         return False
 
+    def shop_item_scroll(self, distance=ISLAND_SHOP_LIST_SWIPE_DISTANCE):
+        """在商品列表内向上滑动，露出下一屏商品。
+
+        Args:
+            distance (int): 滑动距离像素，默认 ISLAND_SHOP_LIST_SWIPE_DISTANCE。
+        """
+        self.device.swipe_vector(
+            vector=(0, -distance), box=ISLAND_SHOP_LIST_SWIPE_BOX,
+            name='IslandShopListUpSwipe', duration=(0.4, 0.6))
+        self.device.sleep(0.3)
+
+    def shop_item_appear(self, item_button, timeout=4):
+        """在当前屏找商品图标，找到就点开购买弹窗。
+
+        Args:
+            item_button (Button): 商品图标按钮。
+            timeout (int): 单屏查找超时，默认 4 秒。
+
+        Returns:
+            bool: 购买弹窗已打开或点到了商品返回 True。
+        """
+        for _ in self.loop(timeout=timeout, skip_first=False):
+            # 使用模板检测（offset=(1,1)）判断购买弹窗是否打开，
+            # 不能退化为颜色检测，避免商店 3D 背景像素恰好匹配导致误判
+            if self.appear(ISLAND_SHOPPING_CHECK, offset=(1, 1)):
+                return True
+            # 按图标搜索整页定位商品；没找到时不点任何格子，交给上层继续滑动
+            if self.appear(
+                    item_button,
+                    offset=ISLAND_SHOP_ITEM_SEARCH_OFFSET,
+                    similarity=ISLAND_SHOP_ITEM_SIMILARITY,
+                    interval=1.2,
+            ) and shop_item_color_matches(item_button, self.device.image):
+                self.device.click(item_button)
+                continue
+        return False
+
+    def shop_item_scroll_search(self, item_button, timeout=4):
+        """在整个商品列表中查找商品：先搜当前屏，没找到就上滑列表继续找。
+
+        种子/鱼苗商店一屏只显示 6 列 × 2 行，解锁的商品多了以后后半部分都在
+        下方。只搜当前屏会把它们当成未解锁，所以找不到时按 ISLAND_SHOP_LIST_SWIPE_MAX
+        次逐屏上滑，每滑一次重新搜一遍。
+
+        Args:
+            item_button (Button): 商品图标按钮。
+            timeout (int): 单屏查找超时，默认 4 秒。
+
+        Returns:
+            bool: 找到商品返回 True，滑完整个列表仍没找到返回 False。
+        """
+        for attempt in range(ISLAND_SHOP_LIST_SWIPE_MAX + 1):
+            if self.shop_item_appear(item_button, timeout=timeout):
+                return True
+            if attempt == ISLAND_SHOP_LIST_SWIPE_MAX:
+                break
+            logger.info(f"[岛屿] 当前屏未找到商品，上滑商店列表继续找（第 {attempt + 1} 次）")
+            self.shop_item_scroll()
+        return False
+
     def buy_shop_item(self, item_button, quantity, shop_check, item_name=None,
                       tab_check=None, tab_button=None):
         """购买岛屿商店商品，适用于种子、鱼苗等同构购买弹窗。
@@ -1737,22 +1805,8 @@ class Island(SelectCharacter):
         if item_name:
             logger.info(f"[岛屿] 购买 {self._item_cn(item_name)} x{quantity}")
 
-        for _ in self.loop(timeout=10, skip_first=False):
-            # 使用模板检测（offset=(1,1)）判断购买弹窗是否打开，
-            # 不能退化为颜色检测，避免商店 3D 背景像素恰好匹配导致误判
-            if self.appear(ISLAND_SHOPPING_CHECK, offset=(1, 1)):
-                break
-            # 按图标搜索整页定位商品；商品未解锁或不在列表时不会误点其他格子，超时后放弃购买
-            if self.appear(
-                    item_button,
-                    offset=ISLAND_SHOP_ITEM_SEARCH_OFFSET,
-                    similarity=ISLAND_SHOP_ITEM_SIMILARITY,
-                    interval=1.2,
-            ) and shop_item_color_matches(item_button, self.device.image):
-                self.device.click(item_button)
-                continue
-        else:
-            logger.warning(f"[岛屿] 打开购买弹窗超时（商店中未找到该商品，可能未解锁）: {item_name or item_button}")
+        if not self.shop_item_scroll_search(item_button, timeout=4):
+            logger.warning(f"[岛屿] 商店商品列表中未找到该商品（已滑动整份列表，可能未解锁）: {item_name or item_button}")
             return False
 
         if self.appear(ISLAND_SHOPPING_CHECK, offset=(1, 1)):
