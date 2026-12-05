@@ -53,6 +53,7 @@ class ScreenTest(unittest.TestCase):
         page = image('exchange_page')
         self.assertTrue(fm.fish_meat_tab_active(page))
         self.assertEqual(fm.active_fish_meat(page), fm.FRESHWATER_FISH_MEAT)
+        self.assertEqual(fm.card_meat_id(page), fm.FRESHWATER_FISH_MEAT)
         self.assertEqual(fm.read_fish_cards(page, fm.FRESHWATER_FISH_MEAT), [(0, 5003, 26)])
         self.assertEqual(fm.read_fish_meat(page), (6, 0))
         self.assertFalse(fm.exchange_popup_appear(page))
@@ -116,6 +117,24 @@ class GotoPageTest(unittest.TestCase):
         exchanger = self.exchanger(image('exchange_page'))
         self.assertTrue(exchanger._goto_fish_meat_page(fm.FRESHWATER_FISH_MEAT))
         exchanger.ui_ensure.assert_not_called()
+
+    def test_pill_color_unusable_falls_back_to_fish_cards(self):
+        # 国服子页签白色药丸位置/宽度与 EN 不同，颜色判定会一直失败；
+        # 这时要按鱼卡内容确认已经在目标子页签，不能一直点到超时
+        exchanger = self.exchanger(image('exchange_page'))
+        with unittest.mock.patch.object(fm, 'fish_meat_tab_active', return_value=False), \
+                unittest.mock.patch.object(fm, 'active_fish_meat', return_value=None):
+            self.assertTrue(exchanger._goto_fish_meat_page(fm.FRESHWATER_FISH_MEAT))
+        exchanger.ui_ensure.assert_not_called()
+
+    def test_pill_color_unusable_other_meat_still_navigates(self):
+        # 页面停在淡水页但要兑换海水时，鱼卡内容不能当成「已到位」
+        exchanger = self.exchanger(image('exchange_page'))
+        with unittest.mock.patch.object(fm, 'fish_meat_tab_active', return_value=False), \
+                unittest.mock.patch.object(fm, 'active_fish_meat', return_value=None), \
+                unittest.mock.patch.object(fm, 'logger'):
+            self.assertFalse(exchanger._goto_fish_meat_page(fm.SALTWATER_FISH_MEAT))
+        exchanger.ui_ensure.assert_called_once_with(fm.page_island)
 
     def test_other_page_goes_to_island_first(self):
         exchanger = self.exchanger(image('exchange_reward'))
