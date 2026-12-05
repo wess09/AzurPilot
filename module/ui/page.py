@@ -206,7 +206,7 @@ page_campaign_menu.link(button=CAMPAIGN_MENU_GOTO_EVENT, destination=page_coalit
 page_coalition_veritas = Page(VERITAS_COALITION_CHECK)
 page_coalition_veritas.link(button=VERITAS_HOME, destination=page_main)
 page_coalition_veritas.link(button=VERITAS_BACK, destination=page_campaign_menu)
-page_campaign_menu.link(button=CAMPAIGN_MENU_GOTO_EVENT, destination=page_coalition_veritas)
+# 入口因区服和首页布局而异，统一由 CampaignEvent.ui_goto_veritas 处理。
 
 
 def get_coalition_page(event):

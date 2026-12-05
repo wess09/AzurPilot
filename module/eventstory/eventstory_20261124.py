@@ -18,7 +18,8 @@ class EventStory20261124(EventStoryBase, CoalitionUI):
     allow_event_battle_kill_game = False
 
     def ui_goto_event_story(self):
-        self.ui_ensure(page_coalition_veritas)
+        if not self.ui_goto_veritas():
+            return 'unknown'
         self.coalition_ensure_mode(event=self.event_name, mode='story')
 
         for _ in range(3):
