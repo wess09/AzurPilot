@@ -292,16 +292,20 @@ class IslandFishMeatExchange:
                 tab_active = fish_meat_tab_active(image)
                 if tab_active and active_fish_meat(image) == meat_id:
                     return True
-                if not tab_active and card_meat == meat_id:
-                    # 药丸判定不可用（国服位置/宽度不同）时，鱼卡内容是当前子页签的直接证据
+                # 药丸判定不可用（国服位置/宽度不同）或者它和鱼卡内容冲突时，一律以鱼卡内容为准：
+                # 国服两个药丸坐标都不对，active_fish_meat 会恒定返回淡水，于是在海水页上
+                # 每 2 秒点一次海水页签空转 30 秒。鱼卡上印的鱼名不受布局影响，是直接证据。
+                if card_meat == meat_id:
                     logger.info(f'[岛屿-鱼肉加工] 子页签颜色判定不可用，按鱼卡内容确认已在 {meat_id} 页')
                     return True
                 if not card_checked or card_timer.reached_and_reset():
                     card_checked = True
                     card_meat = card_meat_id(image)
-                    if not tab_active and card_meat == meat_id:
+                    if card_meat == meat_id:
                         logger.info(f'[岛屿-鱼肉加工] 子页签颜色判定不可用，按鱼卡内容确认已在 {meat_id} 页')
                         return True
+                    if card_meat is not None:
+                        logger.info(f'[岛屿-鱼肉加工] 鱼卡内容判定当前子页签为 {card_meat}，切换页签到 {meat_id}')
                 if click_timer.reached():
                     self.device.click(SHOP_SUB_TABS[meat_id])
                     click_timer.reset()
