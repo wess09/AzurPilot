@@ -4,6 +4,8 @@ import gc
 import tempfile
 import threading
 import unittest
+import time
+from types import SimpleNamespace
 from datetime import datetime, timedelta
 from pathlib import Path
 from unittest.mock import Mock, patch
@@ -65,7 +67,9 @@ class LiveLoopTests(unittest.TestCase):
         self.enterContext(patch('module.base.backup.backup'))
         self.enterContext(patch('alas.logger.set_file_logger'))
         # 验收失败立即抛出，禁止进入生产的持续恢复与退避等待。
-        self.enterContext(patch('alas.time.sleep', side_effect=BoundaryReached('发生意外恢复')))
+        # 仅截断主循环退避；不能替换 psutil 等模块共用的全局 time.sleep。
+        isolated_time = SimpleNamespace(**{**vars(time), 'sleep': Mock(side_effect=BoundaryReached('发生意外恢复'))})
+        self.enterContext(patch('alas.time', isolated_time))
         self.calls = []
         # Windows 上先回收 SQLite 游标，避免清理临时目录时生成 WAL 辅助文件。
         self.addCleanup(gc.collect)

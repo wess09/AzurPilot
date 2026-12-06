@@ -22,7 +22,7 @@ def mounted_mcp(application):
 class ApiMcpIntegrationTests(unittest.IsolatedAsyncioTestCase):
     async def test_blocked_tool_keeps_health_endpoint_responsive(self):
         """工具等待外部操作时，同一事件循环仍能完成健康检查。"""
-        import mcp_server_sse as mcp
+        from module.mcp import server_sse as mcp
 
         started, release = threading.Event(), threading.Event()
 
@@ -56,7 +56,7 @@ class ApiMcpIntegrationTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_requests_keep_their_application_config(self):
         """交错请求两个应用时，工具不能误读最后创建应用的配置目录。"""
-        import mcp_server_sse as mcp
+        from module.mcp import server_sse as mcp
 
         async def read_instances(scope, receive, send):
             await asyncio.sleep(0)
@@ -77,7 +77,7 @@ class ApiMcpIntegrationTests(unittest.IsolatedAsyncioTestCase):
                 [item['name'] for item in response.json()['instances']] for response in responses])
 
     async def test_mount_reuses_webui_service_objects(self):
-        import mcp_server_sse as mcp
+        from module.mcp import server_sse as mcp
 
         with tempfile.TemporaryDirectory() as directory, patch.object(mcp, 'create_app', wraps=mcp.create_app) as factory:
             app = create_app(root=fixture(directory), password='', manage_runtime=False)

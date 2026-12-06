@@ -45,7 +45,7 @@ describe('舰队分析入口', () => {
   it('舰队管理提供智能换船和舰船数据两个统一入口', () => {
     expect(taskNavItems('FleetManagement', ['FleetInfo'])).toEqual(['FleetSwitch', 'FleetAnalysis'])
   })
-  it('工具菜单隐藏共享扫描任务', () => {
-    expect(taskNavItems('Tool', ['Other', 'DockScan'])).toEqual(['Other'])
+  it('工具菜单展示独立扫描任务', () => {
+    expect(taskNavItems('Tool', ['Other', 'DockScan'])).toEqual(['Other', 'DockScan'])
   })
 })

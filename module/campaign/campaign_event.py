@@ -21,15 +21,19 @@ import os
 import re
 from datetime import datetime
 
+from module.base.timer import Timer
 from module.campaign.campaign_status import CampaignStatus
-from module.coalition.assets import VERITAS_MAIN_ENTRANCE
+from module.coalition.assets import VERITAS_FROM_MAIN, VERITAS_FROM_MAIN_WHITE, VERITAS_MAIN_ENTRANCE
 from module.config.config_updater import COALITIONS, EVENTS, GEMS_FARMINGS, HOSPITAL, MARITIME_ESCORTS, RAIDS
 from module.config.time_source import now as current_time
 from module.config.utils import DEFAULT_TIME
+from module.exception import GameStuckError
 from module.logger import logger
 from module.notify import handle_notify
-from module.ui.assets import CAMPAIGN_MENU_NO_EVENT
-from module.ui.page import get_coalition_page, page_campaign_menu, page_event, page_sp
+from module.ui.assets import CAMPAIGN_MENU_GOTO_EVENT, CAMPAIGN_MENU_NO_EVENT
+from module.ui.page import (
+    get_coalition_page, page_campaign_menu, page_coalition_veritas, page_event, page_main, page_main_white, page_sp,
+)
 from module.war_archives.assets import WAR_ARCHIVES_CAMPAIGN_CHECK
 
 
@@ -300,20 +304,62 @@ class CampaignEvent(CampaignStatus):
             in: 任意页面
             out: 当前活动对应的联合出击页面
         """
+        if self.config.Campaign_Event == 'coalition_20261124':
+            return self.ui_goto_veritas()
+
         page = get_coalition_page(self.config.Campaign_Event)
         if self.ui_get_current_page() == page:
             logger.info('[活动战役] 已在联动页面')
             return True
-        elif (self.config.Campaign_Event == 'coalition_20261124' and self.is_in_main()
-              and self.appear_then_click(VERITAS_MAIN_ENTRANCE, offset=(20, 20), interval=2)):
-            self.ui_goto(page, skip_first_screenshot=False)
+
+        self.ui_goto(page_campaign_menu)
+        if self.is_event_entrance_available():
+            self.ui_goto(page)
             return True
-        else:
+
+    def ui_goto_veritas(self):
+        """按区服和首页布局进入真理学院，避免误入自选复刻。
+
+        Pages:
+            in: 任意页面
+            out: page_coalition_veritas
+        """
+        if self.ui_get_current_page() == page_coalition_veritas:
+            return True
+
+        if self.config.SERVER == 'tw':
+            # 台服首发仍从出击菜单进入。
             self.ui_goto(page_campaign_menu)
-            # 检查活动是否可用
-            if self.is_event_entrance_available():
-                self.ui_goto(page)
+            if not self.is_event_entrance_available():
+                return False
+        else:
+            self.ui_goto_main()
+
+        click_interval = Timer(2)
+        for _ in self.loop(timeout=12):
+            if self.ui_page_appear(page_coalition_veritas, offset=(20, 20)):
+                self.ui_current = page_coalition_veritas
                 return True
+            if self.ui_additional() or not click_interval.reached():
+                continue
+
+            clicked = False
+            if self.config.SERVER == 'tw':
+                if self.ui_page_appear(page_campaign_menu):
+                    clicked = self.appear_then_click(CAMPAIGN_MENU_GOTO_EVENT, offset=(20, 20))
+            elif self.ui_page_appear(page_main):
+                if self.appear(page_main_white.check_button, offset=(30, 30)):
+                    clicked = (
+                        self.appear_then_click(VERITAS_FROM_MAIN_WHITE, offset=(20, 20))
+                        or self.appear_then_click(VERITAS_MAIN_ENTRANCE, offset=(20, 20))
+                    )
+                else:
+                    # 旧首页未选择复刻时，真理学院图标会横向移动。
+                    clicked = self.appear_then_click(VERITAS_FROM_MAIN, offset=(120, 20))
+            if clicked:
+                click_interval.reset()
+
+        raise GameStuckError('未能进入真理学院：在当前界面未确认联合作战页面')
 
     def disable_raid_on_event(self):
         """进入活动时禁用突袭（或联动）任务，防止用户忘记在突袭结束后手动禁用。

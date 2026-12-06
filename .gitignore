@@ -59,6 +59,8 @@ test/*
 # Documentation
 docs/*
 !docs/modules/
+!docs/images/
+!docs/README.*.md
 
 # Local directories
 /Alasio
@@ -248,3 +250,6 @@ cursor-helper/**/review/reports/files/
 /config/fleet/
 /pytest-of-AzurLane
 /tmp5nvjit1d
+
+# OCR runtime model cache
+/ch_ppocr_mobile_v2.0_cls_mobile.onnx

@@ -24,7 +24,7 @@ class ThreeRowPagingTests(unittest.TestCase):
         for name in ('page_3.png', 'page_4.png', 'live_rainbow_plan_phase.png'):
             with self.subTest(image=name):
                 card = detect_rows(load_image(str(FIXTURES / name)))[0][0]
-                actual = self.catalog._scores(card.image, card.context)
+                actual = self.catalog._legacy_scores(card.image, card.context)
                 color = cv2.resize(card.image, (96, 96), interpolation=cv2.INTER_AREA)[5:13, 5:13].mean(axis=(0, 1))
                 phases = [cv2.resize(card.context[y:y + 128, x:x + 128], (96, 96),
                                      interpolation=cv2.INTER_AREA)
@@ -41,7 +41,11 @@ class ThreeRowPagingTests(unittest.TestCase):
                     self.assertAlmostEqual(actual[identifier], legacy[identifier], delta=.00001)
                 ranks = sorted(legacy, key=legacy.get, reverse=True)
                 expected = ranks[0] if legacy[ranks[0]] >= .90 else None
-                self.assertEqual(self.catalog.identify(card.image, card.context), expected)
+                identified = self.catalog.identify(card.image, card.context)
+                if expected is not None:
+                    self.assertEqual(identified, expected)
+                else:
+                    self.assertNotIn(identified, self.catalog.tracked_ids)
 
     def test_native_overlap_calibrates_three_row_distance(self):
         before = detect_rows(load_image(str(FIXTURES / 'scrollbar_top.png')))
@@ -84,17 +88,20 @@ class ThreeRowPagingTests(unittest.TestCase):
             self.assertTrue(all(same_targets(a, b) for a, b in zip(full, targets)))
             self.assertTrue(all(card.comparison_amount is None for row in targets for card in row))
 
-    def test_purple_boundary_skips_identity_and_amount_matching(self):
+    def test_legacy_purple_boundary_skips_matching_but_full_catalog_reads_materials(self):
         image = load_image(str(FIXTURES / 'purple_boundary.png'))
         raw = detect_rows(image)
         self.assertTrue(is_purple(raw[-1][0].image))
-        with patch.object(self.catalog, 'identify', wraps=self.catalog.identify) as identify, \
+        with patch.object(self.catalog, 'full', False), \
+             patch.object(self.catalog, 'identify', wraps=self.catalog.identify) as identify, \
              patch.object(self.catalog, 'read_amount', wraps=self.catalog.read_amount) as amount:
             rows = recognize_rows(image, self.catalog, target_only=True)
         self.assertTrue(all(card.identifier is None and card.amount is None for card in rows[-1]))
         self.assertEqual(identify.call_count, 14)
         amount.assert_not_called()
         self.assertTrue(all(not is_purple(call.args[0]) for call in identify.call_args_list))
+        full = recognize_rows(image, self.catalog, target_only=True)
+        self.assertTrue(any(card.identifier is not None for card in full[-1] if card.present))
 
     def test_early_purple_gifts_do_not_hide_later_rainbow_targets(self):
         rows = recognize_rows(load_image(str(FIXTURES / 'scrollbar_top.png')),
@@ -154,7 +161,10 @@ class ThreeRowPagingTests(unittest.TestCase):
                         card.image = image[y0:y1, x0 + offset:x1 + offset].copy()
                         card.context = image[y0 - 2:y1 + 4, x0 + offset - 2:x1 + offset + 4].copy()
                 confirmed = verify_targets(rows, previous, self.catalog)
-                self.assertTrue(all(same_targets(a, b) for a, b in zip(confirmed, previous)))
+                self.assertTrue(all(same_targets([card for card in a if card.identifier in self.catalog.tracked_ids],
+                                                 [card for card in b if card.identifier in self.catalog.tracked_ids])
+                                    for a, b in zip(confirmed, previous)))
+                self.assertTrue(all(card.amount is None for row in confirmed for card in row if card.error))
 
     def test_same_page_actual_movement_or_empty_slot_change_stops_immediately(self):
         image = load_image(str(FIXTURES / 'page_3.png'))
@@ -175,7 +185,7 @@ class ThreeRowPagingTests(unittest.TestCase):
     def test_native_rainbow_plan_phase_preserves_identity_and_complete_counts(self):
         image = load_image(str(FIXTURES / 'live_rainbow_plan_phase.png'))
         rows = recognize_rows(image, self.catalog, target_only=True)
-        self.assertEqual({card.identifier: card.amount for row in rows for card in row if card.identifier},
+        self.assertEqual({card.identifier: card.amount for row in rows for card in row if card.identifier in self.catalog.tracked_ids},
                          {'GearDesignPlanTorpedoT5': 21, 'GearDesignPlanAntiAirT5': 47,
                           'GearDesignPlanPlaneT5': 59, 'SecretDesignPlanT5': 1})
         confirmed = verify_targets(detect_rows(image), rows, self.catalog)

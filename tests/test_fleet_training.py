@@ -1290,6 +1290,100 @@ class TrainingIntegrationTests(unittest.TestCase):
         self.assertFalse(self.config.Scheduler_Enable)
         self.manager.rotate_slot.assert_not_called()
 
+    def test_candidates_only_activate_training_and_take_priority_over_reserve_fleets(self):
+        self.configure()
+        self.profile[self.names[1, 4]]['level'] = 120
+        name = next(name for name in catalog()['ships'] if name not in self.names.values())
+        self.profile[name] = dict(level=80, affinity=50)
+        candidate = dict(name=name, level=80, emotion=150, review=False, _favourite_only=False)
+        self.config.cross_set(ROTATION_PATH + '.Rules', json.dumps({'1': {
+            'slots': [4], 'sources': [], 'candidates': {'4': [{'id': 7, 'name': name}]}}}))
+
+        def find(*args, observe, **kwargs):
+            observe(name, {'level': 80}, 150)
+            return candidate
+
+        def replace(fleet, slot, ship):
+            self.names[fleet, slot] = ship['name']
+            return self.snapshots()
+
+        with patch('module.retire.fleet_favourite.LedgerShips') as direct, patch('module.retire.fleet_favourite.FavouriteShips') as common:
+            direct.return_value.find.side_effect = find
+            common.return_value.replace.side_effect = replace
+            self.assertTrue(preflight_rotation(self.runner, 5, 'normal'))
+            direct.return_value.find.assert_called_once()
+            common.return_value.find.assert_not_called()
+        self.manager.rotate_slot.assert_not_called()
+        self.assertEqual(name, self.names[1, 4])
+        self.assertEqual(80, state(self.config)['records'][name]['level'])
+        self.assertFalse(state(self.config)['pending'])
+
+    def test_candidates_exhaustion_falls_back_to_existing_source_fleet(self):
+        self.configure()
+        self.profile[self.names[1, 4]]['level'] = 120
+        self.config.cross_set(ROTATION_PATH + '.Rules', json.dumps({'1': {
+            'slots': [4], 'sources': [3], 'candidates': {'4': ['能代']}}}))
+        with patch('module.retire.fleet_favourite.LedgerShips') as direct:
+            direct.return_value.find.return_value = None
+            preflight_rotation(self.runner, 5, 'normal')
+            direct.return_value.find.assert_called_once()
+        self.manager.rotate_slot.assert_called_once_with(3, 4, 1)
+
+    def test_candidates_exhaustion_uses_favourite_only_when_enabled(self):
+        self.configure()
+        self.profile[self.names[1, 4]]['level'] = 120
+        name = next(name for name in catalog()['ships'] if name not in self.names.values())
+        self.profile[name] = dict(level=80, affinity=50)
+        candidate = dict(name=name, level=80, emotion=150, review=False)
+        self.config.cross_set(ROTATION_PATH + '.Rules', json.dumps({'1': {
+            'slots': [4], 'sources': [], 'favourite': True, 'candidates': {'4': ['能代']}}}))
+
+        def find(*args, observe, **kwargs):
+            observe(name, {'level': 80}, 150)
+            return candidate
+
+        def replace(fleet, slot, ship):
+            self.names[fleet, slot] = ship['name']
+            return self.snapshots()
+
+        with patch('module.retire.fleet_favourite.LedgerShips') as direct, patch('module.retire.fleet_favourite.FavouriteShips') as common:
+            direct.return_value.find.return_value = None
+            common.return_value.find.side_effect = find
+            common.return_value.replace.side_effect = replace
+            preflight_rotation(self.runner, 5, 'normal')
+            direct.return_value.find.assert_called_once()
+            common.return_value.find.assert_called_once()
+        self.assertEqual(name, self.names[1, 4])
+        self.manager.rotate_slot.assert_not_called()
+
+    def test_candidates_rule_change_drops_an_unexecuted_pending_replacement(self):
+        from module.campaign.fleet_training import TrainingSession
+        self.configure()
+        outgoing, incoming = self.names[1, 4], self.names[3, 4]
+        old = {'slots': [4], 'sources': [], 'candidates': {'4': [incoming]}}
+        new = dict(old, candidates={'4': ['能代']})
+        pending = dict(fleet=1, slot=4, source=0, incoming=incoming, outgoing=outgoing,
+                       targets={'level': 120}, rule=old, candidate=dict(name=incoming, _favourite_only=False))
+        self.config.cross_set(TRAINING_PATH, {'records': {}, 'pending': {'1:4': pending}})
+        session = TrainingSession(self.runner, self.manager, {}, {'1': new}, {1: 1})
+        session.recover()
+        self.assertFalse(state(self.config)['pending'])
+        self.manager.rotate_slot.assert_not_called()
+
+    def test_candidates_confirmed_source_zero_recovery_never_repeats_the_swap(self):
+        from module.campaign.fleet_training import TrainingSession
+        self.configure()
+        incoming, outgoing = self.names[1, 4], self.names[3, 4]
+        rules = {'1': {'slots': [4], 'sources': [], 'candidates': {'4': [incoming]}}}
+        pending = dict(fleet=1, slot=4, source=0, incoming=incoming, outgoing=outgoing,
+                       targets={'level': 120}, candidate=dict(name=incoming, _favourite_only=False))
+        self.config.cross_set(TRAINING_PATH, {'records': {}, 'pending': {'1:4': pending}})
+        session = TrainingSession(self.runner, self.manager, {}, rules, {1: 1})
+        with patch('module.retire.fleet_favourite.FavouriteShips') as common:
+            session.recover()
+            common.return_value.replace.assert_not_called()
+        self.assertFalse(state(self.config)['pending'])
+
     def test_favourite_is_used_only_after_all_selected_reserves_graduate(self):
         self.configure()
         self.config.cross_set(ROTATION_PATH + '.Rules', json.dumps({'1': {

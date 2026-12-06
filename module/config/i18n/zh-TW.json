@@ -33,7 +33,7 @@
       "help": ""
     },
     "FleetManagement": {
-      "name": "艦隊管理",
+      "name": "艦隊",
       "help": ""
     },
     "RunParams": {
@@ -169,10 +169,6 @@
     "Research": {
       "name": "科研",
       "help": ""
-    },
-    "StorageStatistics": {
-      "name": "倉庫統計",
-      "help": "每頁讀取三排材料倉庫中的指定金色／彩色物品，完整掃描一遍並完成同頁核對後更新統計頁面。預設關閉，啟用後依執行間隔自動執行（預設 7 天），也可手動執行；不使用或消耗物品。僅支援已驗證的中國版範本。"
     },
     "Dorm": {
       "name": "後宅",
@@ -394,12 +390,16 @@
       "name": "執行參數",
       "help": "排程器、執行監護、裝置與各功能等待節奏的可調參數。一般使用維持預設即可。"
     },
+    "StorageStatistics": {
+      "name": "庫存統計",
+      "help": "每頁讀取三排材料倉庫中的指定金色／彩色物品，完整掃描一遍並完成同頁核對後更新統計頁面。預設關閉，啟用後依執行間隔自動執行（預設 7 天），也可手動執行；不使用或消耗物品。僅支援已驗證的中國版範本。"
+    },
     "FleetScan": {
       "name": "艦隊掃描",
       "help": "掃描目前編入艦隊的艦船資訊"
     },
     "DockScan": {
-      "name": "船塢資料掃描",
+      "name": "艦船掃描",
       "help": "讀取船塢卡片，儲存共用資料供心智與艦船科技分析；不執行養成或換船。"
     },
     "Daemon": {
@@ -1641,7 +1641,7 @@
       "coalition_20251120": "DATE A LANE",
       "coalition_20260122": "光影風尚-拍攝進行時",
       "coalition_20260723": "怪談紀實",
-      "coalition_20261124": "The Transfer Student of Veritas Academy",
+      "coalition_20261124": "真理學院的轉校生",
       "event_20200227_cn": "Northern Overture",
       "event_20200312_cn": "斯圖爾特的硝煙",
       "event_20200326_cn": "Microlayer Medley",

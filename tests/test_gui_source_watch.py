@@ -198,12 +198,17 @@ class SupervisorWiringTest(unittest.TestCase):
         ), patch('gui._prepare_dependency_sync_before_webui_start',
                  return_value=(True, None, None, None)), patch(
             'deploy.frontend.ensure_frontend'
-        ), patch('gui.Event', side_effect=events), patch(
+        ) as build_frontend, patch('gui.Event', side_effect=events), patch(
             'gui.Process', return_value=process
         ), patch('gui._wait_for_webui_ready', return_value=True), patch(
             'gui._stop_webui_process_tree', return_value=True
-        ) as stop_tree:
+        ) as stop_tree, patch('gui._start_frontend_dev') as start_frontend, patch(
+            'gui._stop_process_tree', return_value=True
+        ) as stop_frontend:
             self.assertEqual(0, run_webui_supervisor(watch_sources=True))
+        start_frontend.assert_called_once_with()
+        build_frontend.assert_not_called()
+        stop_frontend.assert_called_once_with(start_frontend.return_value, '前端开发服务')
         restart_event.set.assert_called_once_with()
         self.assertTrue(stop_tree.called)
 

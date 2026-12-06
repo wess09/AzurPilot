@@ -15,11 +15,10 @@ export const FLEET_AFFINITY_TRAINING = 'FleetAffinityTraining'
 /** 培养系统任务的 Task 名，编队系分组按任务表顺序排在最后。 */
 export const FLEET_TRAINING = 'FleetTraining'
 /**
- * 拼出某个分组下的导航项序列：DockScan 永不进导航；舰队管理组前置智能换船、
+ * 拼出某个分组下的导航项序列：工具组展示独立扫描任务；舰队组前置智能换船、
  * 隐藏 FleetInfo 并把舰船数据追加在末尾；系统组在首个任务后插入自定义调度页。
  */
 export function taskNavItems(key: string | null, tasks: string[]) {
-  tasks = tasks.filter(task => task !== 'DockScan')
   if (key === 'FleetManagement') return [FLEET_SWITCH, ...tasks.filter(task => task !== 'FleetInfo'), FLEET_ANALYSIS]
   // tasks[0]! 的前提：Alas 分组始终带有任务，否则这里会插入 undefined。
   return key === 'Alas' ? [tasks[0]!, SCHEDULER_EDITOR, ...tasks.slice(1)] : tasks

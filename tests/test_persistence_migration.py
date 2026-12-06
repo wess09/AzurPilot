@@ -46,24 +46,27 @@ class MigrationProcessTests(unittest.TestCase):
             assert_no_workers(self.root)
 
     def test_uv_and_windows_redirector_do_not_block_current_entry(self):
-        for entry in ('gui.py', 'alas.py', 'tui.py', 'mcp_server_sse.py'):
+        for entry in (['gui.py'], ['alas.py'], ['tui.py'], ['mcp_server_sse.py'],
+                      ['-m', 'module.mcp.server_sse']):
             for explicit_python in (False, True):
                 with self.subTest(entry=entry, explicit_python=explicit_python):
-                    current = self.process(os.getpid(), self.base_interpreter, [entry])
-                    redirector = self.process(1000001, self.interpreter, [entry])
+                    current = self.process(os.getpid(), self.base_interpreter, entry)
+                    redirector = self.process(1000001, self.interpreter, entry)
                     uv = self.process(1000002, self.root / 'uv.exe',
-                                      ['run', *(['python'] if explicit_python else []), entry])
+                                      ['run', *(['python'] if explicit_python else []), *entry])
                     shell = self.process(1000003, self.root / 'powershell.exe', [])
                     current.parents.return_value = [redirector, uv, shell]
                     self.scan(current, [uv, redirector, current, shell])
 
     def test_another_entry_still_blocks_with_the_same_command(self):
-        current = self.process(os.getpid(), self.base_interpreter, ['gui.py'])
-        redirector = self.process(1000001, self.interpreter, ['gui.py'])
-        old = self.process(1000002, self.base_interpreter, ['gui.py'])
-        current.parents.return_value = [redirector]
-        with self.assertRaisesRegex(MigrationError, 'PID 1000002'):
-            self.scan(current, [redirector, old])
+        for arguments in (['gui.py'], ['-m', 'module.mcp.server_sse']):
+            with self.subTest(arguments=arguments):
+                current = self.process(os.getpid(), self.base_interpreter, arguments)
+                redirector = self.process(1000001, self.interpreter, arguments)
+                old = self.process(1000002, self.base_interpreter, arguments)
+                current.parents.return_value = [redirector]
+                with self.assertRaisesRegex(MigrationError, 'PID 1000002'):
+                    self.scan(current, [redirector, old])
 
     def test_vanished_distant_ancestor_keeps_verified_windows_redirector(self):
         import psutil
@@ -101,12 +104,15 @@ class MigrationProcessTests(unittest.TestCase):
 
     def test_unverified_parent_is_not_exempt(self):
         import psutil
-        current = self.process(os.getpid(), self.base_interpreter, ['gui.py'])
-        parent = self.process(1000001, self.interpreter, ['gui.py'])
-        parent.exe.side_effect = psutil.AccessDenied(parent.pid)
-        current.parents.return_value = [parent]
-        with self.assertRaisesRegex(MigrationError, 'PID 1000001'):
-            self.scan(current, [parent])
+        for method, error in (('exe', psutil.AccessDenied(1000001)),
+                              ('cmdline', OSError(299, 'Partial process memory read'))):
+            with self.subTest(method=method):
+                current = self.process(os.getpid(), self.base_interpreter, ['gui.py'])
+                parent = self.process(1000001, self.interpreter, ['gui.py'])
+                getattr(parent, method).side_effect = error
+                current.parents.return_value = [parent]
+                with self.assertRaisesRegex(MigrationError, 'PID 1000001'):
+                    self.scan(current, [parent])
 
     def test_entry_from_another_installation_does_not_block(self):
         current = self.process(os.getpid(), self.base_interpreter, ['gui.py'])

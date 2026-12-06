@@ -475,12 +475,15 @@ def detect_rows(image, *, single_screen=False, expected_y=None, bottom=False):
 
 def same_card(left, right):
     """重叠核对包含未知物品，不能只比较已知目标的名字。"""
-    if left.present != right.present or left.identifier != right.identifier or left.amount != right.amount:
+    if left.present != right.present:
         return False
-    if left.identifier is not None:
-        # 已知格已经通过图标模板、次优差距及全部数量字形确认。
-        # 虹彩或闪光不能推翻相同身份和完整数量；尚未读出数量的格子不能通过。
-        return left.amount is not None
+    if left.identifier is not None and right.identifier is not None and left.identifier != right.identifier:
+        return False
+    if left.amount is not None and right.amount is not None and left.amount != right.amount:
+        return False
+    if left.identifier == right.identifier and left.identifier is not None and left.amount is not None and right.amount is not None:
+        # 身份和完整数量均确认时，允许虹彩动画；未知读数仍须通过下方图像核对。
+        return True
     if (left.comparison_amount is not None and right.comparison_amount is not None
             and left.comparison_amount != right.comparison_amount):
         return False
@@ -489,6 +492,9 @@ def same_card(left, right):
                                           cv2.TM_CCOEFF_NORMED))[1]
     if score >= .985:
         return True
+    if left.identifier is not None or right.identifier is not None:
+        # 数量不完整的已识别材料只接受严格图像一致，不能借动画兜底推断重叠。
+        return False
     # 虹彩动画改变颜色，滚动亚像素位置改变抗锯齿；平滑后仍须高置信度结构一致。
     # 另查稀有度底色，避免灰度相近的不同等级物品被当成同一格。
     if np.max(np.abs(left.image[7:17, 7:17].mean(axis=(0, 1))

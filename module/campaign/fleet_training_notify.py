@@ -129,7 +129,8 @@ def _training_report(config, rules, selected, changes, *, status, event):
     if changes:
         lines.append('已更换舰船')
         for change in changes:
-            source = f'第{change["source"]}舰队' if change['source'] else '常用'
+            source = (f'第{change["source"]}舰队' if change['source'] else
+                      '指定替补' if change.get('candidate', {}).get('_favourite_only') is False else '常用')
             lines.append(f'第{change["fleet"]}舰队{change["slot"]}位：'
                          f'{change["outgoing"]} → {change["incoming"]}（来源：{source}）')
     if status:

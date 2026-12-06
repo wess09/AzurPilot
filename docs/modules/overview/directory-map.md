@@ -12,7 +12,6 @@
 | --- | --- |
 | `alas.py` | 调度器入口：任务循环、错误恢复、约 136 个任务方法（截至 2026-09） |
 | `gui.py` | WebUI 启动器（uvicorn + 进程监督），见[WebUI 启动器](../entry/gui.md) |
-| `mcp_server_sse.py` | 独立 MCP SSE 服务器，见 [MCP SSE 服务器](../entry/mcp-server.md) |
 | `module/` | 全部实现代码（见下表） |
 | `campaign/` | 玩家编写的活动/主线地图定义（Python 地图与战斗策略） |
 | `assets/` | 四服按钮与模板资源（生成产物为主） |
@@ -29,7 +28,8 @@
 
 | 分类 | 目录 | 一句话 |
 | --- | --- | --- |
-| 入口 | （仓库根 `alas.py`/`gui.py`/`mcp_server_sse.py`） | 调度器、WebUI 启动器、MCP 服务器 |
+| 入口 | （仓库根 `alas.py`/`gui.py`） | 调度器、WebUI 启动器 |
+| MCP | `module/mcp/` | MCP SSE 服务器、协议与工具，见 [MCP SSE 服务器](../entry/mcp-server.md) |
 | 基础层 | `module/base` | ModuleBase、Button/Template、Timer/Filter、资源释放 |
 | 设备 | `module/device` | 模拟器连接、截图方法、控制方法（minitouch 等） |
 | 配置 | `module/config` | 参数定义、生成器、事务与热重载 |

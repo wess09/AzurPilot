@@ -15,8 +15,10 @@ ACTIVE_ROLES = {'fleet1_all_fleet2_standby': (1,), 'fleet1_standby_fleet2_all': 
 
 
 def parse_rules(value):
-    """只接受六队各自的舰位和候补队列表；空映射即全部不变。"""
+    """校验六队的舰位、候补舰队与指定替补队列；空映射即全部不变。"""
     if isinstance(value, str):
+        if len(value) > 20000:
+            raise ValueError('智能换船规则不能超过20000字，请减少替补队列')
         try:
             value = json.loads(value)
         except (ValueError, TypeError) as exc:
@@ -27,7 +29,7 @@ def parse_rules(value):
     for key, entry in value.items():
         if key not in tuple(str(number) for number in range(1, 7)) or not isinstance(entry, dict):
             raise ValueError('智能换船仅支持第一至第六水面舰队')
-        if set(entry) - {'slots', 'sources', 'favourite'}:
+        if set(entry) - {'slots', 'sources', 'favourite', 'candidates'}:
             raise ValueError('智能换船规则含未知字段')
         fields = {}
         for field in ('slots', 'sources'):
@@ -42,8 +44,58 @@ def parse_rules(value):
             if type(entry['favourite']) is not bool:
                 raise ValueError('常用候补必须为布尔开关')
             fields['favourite'] = entry['favourite']
+        if 'candidates' in entry:
+            queues = entry['candidates']
+            if not isinstance(queues, dict) or any(slot not in tuple(str(n) for n in range(1, 7)) for slot in queues):
+                raise ValueError('指定替补必须按1至6舰位配置')
+            fields['candidates'] = {}
+            for slot, queue in queues.items():
+                if not isinstance(queue, list) or len(queue) > 100:
+                    raise ValueError('每个舰位的指定替补必须为最多100艘的列表')
+                selected, seen = [], set()
+                for item in queue:
+                    if isinstance(item, str):
+                        name, candidate = item, item
+                    elif isinstance(item, dict) and not set(item) - {'id', 'name'}:
+                        name, candidate = item.get('name'), dict(item)
+                        if 'id' in item and (type(item['id']) is not int or item['id'] <= 0):
+                            raise ValueError('替补舰船台账ID必须为正整数')
+                    else:
+                        raise ValueError('指定替补仅接受舰名或台账id和name')
+                    if not isinstance(name, str) or not name.strip() or len(name) > 64 or name != name.strip():
+                        raise ValueError('替补舰名必须为1至64字且无首尾空白')
+                    if name not in seen:
+                        selected.append(candidate)
+                        seen.add(name)
+                fields['candidates'][slot] = selected
         rules[key] = fields
     return rules
+
+
+
+def has_candidates(rule):
+    """未启用的舰位队列不激活调度。"""
+    return any(rule.get('candidates', {}).get(str(slot)) for slot in rule.get('slots', []))
+
+
+def validate_fixed_candidates(rules, result):
+    """保存规则时排除仍固定在水面编队或潜艇队中的舰船。"""
+    if not isinstance(result, dict):
+        return
+    fixed = set()
+    for category, teams in result.items():
+        if not isinstance(teams, dict):
+            continue
+        for fleet, entries in teams.items():
+            moving = rules.get(str(fleet), {}).get('slots', []) if category in ('main', 'vanguard') else []
+            for ship in entries:
+                if isinstance(ship, dict) and ship.get('occupied', True) and ship.get('slot') not in moving:
+                    fixed.add(ship.get('name'))
+    for rule in rules.values():
+        for slot in rule.get('slots', []):
+            queue = rule.get('candidates', {}).get(str(slot), [])
+            if any((item if isinstance(item, str) else item['name']) in fixed for item in queue):
+                raise ValueError('指定替补不能包含固定舰位中的舰船')
 
 
 def hard_event_stage(name):

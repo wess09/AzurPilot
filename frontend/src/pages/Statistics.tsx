@@ -9,7 +9,7 @@ import {Button} from '../components/ui/button'
 import {Fragment, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState} from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { useApp, useConnection } from '../app/context'
-import { ActionGroup, ErrorBox, Loading, PageTitle } from '../components/ui'
+import { ActionGroup, Loading, PageTitle } from '../components/ui'
 import { LoadBoundary } from '../components/ui/load-boundary'
 import { applySlots, isPageEnabled, movePageBeside, orderCards, orderPages, pageNeedsSeries, setPageEnabled } from '../app/statisticsLayout'
 import type { UiKey } from '../i18n'
@@ -51,7 +51,7 @@ export function Statistics() {
   const [searchParams, setSearchParams] = useSearchParams()
   const management = searchParams.get('view') === 'management'
   const {category, days, month, period, researchSeries, lootTask, zeroBase, setCategory, setDays, setMonth, setPeriod, setResearchSeries, setLootTask, setZeroBase} = useStatisticsPrefs()
-  const {revision, setRevision, data, refreshing, startingStorage, storageError, chainData, chainError, rawTableOf, refresh, runStorageStatistics, download, reportOf} = useStatisticsData({instance, category})
+  const {revision, setRevision, data, refreshing, chainData, chainError, rawTableOf, refresh, download, reportOf} = useStatisticsData({instance, category})
   const {editMode, customized, layout, applyLayout, toggleEditMode, resetLayout, expandedChart, toggleExpanded} = useStatisticsEdit({ui, notify})
   const [draggingKey, setDraggingKey] = useState<string | null>(null)
   const [dropTarget, setDropTarget] = useState<{key: string, after: boolean} | null>(null)
@@ -115,7 +115,7 @@ export function Statistics() {
     if (next !== layout) applyLayout(next)
   }
 
-  const {actions, rangeControls, hints, categoryControl, categoryPicker, tableSettings} = createToolbar({ui, category, days, month, period, researchSeries, lootTask, data, setDays, setMonth, setPeriod, setResearchSeries, setLootTask, connection, startingStorage, refreshing, runStorageStatistics, refresh, download, editMode, toggleEditMode, layout, applyLayout, management, selectPage, navigationEntries, chainOf, singleViewToggle, togglePage, movePageBy})
+  const {actions, rangeControls, hints, categoryControl, categoryPicker, tableSettings} = createToolbar({ui, category, days, month, period, researchSeries, lootTask, data, setDays, setMonth, setPeriod, setResearchSeries, setLootTask, connection, refreshing, refresh, download, editMode, toggleEditMode, layout, applyLayout, management, selectPage, navigationEntries, chainOf, singleViewToggle, togglePage, movePageBy})
 
   /* 指针拖动：落点由指针位置实时判定，拖动中只有被拖卡片与目标卡片改变外观。 */
   useEffect(() => {
@@ -190,7 +190,6 @@ export function Statistics() {
     </StatisticsEditConsole>}
     {/* 分节：每个卡片空间一段内容，链与顺序都在空间全量上算，跨页的链落进同一个容器。 */}
     {management ? <Suspense fallback={<Loading/>}><ResourceManagement key={instance}/></Suspense> : <>
-    {storageError && <ErrorBox message={storageError}/>}
     <div className="statistics-page-sections">
       {(singleView ? [spaceOf(category)] : isPageEnabled(layout, category) ? [chainOf(category)] : []).map(space => {
         if (!space.length) return null

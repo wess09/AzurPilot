@@ -285,7 +285,7 @@ class FleetManagement(Dock):
                       check_button=self._formation_visible, retry_wait=2)
         return image, portraits, occupied
 
-    def _prepare_dock(self, *, sort='level'):
+    def _prepare_dock(self, *, sort='level', index='all', faction='all', rarity='all'):
         """清空搜索、收藏及多选舰种，保留编队入口本身限定的前后排。
 
         Pages:
@@ -301,7 +301,7 @@ class FleetManagement(Dock):
             raise FleetManagementError('未能确认船坞搜索已清空')
         self.dock_favourite_set(False, wait_loading=False)
         self.dock_sort_method_dsc_set(True, wait_loading=False)
-        self.dock_filter_set(sort=sort, index='all', faction='all', rarity='all',
+        self.dock_filter_set(sort=sort, index=index, faction=faction, rarity=rarity,
                              extra='no_limit', reset_index=True)
 
     def _prepare_level_dock(self):
@@ -664,7 +664,13 @@ class FleetManagement(Dock):
         for attempt in range(2):
             dock = self._scan_category(scanner)
             portraits = self._reference_portraits
-            self.__dict__.setdefault('_rotation_pool', {})[category] = (dock, portraits)
+            pool_map = self.__dict__.setdefault('_rotation_pool', {})
+            if fleets is not None and category in pool_map:
+                prev_dock, prev_portraits = pool_map[category]
+                prev_dock.update(dock)
+                prev_portraits.update(portraits)
+            else:
+                pool_map[category] = (dock, portraits)
             for fleet, ships in result.get(category, {}).items():
                 if fleets is not None and int(fleet) not in fleets:
                     continue

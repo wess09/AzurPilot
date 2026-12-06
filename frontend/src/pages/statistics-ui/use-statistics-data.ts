@@ -1,12 +1,11 @@
 /**
- * @fileoverview 统计页数据流：刷新/盘点/导出、原始记录表数据与分节上报的数据缓存。
+ * @fileoverview 统计页数据流：刷新/导出、原始记录表数据与分节上报的数据缓存。
  *
  * 从 Statistics.tsx 拆分而来。
  */
 import { useCallback, useState, useSyncExternalStore } from 'react'
 import { getSelectedKeysForCategory, getStatisticsPrefs, getStatisticsPrefsVersion, subscribeStatisticsPrefs } from '../../app/statisticsPrefs'
 import { api } from '../../api/client'
-import { editor } from '../../config/editors'
 import { buildSeriesView, downloadCsv } from '../../components/statisticsData'
 import { useApp } from '../../app/context'
 import type { StatisticsReport } from '../../api/types'
@@ -14,18 +13,16 @@ import type { Category } from './shared'
 import { categories } from './shared'
 
 /**
- * 统计页数据流 Hook：当前分类报表、刷新/盘点/导出动作，以及分节渲染所需的多页数据缓存。
+ * 统计页数据流 Hook：当前分类报表、刷新/导出动作，以及分节渲染所需的多页数据缓存。
  *
  * @param params.instance 实例名。
  * @param params.category 当前统计分类。
  */
 export function useStatisticsData({instance, category}: {instance: string; category: Category}) {
-  const {ui, notify} = useApp()
+  const {ui} = useApp()
   const [revision, setRevision] = useState(0)
   const [data, setData] = useState<StatisticsReport>()
   const [refreshing, setRefreshing] = useState(false)
-  const [startingStorage, setStartingStorage] = useState(false)
-  const [storageError, setStorageError] = useState('')
   /* 原始记录表的内容由图表计算，这里只给它一张卡片的位置。 */
   useSyncExternalStore(subscribeStatisticsPrefs, getStatisticsPrefsVersion, getStatisticsPrefsVersion)
   const prefs = getStatisticsPrefs()
@@ -53,17 +50,6 @@ export function useStatisticsData({instance, category}: {instance: string; categ
       /* 刷新失败时保持当前视图：各分节自身的取数错误会呈现。 */
     } finally {setRefreshing(false)}
   }
-  async function runStorageStatistics() {
-    setStartingStorage(true)
-    setStorageError('')
-    try {
-      await editor(`config:${instance}`).settled()
-      await api.request('tasks.run', {instance, task: 'StorageStatistics'})
-      notify(ui('stats.storageStarted'))
-    } catch (error) {
-      setStorageError((error as Error).message)
-    } finally {setStartingStorage(false)}
-  }
   function download() {
     if (!data) return
     downloadCsv(`${instance}-${ui(categories[category])}-${data.month}`, [
@@ -82,5 +68,5 @@ export function useStatisticsData({instance, category}: {instance: string; categ
     if (page === category) setData(report)
   }, [category])
 
-  return {revision, setRevision, data, refreshing, startingStorage, storageError, chainData, chainError, rawTableOf, refresh, runStorageStatistics, download, reportOf}
+  return {revision, setRevision, data, refreshing, chainData, chainError, rawTableOf, refresh, download, reportOf}
 }

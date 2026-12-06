@@ -59,7 +59,29 @@ class FavouriteSelectionTests(unittest.TestCase):
         self.assertEqual(119, selected['level'])
         self.assertEqual(2, observe.call_count)
         self.assertEqual(2, tool.ui_back.call_count)
+        # 心情必须来自编队选船页；普通船坞只用于已核实候补的培养详情。
+        tool._scan.assert_called_once_with()
+        tool.manager.prepare_rotation.assert_called_once_with(1, slots=[4], scan=False)
+        tool._locate.assert_has_calls([call('已毕业', normal_dock=True, level=80),
+                                      call('可选舰船', normal_dock=True, level=80)])
         tool.manager.dock_reset.assert_called_once()
+        tool.manager._prepare_dock.assert_called_once_with(index='vanguard')
+        tool.manager.dock_filter_set.assert_not_called()
+
+    def test_ledger_training_uses_live_level_and_prepares_all_filters_once(self):
+        tool = self.finder([dict(self.ship('可选舰船'), level=81)])
+        tool._locate = Mock(return_value=object())
+        tool.ui_click = Mock()
+        tool.ui_back = Mock()
+        tool._profile = Mock(return_value=dict(level=81, display_level=81, affinity=50))
+        filters = dict(index='cl', faction='sakura', rarity='super_rare')
+        selected = tool.find(1, 4, {'level': 120}, {}, target=dict(
+            id=7, name='可选舰船', level=80, _dock_filters=filters))
+        self.assertEqual(81, selected['level'])
+        tool._locate.assert_called_once_with('可选舰船', normal_dock=True, level=81)
+        tool.manager._prepare_dock.assert_called_once_with(**filters)
+        # 唯一的独立筛选发生在编队选船页，普通船坞准备时一次完成。
+        tool.manager.dock_filter_set.assert_called_once_with(sort='level', reset_index=True, **filters)
 
     def test_persistently_graduated_ship_is_never_read_or_recruited(self):
         tool = self.finder([self.ship('已毕业')])

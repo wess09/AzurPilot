@@ -14,7 +14,22 @@ class TestEquipmentCodePreviewWait(unittest.TestCase):
 
     @staticmethod
     def _handler():
-        return object.__new__(EquipmentCodeHandler)
+        handler = object.__new__(EquipmentCodeHandler)
+        handler.config = SimpleNamespace(Emulator_ControlMethod='MaaTouch')
+        return handler
+
+    def test_adb_preview_failure_does_not_open_input_method_settings(self):
+        handler = self._handler()
+        handler.config.Emulator_ControlMethod = 'ADB'
+        handler.device = Mock()
+        handler.loop = Mock(return_value=range(2))
+        handler._code_input_adb = Mock(return_value=True)
+        handler._code_wait_preview_loaded = Mock(return_value=False)
+        with patch('module.equipment.equipment_code.Timer') as timer:
+            timer.return_value.reached_and_reset.return_value = True
+            self.assertFalse(handler._code_input('equipment code'))
+        self.assertEqual(handler._code_input_adb.call_count, 2)
+        handler.device.input_text_fastinput_ime.assert_not_called()
 
     def test_fastinput_fallback_waits_for_keyboard_and_positive_preview(self):
         handler = self._handler()
@@ -61,12 +76,12 @@ class TestEquipmentCodePreviewWait(unittest.TestCase):
 
         handler._code_wait_preview_loaded.assert_not_called()
 
-    def test_equipment_keeps_existing_control_method_gate(self):
+    def test_equipment_supports_adb_and_existing_uiautomator_controls(self):
         handler = self._handler()
         for method in ('uiautomator2', 'minitouch', 'MaaTouch', 'ADB', 'Hermit', 'nemu_ipc', 'azurpilot_android'):
             with self.subTest(method=method):
                 handler.config = SimpleNamespace(Emulator_ControlMethod=method)
-                self.assertEqual(handler.equipment_code_supported(), method in ('uiautomator2', 'minitouch', 'MaaTouch'))
+                self.assertEqual(handler.equipment_code_supported(), method in ('ADB', 'uiautomator2', 'minitouch', 'MaaTouch'))
 
     def test_loaded_preview_exits_without_clicking_visible_confirm(self):
         handler = self._handler()

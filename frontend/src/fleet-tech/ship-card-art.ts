@@ -40,6 +40,16 @@ export function affinityArtwork(affinity: number | null | undefined, nationality
   }
 }
 
+export function emotionArtwork(emotion: number | null | undefined) {
+  if (emotion == null || !Number.isInteger(emotion) || emotion < 0 || emotion > 150) return undefined
+  const tier = emotion >= 120 ? 'excited' : emotion >= 40 ? 'happy' : emotion > 0 ? 'neutral' : 'sad'
+  return {
+    src: asset(`emotion/${tier}.webp`),
+    tier,
+    value: emotion,
+  }
+}
+
 export function shipCardArtwork(group: number | null | undefined, retrofit: boolean, rarity: string, nationality?: number, type?: number, language: Language = 'zh-CN') {
   const portrait = group == null ? undefined : portraits[String(group)]
   const english = language === 'en-US'

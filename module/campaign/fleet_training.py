@@ -12,7 +12,7 @@ from module.retire.fleet_management import FleetManagement
 from module.retire.fleet_training import FleetTrainingReader
 from module.runtime.fleet_equipment import EQUIPMENT_PATH
 from module.runtime.fleet_rotation import (ROTATION_PATH, active_fleets, calibration_changes, parse_rules,
-                                           rank_sources, recorded_morale, supported)
+                                           rank_sources, recorded_morale, supported, has_candidates)
 from module.runtime.fleet_training import (TRAINING_PATH, completed, due, excluded, goals, identity,
                                            interval, mark_checked, observe, restore_context, ships, state)
 
@@ -43,22 +43,29 @@ class TrainingSession:
         # 换入舰船已在候补阶段实读；推送只复用记录，不为通知追加游戏操作。
         self.report(fleet, slots, 'replaced', changes)
 
-    def favourite_job(self, fleet, slot, outgoing, *, needed=0, reserved=()):
-        from module.retire.fleet_favourite import FavouriteShips
-        self.saved['reading'] = dict(fleet=fleet, slots=[slot], favourite=True)
+    def favourite_job(self, fleet, slot, outgoing, *, needed=0, reserved=(), candidates=None):
+        from module.retire.fleet_favourite import FavouriteShips, LedgerShips
+        self.saved['reading'] = dict(fleet=fleet, slots=[slot], favourite=candidates is None, dock=True)
         self.save()
 
         def record(name, values, emotion):
             observe(self.saved, name, values, self.targets, emotion=emotion)
             self.save()
 
-        candidate = FavouriteShips(self.manager).find(fleet, slot, self.targets, self.saved['records'],
-                                                      needed=needed, reserved=reserved, observe=record)
+        if candidates is not None:
+            logger.hr(f'第{fleet}舰队{slot}位：从指定队列选择替补', level=2)
+        finder = LedgerShips(self.manager) if candidates is not None else FavouriteShips(self.manager)
+        options = {'candidates': candidates} if candidates is not None else {}
+        candidate = finder.find(fleet, slot, self.targets, self.saved['records'],
+                                needed=needed, reserved=reserved, observe=record, **options)
         self.saved.pop('reading', None)
         self.save()
         if candidate is not None:
-            return dict(fleet=fleet, slot=slot, source=0, outgoing=outgoing, incoming=candidate['name'],
-                        targets=dict(self.targets), candidate=candidate)
+            job = dict(fleet=fleet, slot=slot, source=0, outgoing=outgoing, incoming=candidate['name'],
+                       targets=dict(self.targets), candidate=candidate)
+            if candidates is not None:
+                job['rule'] = deepcopy(self.rules[str(fleet)])
+            return job
         return None
 
     def rotation_rule(self, fleet):
@@ -174,7 +181,8 @@ class TrainingSession:
                     del self.saved['pending'][key]
                 elif target != job['outgoing']:
                     raise FleetManagementError('常用换船中断后的目标舰位身份未确认，保留记录')
-                elif job.get('targets', self.targets) != self.targets:
+                elif (job.get('targets', self.targets) != self.targets
+                      or ('rule' in job and job['rule'] != self.rules.get(str(job['fleet'])))):
                     del self.saved['pending'][key]
                 continue
             source = identity(ships(self.result, job['source']).get(job['slot']), self.result)
@@ -250,6 +258,10 @@ class TrainingSession:
                 for slot in ready:
                     key = f'{fleet}:{slot}'
                     job = self.saved['pending'].get(key)
+                    if job is None and rule.get('candidates', {}).get(str(slot)):
+                        job = self.favourite_job(fleet, slot, current[slot],
+                                                 candidates=rule['candidates'][str(slot)],
+                                                 reserved=[item['incoming'] for _, item in jobs])
                     if job is None:
                         order = rank_sources(dict(rule, slots=[slot]), snapshots,
                                              selected_only=self.runner.campaign.emotion.selected_only)
@@ -336,20 +348,26 @@ def rotate_favourite_fallback(runner, manager, context, rules, selected, fleet, 
     config = runner.campaign.config
     jobs = []
     for slot in rule['slots']:
-        order = rank_sources(dict(rule, slots=[slot]), snapshots, needed,
-                             selected_only=runner.campaign.emotion.selected_only)
-        if training is not None:
-            order = training.filter_sources(order, dict(rule, slots=[slot]), fleet)
         outgoing = ships(session.result, fleet).get(slot, {}).get('name') or '未确认舰名'
-        if order:
-            source = order[0]
-            incoming = ships(session.result, source).get(slot, {}).get('name') or '未确认舰名'
-            jobs.append(dict(fleet=fleet, slot=slot, source=source, incoming=incoming, outgoing=outgoing))
-        else:
-            job = session.favourite_job(fleet, slot, outgoing, needed=needed,
-                                       reserved=[item['incoming'] for item in jobs])
-            if job:
-                jobs.append(job)
+        reserved = [item['incoming'] for item in jobs]
+        job = None
+        if rule.get('candidates', {}).get(str(slot)):
+            job = session.favourite_job(fleet, slot, outgoing, needed=needed, reserved=reserved,
+                                       candidates=rule['candidates'][str(slot)])
+        if job is None:
+            order = rank_sources(dict(rule, slots=[slot]), snapshots, needed,
+                                 selected_only=runner.campaign.emotion.selected_only)
+            if training is not None:
+                order = training.filter_sources(order, dict(rule, slots=[slot]), fleet)
+            if order:
+                source = order[0]
+                incoming = ships(session.result, source).get(slot, {}).get('name') or '未确认舰名'
+                if incoming not in reserved:
+                    job = dict(fleet=fleet, slot=slot, source=source, incoming=incoming, outgoing=outgoing)
+        if job is None and rule.get('favourite'):
+            job = session.favourite_job(fleet, slot, outgoing, needed=needed, reserved=reserved)
+        if job is not None:
+            jobs.append(job)
     if not jobs:
         return []
     equipment = None
@@ -361,7 +379,7 @@ def rotate_favourite_fallback(runner, manager, context, rules, selected, fleet, 
     for job in jobs:
         if config.cross_get(ROTATION_PATH + '.Enabled', False) is not True:
             break
-        states[str(fleet)] = dict(source=job['source'], pending=dict(slot=job['slot']), rescan=True)
+        states[str(fleet)] = dict(source=job['source'], pending=deepcopy(job), rescan=True)
         config.cross_set(ROTATION_PATH + '.State', states)
         if job['source'] == 0:
             from module.retire.fleet_favourite import FavouriteShips
@@ -374,7 +392,9 @@ def rotate_favourite_fallback(runner, manager, context, rules, selected, fleet, 
         config.cross_set_many(calibration_changes(config.data, values, now()))
         runner.campaign.emotion.calibrate_selected(values)
         changes.append(job)
-        states[str(fleet)] = dict(last_source=job['source'], favourite=job['source'] == 0,
+        states[str(fleet)] = dict(last_source=job['source'],
+                                 favourite=job['source'] == 0 and job.get('candidate', {}).get('_favourite_only', True),
+                                 direct=job['source'] == 0 and job.get('candidate', {}).get('_favourite_only') is False,
                                  completed_at=now().isoformat(timespec='seconds'))
         config.cross_set(ROTATION_PATH + '.State', states)
     if equipment is not None:
@@ -421,6 +441,7 @@ def training_only(runner, battle, mode):
     selected = {role: actual for role, actual in active_fleets(config).items()
                 if rules.get(str(actual), {}).get('slots')
                 and (rules[str(actual)].get('sources') or rules[str(actual)].get('favourite')
+                     or has_candidates(rules[str(actual)])
                      or (goals(config) and config.cross_get('FleetInfo.FleetTraining.StopOnComplete', False) is True))
                 and _required(runner.campaign.emotion, role, battle)[1] is not None}
     if not selected:
@@ -482,6 +503,7 @@ def after_battle_due(runner, mode):
     selected = {role: actual for role, actual in active_fleets(config).items()
                 if rules.get(str(actual), {}).get('slots')
                 and (rules[str(actual)].get('sources') or rules[str(actual)].get('favourite')
+                     or has_candidates(rules[str(actual)])
                      or (goals(config) and config.cross_get('FleetInfo.FleetTraining.StopOnComplete', False) is True))
                 and _required(runner.campaign.emotion, role, runner.campaign._map_battle)[1] is not None}
     context = runner.__dict__.get('_fleet_rotation_context', {})

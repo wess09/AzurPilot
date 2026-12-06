@@ -2273,24 +2273,6 @@
       "Storage": {}
     }
   },
-  "StorageStatistics": {
-    "Scheduler": {
-      "Enable": false,
-      "PushNotification": false,
-      "NextRun": "2020-01-01 00:00:00",
-      "Command": "StorageStatistics",
-      "SuccessInterval": 10080,
-      "FailureInterval": 60,
-      "ServerUpdate": "04:00",
-      "Sensitive": false
-    },
-    "StorageStatistics": {
-      "RunIntervalDays": 7
-    },
-    "Storage": {
-      "Storage": {}
-    }
-  },
   "Dorm": {
     "Scheduler": {
       "Enable": false,
@@ -4032,6 +4014,24 @@
       "MaintainLeadMinutes": 10,
       "MaintainCheckMinutes": 120,
       "ConflictRetryMinutes": 15
+    },
+    "Storage": {
+      "Storage": {}
+    }
+  },
+  "StorageStatistics": {
+    "Scheduler": {
+      "Enable": false,
+      "PushNotification": false,
+      "NextRun": "2020-01-01 00:00:00",
+      "Command": "StorageStatistics",
+      "SuccessInterval": 10080,
+      "FailureInterval": 60,
+      "ServerUpdate": "04:00",
+      "Sensitive": false
+    },
+    "StorageStatistics": {
+      "RunIntervalDays": 7
     },
     "Storage": {
       "Storage": {}

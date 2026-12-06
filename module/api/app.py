@@ -273,7 +273,7 @@ def create_app(*, root: Path = ROOT, password=None, manage_runtime=True, mount_m
     routes.append(Route('/api/v1/plugins/{identifier}', plugin_item, methods=['PATCH', 'DELETE']))
     routes.append(Route('/api/v1/plugins/{identifier}/{revision}/{path:path}', plugin_asset, methods=['GET']))
     routes.append(Mount('/background-library', StaticFiles(directory=LIBRARY_DIR)))
-    if (dist / 'assets').is_dir():
+    if not State.frontend_dev and (dist / 'assets').is_dir():
         routes.append(Mount('/assets', FrontendAssetFiles(directory=dist / 'assets')))
     # 科研掉落的物品图标直接用仓库里的模板图，不走前端构建，
     # 这样补了新模板立刻生效，不用重新 npm build。
@@ -294,12 +294,15 @@ def create_app(*, root: Path = ROOT, password=None, manage_runtime=True, mount_m
     if storage_items.is_dir():
         routes.append(Mount('/storage-items', StaticFiles(directory=storage_items)))
     if mount_mcp:
-        from mcp_server_sse import configure_auth
-        from mcp_server_sse import create_app as create_mcp_app
+        from module.mcp.server_sse import configure_auth
+        from module.mcp.server_sse import create_app as create_mcp_app
         configure_auth(password, public_bind=bool(password))
         mcp_app = create_mcp_app(configs, runtime, manage_runtime=False)
         routes.append(Mount('/mcp', mcp_app))
-    if (dist / 'index.html').is_file():
+    if State.frontend_dev:
+        from module.api.frontend_dev import FrontendDevProxy
+        routes.append(Mount('/', FrontendDevProxy()))
+    elif (dist / 'index.html').is_file():
         routes.append(Mount('/', FrontendFiles(directory=dist)))
     else:
         routes.append(Route('/{path:path}', index))

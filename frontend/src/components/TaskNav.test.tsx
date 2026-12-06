@@ -33,7 +33,7 @@ const mockSchema: Schema = {
 const mockTranslations: Record<string, string> = {
   'Menu.Alas.name': '系统',
   'Menu.Farm.name': '出击',
-  'Menu.FleetManagement.name': '舰队管理',
+  'Menu.FleetManagement.name': '舰队',
   'Task.FleetInfo.name': '舰队信息',
   'Task.Alas.name': '系统设置',
   'Task.General.name': '通用设置',
@@ -79,21 +79,12 @@ function render(path: string, props: {defaultOpenKey?: string} = {}, theme: Them
 }
 
 describe('TaskNav 导航组件', () => {
-  it.each(['modern-light', 'modern-dark'] as Theme[])('在 %s 主题中将智能换船与舰船数据放在舰队管理', theme => {
-    const html = render('/i/default/task/FleetAnalysis', {defaultOpenKey: 'FleetManagement'}, theme)
-    expect(html).toContain('舰队管理')
-    expect(html).toContain('task-group-button expanded active')
-    expect(html).toContain('href="/i/default/task/FleetSwitch"')
-    expect(html).toContain('智能换船')
-    expect(html).not.toContain('href="/i/default/task/FleetInfo"')
-    expect(html).toContain('href="/i/default/task/FleetAnalysis"')
-    expect(html).not.toContain('href="/i/default/task/FleetRotation"')
-    expect(html).not.toContain('href="/i/default/task/FleetTraining"')
-    expect(html).not.toContain('href="/i/default/task/FleetEquipment"')
-    expect(html).not.toContain('href="/i/default/task/MindCalculator"')
-    expect(html).not.toContain('href="/i/default/task/FleetTechnology"')
-    expect(html).toContain('舰船数据')
-    expect(html).not.toContain('Task.MindCalculator.name')
+  it.each(['modern-light', 'modern-dark'] as Theme[])('在 %s 主题中将舰队功能从任务树移至统一页面', theme => {
+    const html = render('/i/default/fleet', {}, theme)
+    expect(html).not.toContain('task-group-FleetManagement')
+    expect(html).not.toContain('href="/i/default/task/FleetSwitch"')
+    expect(html).not.toContain('href="/i/default/task/FleetAnalysis"')
+    expect(html).toContain('task-search')
   })
 
   it('渲染一级分组按钮，未展开时不下发具体任务', () => {
@@ -109,6 +100,7 @@ describe('TaskNav 导航组件', () => {
     expect(html).toContain('aria-controls="task-group-Alas"')
     expect(html).toContain('系统')
     expect(html).toContain('出击')
+    expect(html).not.toContain('task-group-FleetManagement')
 
     // 子菜单常驻以便高度过渡；收起态不带 expanded，侧栏一上来不会是长列表。
     expect(html).toContain('task-submenu-list')

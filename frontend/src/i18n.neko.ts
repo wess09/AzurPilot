@@ -1,3 +1,4 @@
+import {rotationZhCN} from './fleet-rotation-i18n'
 import {priorityZhCN} from './task-priority-i18n'
 import {warehouseZhCN} from './i18n.warehouse'
 // 由 dev_tools.generate_neko_i18n 维护的猫娘语本地化词典喵~ (ฅ'ω'ฅ)
@@ -6,6 +7,7 @@ import type { UiKey } from "./i18n"
 
 export const zhCNNeko: Record<UiKey, string> = {
   ...warehouseZhCN,
+  ...rotationZhCN,
   ...priorityZhCN,
   "fleetTech.progressTitle": "科技进度喵",
   "fleetTech.remainingPoints": "尚可获得喵",
@@ -692,7 +694,7 @@ export const zhCNNeko: Record<UiKey, string> = {
   "status.updating": "正在换毛中喵",
   "nav.skipContent": "唰地一下跳到正文喵！ﾉ",
   "nav.overview": "运行总览喵",
-  "nav.statistics": "存粮统计喵~",
+  "nav.statistics": "统计喵~",
   "nav.schedulerProgram": "自定义调度喵~",
   "nav.updater": "更新器喵~",
   "nav.interface": "界面设置喵",
@@ -872,6 +874,7 @@ export const zhCNNeko: Record<UiKey, string> = {
   "fleet.title": "第 {number} 编队猫猫舰队喵！(•̀ω•́)",
   "fleet.vanguard": "先锋舰队喵",
   "fleet.main": "主力舰队喵",
+  "fleet.surface": "水面舰队喵",
   "fleet.submarine": "潜艇舰队喵",
   "fleet.noRecord": "暂无记录喵",
   "fleet.emotion": "打工小猫当前心情值：{value}喵~ (ฅ>ω<*ฅ)",

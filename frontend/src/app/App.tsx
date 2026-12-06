@@ -10,7 +10,7 @@ import { getLayout, subscribeLayout } from './layout'
 import {NavHandle} from './NavHandle'
 import {TabBarResizeHandle} from './TabBarResizeHandle'
 import {SidebarResizeHandle} from './SidebarResizeHandle'
-import { ArrowRight, Cat, ChartNoAxesCombined, CirclePause, CirclePlay, Download, ExternalLink, FileJson, Globe, LayoutDashboard, LoaderCircle, Megaphone, Menu, Palette, Puzzle, Settings2, WifiOff, X } from 'lucide-react'
+import { ArrowRight, Cat, ChartNoAxesCombined, CirclePause, CirclePlay, Download, ExternalLink, FileJson, Globe, LayoutDashboard, LoaderCircle, Megaphone, Menu, Palette, Puzzle, Settings2, Ship, WifiOff, X } from 'lucide-react'
 import { api } from '../api/client'
 import { editor } from '../config/editors'
 import {bulkAction, bulkTargets} from './instanceBulk'
@@ -56,12 +56,13 @@ const PRIMARY_NAV_PATHS = ['/announcement', '/updater', '/interface', '/remote',
 const SETUP_PATH = '/setup'
 
 function ModernNavigation({instance, onNavigate, announcementUnread, updateAvailable}: NavigationProps) {
-  const {ui} = useApp()
+  const {ui, t} = useApp()
   const base = instance ? '/i/' + encodeURIComponent(instance) : ''
   return <nav className="primary-nav" data-apu-component="navigation" aria-label={ui('nav.primary')}>
     {instance ? <>
       <NavLink to={base + '/overview'} onClick={onNavigate}><LayoutDashboard size={17}/>{ui('nav.overview')}</NavLink>
       <NavLink to={base + '/statistics'} onClick={onNavigate}><ChartNoAxesCombined size={17}/>{ui('nav.statistics')}</NavLink>
+      <NavLink to={base + '/fleet'} onClick={onNavigate}><Ship size={17}/>{t('Menu.FleetManagement.name')}</NavLink>
       <NavLink to={base + '/stock-exchange'} onClick={onNavigate}><Cat size={17}/>{ui('stock.name')}</NavLink>
     </> : <>
       <NavLink to="/announcement" onClick={onNavigate}><Megaphone size={17}/>{ui('nav.announcement')}{announcementUnread && <span className="tiny-dot red"/>}</NavLink>
@@ -243,7 +244,7 @@ export function App() {
   const updateAvailable = Boolean(update.data?.available)
   // 现代顶栏的第三列是居中的页面名：实例页写任务名，无实例时写导航项名。
   const pageTitle = pluginTitle ?? (instance
-    ? currentTask ? currentTaskLabel : location.pathname.endsWith('/resources') ? ui('nav.resources') : location.pathname.endsWith('/statistics') ? ui('nav.statistics') : ui('nav.overview')
+    ? currentTask ? currentTaskLabel : location.pathname.endsWith('/resources') ? ui('nav.resources') : location.pathname.endsWith('/fleet') ? t('Menu.FleetManagement.name') : location.pathname.endsWith('/statistics') ? ui('nav.statistics') : ui('nav.overview')
     : activeSection)
   if (connection === 'auth') return <Login/>
   if (setup || (empty && !pluginManager && !globalPlugin)) return <main className="instance-setup">

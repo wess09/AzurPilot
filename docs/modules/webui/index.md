@@ -72,7 +72,7 @@ AzurPilot/
 ├── module/webui/
 │   └── webui_prefs.py         # 遗留文件：服务端界面偏好读写（现状见第 16/17 节）
 ├── alas.py                    # 第 4 层：worker 进程运行 AzurLaneAutoScript
-├── mcp_server_sse.py          # MCP SSE 应用（独立运行，或挂载于 WebUI 的 /mcp）
+├── module/mcp/server_sse.py    # MCP SSE 应用（独立运行，或挂载于 WebUI 的 /mcp）
 └── config/deploy.yaml         # 部署配置：监听、密码、自动运行实例等
 ```
 
@@ -94,7 +94,7 @@ AzurPilot/
 | `module.api.lifecycle.startup` / `clearup` | 应用 lifespan 钩子：共享运行时的启动与回收 |
 | `ProcessManager.run_process` | worker 进程入口：初始化日志、预览与事件后运行调度器 |
 | `AzurLaneAutoScript.loop` | worker 内的调度循环（游戏业务从这里开始） |
-| `mcp_server_sse.create_app` | MCP 挂载件工厂，复用宿主的 ConfigService/RuntimeService |
+| `module.mcp.server_sse.create_app` | MCP 挂载件工厂，复用宿主的 ConfigService/RuntimeService |
 
 追代码建议：自顶向下按「gui.py → create_app → Gateway/Session → Router → ConfigService/RuntimeService → ProcessManager → worker」的顺序读，每层细节见对应子文档。
 
@@ -353,7 +353,7 @@ v1 只允许兼容性新增；删除方法或更改语义需要新版本路径�
 | 新增部署设置项 | `module/runtime/deploy_settings.py` 与 deploy 模板 | 经 settings 接口暴露，重启生效类要注明 |
 | 新增游戏配置参数 | `module/config/argument/` 六个 YAML + 重新生成 | 前端表单自动跟随，不改前端代码 |
 | 新增游戏自动化功能 | `module/` 各业务模块 | WebUI 只是触发与展示方，不承载业务 |
-| 新增 MCP 工具 | `mcp_server_sse.py`（复用注入的服务对象） | 关闭顺序须等待在途操作 |
+| 新增 MCP 工具 | `module/mcp/server_sse.py`（复用注入的服务对象） | 关闭顺序须等待在途操作 |
 
 ## 16. 修改注意事项
 

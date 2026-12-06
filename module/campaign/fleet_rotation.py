@@ -1,4 +1,4 @@
-"""普通主线与活动出击前的智能换船；一轮只使用一个候补舰队。"""
+"""普通主线与活动出击前的智能换船；支持指定船坞候选与候补舰队兜底。"""
 
 from copy import deepcopy
 
@@ -11,7 +11,7 @@ from module.exception import FleetManagementError, GameStuckError, GameTooManyCl
 from module.logger import logger
 from module.retire.fleet_management import FleetManagement
 from module.runtime.fleet_rotation import (ROTATION_PATH, active_fleets, begin_round, calibration_changes,
-                                         minimum_morale, parse_rules, rank_sources, recorded_morale, supported)
+                                         minimum_morale, parse_rules, rank_sources, recorded_morale, supported, has_candidates)
 from module.runtime.fleet_equipment import EQUIPMENT_PATH
 from module.runtime.fleet_training import (due, goals, mark_checked,
                                            persist_context, restore_context)
@@ -103,6 +103,7 @@ def preflight_rotation(runner, battle, mode):
     selected = {role: actual for role, actual in active.items()
                 if rules.get(str(actual), {}).get('slots')
                 and (rules[str(actual)].get('sources') or rules[str(actual)].get('favourite')
+                     or has_candidates(rules[str(actual)])
                      or (goals(config) and config.cross_get('FleetInfo.FleetTraining.StopOnComplete', False) is True))
                 and _required(campaign.emotion, role, battle)[1] is not None}
     manager = None
@@ -250,6 +251,18 @@ def preflight_rotation(runner, battle, mode):
             if fleet in recovering:
                 # 出错前可能已经换入；重新实测后只处理仍不足的已勾选舰位。
                 rule = dict(rule, slots=[slot for slot in rule['slots'] if readings.get(slot, 150) <= needed])
+            if has_candidates(rule) and not continuing:
+                from module.campaign.fleet_training import rotate_favourite_fallback
+                fallback = rotate_favourite_fallback(runner, manager, context, rules, selected, fleet,
+                                                    rule, snapshots, needed, states, training)
+                changes.extend(fallback)
+                if fallback:
+                    replaced_fleets.add(fleet)
+                    equipment_used |= equipment_enabled
+                else:
+                    notify_event(config, '换船失败', f'第{fleet}舰队指定替补及兜底来源均无可用舰船，保留当前编队。')
+                fresh = False
+                continue
             if continuing:
                 try:
                     progress = begin_round(rule, previous)

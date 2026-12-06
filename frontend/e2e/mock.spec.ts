@@ -3,15 +3,63 @@
  */
 
 import {routeRpc} from './rpc-route'
+import {rpc} from './fleet-helpers'
 import { expect, test } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import {cardKey, defaultStatisticsLayout, LAYOUT_KEY, setTableDisplay} from '../src/app/statisticsLayout'
 import type {Instance} from '../src/api/types'
 
+test('指定替补从台账搜索、调整顺序并保存，手机弹窗不溢出', async ({page}) => {
+  await page.addInitScript(() => localStorage.setItem('azurpilot.language', 'zh-CN'))
+  await page.goto('/')
+  const instance = `queue-ui-${Date.now()}`
+  await rpc(page, 'instances.create', {name: instance})
+  const empty = await rpc(page, 'dock.report', {instance})
+  await rpc(page, 'dock.patch', {instance, revision: empty.revision, changes: [
+    {name: '能代', group_type: 30221, level: 80, rarity: 'SSR', base_rarity: 'SSR', affinity: 50},
+    {name: '贝尔法斯特', group_type: 20212, level: 90, rarity: 'SSR', base_rarity: 'SSR', affinity: 80},
+    {name: '企业', group_type: 10706, level: 120, rarity: 'SSR', base_rarity: 'SSR'},
+  ]})
+  await page.goto(`/#/i/${instance}/fleet?tab=rotation`)
+  const fleet = page.getByRole('region', {name: '第 1 舰队', exact: true})
+  await fleet.getByRole('button', {name: /舰位 4.*不变/}).click()
+  const cards = fleet.locator('.fleet-member-grid').first().locator('.fleet-rotation-card')
+  const bottoms = await cards.evaluateAll(elements => elements.map(element => element.getBoundingClientRect().bottom))
+  expect(Math.max(...bottoms) - Math.min(...bottoms)).toBeLessThan(1)
+  await fleet.getByRole('button', {name: '配置替补', exact: true}).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('button', {name: /能代 #/})).toBeVisible()
+  const portrait = dialog.getByRole('button', {name: /能代 #/}).locator('.fleet-member-art')
+  const artBounds = (await portrait.boundingBox())!
+  const levelBounds = (await portrait.locator('.fleet-member-level').boundingBox())!
+  expect(levelBounds.y).toBeGreaterThan(artBounds.y + artBounds.height / 2)
+  await expect(dialog.getByRole('button', {name: /企业 #/})).toHaveCount(0)
+  await dialog.getByRole('searchbox').fill('nd')
+  await dialog.getByRole('button', {name: /能代 #/}).click()
+  await dialog.getByRole('searchbox').fill('belfast')
+  await dialog.getByRole('button', {name: /贝尔法斯特 #/}).click()
+  await dialog.getByRole('button', {name: '上移 贝尔法斯特'}).click()
+  await dialog.getByRole('searchbox').fill('')
+  await page.screenshot({path: test.info().outputPath('reserve-queue-desktop.png'), animations: 'disabled'})
+  await page.setViewportSize({width: 390, height: 844})
+  expect(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true)
+  await page.screenshot({path: test.info().outputPath('reserve-queue-mobile.png'), animations: 'disabled'})
+  await dialog.getByRole('button', {name: '应用队列', exact: true}).click()
+  await page.getByRole('button', {name: '保存规则', exact: true}).click()
+  await expect(page.getByRole('button', {name: '保存规则', exact: true})).toBeDisabled()
+  const config = await rpc(page, 'config.get', {instance})
+  const rule = JSON.parse(String(config.values.FleetInfo?.FleetRotation?.Rules))['1']
+  expect(rule.candidates['4'].map((item: {name: string}) => item.name)).toEqual(['贝尔法斯特', '能代'])
+  expect(rule.sources).toEqual([])
+  await page.reload()
+  await expect(fleet.getByText('已选 2 艘', {exact: true})).toBeVisible()
+})
+
 test('换船常用候补可保存，保留舰队来源且手机布局不溢出', async ({page}) => {
   await page.addInitScript(() => localStorage.setItem('azurpilot.language', 'zh-CN'))
   await page.goto('/#/i/demo-main/task/FleetSwitch?tab=rotation')
   const fleet = page.getByRole('region', {name: '第 1 舰队', exact: true})
+  await fleet.locator('.fleet-rotation-fallback > summary').click()
   const common = fleet.getByRole('checkbox', {name: '常用', exact: true})
   await expect(common).not.toBeChecked()
   const original = await Promise.all([3, 4, 5].map(number => fleet.getByRole('checkbox', {name: `候补舰队 ${number}`, exact: true}).isChecked()))
@@ -22,6 +70,7 @@ test('换船常用候补可保存，保留舰队来源且手机布局不溢出',
   await page.getByRole('button', {name: '保存规则', exact: true}).click()
   await expect(page.getByRole('button', {name: '保存规则', exact: true})).toBeDisabled()
   await page.reload()
+  await fleet.locator('.fleet-rotation-fallback > summary').click()
   await expect(common).toBeChecked()
   for (const number of [3, 4, 5])
     await expect(fleet.getByRole('checkbox', {name: `候补舰队 ${number}`, exact: true})).toBeChecked()
@@ -124,10 +173,7 @@ test('智能换船整合四个页签，旧入口兼容且刷新与手机布局�
   await expect(tabs.getByRole('tab')).toHaveText(['舰队信息', '换船配置', '换船调度', '换船装备'])
   await expect(page.getByRole('tabpanel')).toHaveAccessibleName('舰队信息')
   await expect(page.getByRole('tabpanel').locator('[data-slot=loading]')).toHaveCount(0)
-  await page.getByRole('button', {name: '舰队管理', exact: true}).hover()
-  const menu = page.getByRole('menu', {name: '舰队管理', exact: true})
-  await expect(menu.getByRole('menuitem')).toHaveText(['智能换船', '舰船数据'])
-  await menu.getByRole('menuitem', {name: '智能换船', exact: true}).click()
+  await expect(page.locator('.primary-nav').getByRole('link', {name: '舰队', exact: true})).toHaveAttribute('href', '#/i/demo-main/fleet')
   for (const [id, name] of [['rotation', '换船配置'], ['training', '换船调度'], ['equipment', '换船装备']]) {
     await tabs.getByRole('tab', {name, exact: true}).click()
     await expect(page).toHaveURL(url => url.hash === `#/i/demo-main/task/FleetSwitch?tab=${id}`)
@@ -975,10 +1021,15 @@ test('仓库统计显示快照且刷新不会启动游戏扫描', async ({page})
   await page.getByRole('button', {name: '刷新统计', exact: true}).first().click()
   expect(requests.filter(method => method === 'tasks.run')).toHaveLength(0)
   await page.screenshot({path: test.info().outputPath('storage-statistics.png'), fullPage: true})
-  await page.getByRole('button', {name: '运行仓库统计', exact: true}).first().click()
+  await expect(page.getByRole('button', {name: '运行仓库统计', exact: true})).toHaveCount(0)
+  await page.goto('/#/i/demo-main/task/StorageStatistics')
+  await page.getByRole('button', {name: '运行工具', exact: true}).click()
+  await page.getByRole('button', {name: '确认运行', exact: true}).click()
   await expect.poll(() => requests.filter(method => method === 'tasks.run').length).toBe(1)
-  await page.getByRole('button', {name: '运行仓库统计', exact: true}).first().click()
+  await page.getByRole('button', {name: '运行工具', exact: true}).click()
+  await page.getByRole('button', {name: '确认运行', exact: true}).click()
   await expect(page.getByRole('alert')).toContainText('实例已在运行')
+  await page.goto('/#/i/demo-main/statistics')
   await page.reload()
   await expect(table).toBeVisible()
   await page.goto('/#/i/demo-alt/statistics')
@@ -1625,7 +1676,7 @@ test('语言偏好持久化，模拟启停、预览、统计和部署设置', as
   await expect(page.getByRole('img', {name: '任务最近一次截图'})).toBeVisible()
   await page.screenshot({path: 'test-results/mock-overview.png', fullPage: true})
   await page.getByRole('button', {name: '停止运行'}).click()
-  await page.locator('.primary-nav').getByRole('link', {name: '资源统计'}).click()
+  await page.locator('.primary-nav').getByRole('link', {name: '统计'}).click()
   await expect(page.getByRole('img', {name: /交互趋势图/})).toBeVisible()
 })
 
@@ -2147,26 +2198,54 @@ test('关闭背景后切回填写 URL 直接铺上，不必再点应用背景', 
   await expect(page.locator('.wallpaper img')).toBeVisible()
 })
 
-test('舰船数据四页直接导航，扫描控件只在扫描更新页', async ({page}) => {
+test('舰船数据与独立扫描任务导航', async ({page}) => {
   const requests: string[] = [], tasks: string[] = []
   page.on('websocket', socket => socket.on('framesent', ({payload}) => {
     const request = JSON.parse(String(payload)); if (request.type !== 'request') return
     requests.push(request.method); if (request.method === 'tasks.run') tasks.push(request.params.task)
   }))
   await page.addInitScript(() => {localStorage.setItem('azurpilot.language', 'zh-CN'); localStorage.setItem('azurpilot.theme', 'light')})
-  await page.goto('/#/i/demo-main/task/FleetAnalysis?tab=mind')
-  await expect(page).toHaveURL(/task\/FleetAnalysis\?tab=mind/)
-  await expect(page.getByRole('tab')).toHaveCount(4)
+  await page.goto('/#/i/demo-main/fleet?tab=mind')
+  await expect(page).toHaveURL(/fleet\?tab=mind/)
+  await expect(page.locator('.fleet-analysis').getByRole('tab')).toHaveCount(7)
   await expect(page.getByRole('tab', {name: '养成计算', exact: true})).toHaveAttribute('aria-selected', 'true')
   await expect(page.getByRole('button', {name: '扫描船坞', exact: true})).toHaveCount(0)
   await expect(page.locator('input[type=file]')).toHaveCount(0)
   await page.getByRole('tab', {name: '舰队科技', exact: true}).click()
-  await expect(page).toHaveURL(/task\/FleetAnalysis\?tab=technology/)
+  await expect(page).toHaveURL(/fleet\?tab=technology/)
   await expect(page.getByRole('button', {name: '扫描船坞', exact: true})).toHaveCount(0)
   await expect(page.getByRole('button', {name: '同步已有心智数据'})).toHaveCount(0)
   expect(requests).not.toContain('tasks.run'); expect(requests).not.toContain('dock.configure')
-  await page.getByRole('tab', {name: '扫描更新', exact: true}).click()
-  const source = page.getByRole('tabpanel')
+  for (const [tab, label] of [['info', '舰队信息'], ['rotation', '换船配置'], ['training', '换船调度'], ['equipment', '换船装备'], ['data', '我的舰船']]) {
+    await page.locator('.fleet-analysis').getByRole('tab', {name: label, exact: true}).click()
+    await expect(page).toHaveURL(url => url.hash === `#/i/demo-main/fleet?tab=${tab}`)
+    await expect(page.locator('.fleet-analysis').getByRole('tab', {name: label, exact: true})).toHaveAttribute('aria-selected', 'true')
+    if (tab === 'info') {
+      const surface = page.getByRole('region', {name: '水面舰队', exact: true})
+      const submarines = page.getByRole('region', {name: '潜艇舰队', exact: true})
+      await expect(surface.locator('.fleet-grid > *')).toHaveCount(6)
+      await expect(submarines.locator('.fleet-grid > *')).toHaveCount(2)
+      await expect(surface.locator('.fleet-column')).toHaveCount(12)
+      await expect(submarines.locator('.fleet-column')).toHaveCount(2)
+      await page.setViewportSize({width: 2302, height: 1100})
+      await page.screenshot({path: test.info().outputPath('fleet-separated.png'), fullPage: true, animations: 'disabled'})
+      await page.setViewportSize({width: 1440, height: 1100})
+    }
+  }
+  await expect(page.locator('.fleet-analysis .fleet-ledger')).toBeVisible({timeout: 15000})
+  await page.screenshot({path: test.info().outputPath('fleet-unified-desktop.png'), fullPage: true, animations: 'disabled'})
+  await page.setViewportSize({width: 412, height: 950})
+  expect(await page.evaluate(() => document.body.scrollWidth <= innerWidth)).toBe(true)
+  await page.screenshot({path: test.info().outputPath('fleet-unified-mobile.png'), fullPage: true, animations: 'disabled'})
+  await page.setViewportSize({width: 1440, height: 1100})
+  await expect.poll(() => page.locator('.primary-nav').getByRole('link', {name: '舰队', exact: true}).evaluate(element => element.previousElementSibling?.textContent)).toBe('统计')
+  await expect(page.locator('.task-nav-container #task-group-FleetManagement')).toHaveCount(0)
+  await page.locator('.task-nav-container').getByRole('button', {name: '工具', exact: true}).click()
+  await expect(page.locator('#task-group-Tool').getByRole('link', {name: '库存统计', exact: true})).toBeVisible()
+  await page.locator('#task-group-Tool').getByRole('link', {name: '舰船扫描', exact: true}).click()
+  const source = page.locator('.fleet-ledger')
+  await expect(page).toHaveURL(/task\/DockScan$/)
+  await expect(page.locator('.fleet-analysis').getByRole('tab')).toHaveCount(0)
   await expect(source.getByLabel('最低扫描等级')).toHaveValue('1')
   await expect(source.getByLabel('最高扫描等级')).toHaveValue('125')
   await expect(source.getByRole('button', {name: '扫描船坞', exact: true})).toBeVisible()
@@ -2174,6 +2253,11 @@ test('舰船数据四页直接导航，扫描控件只在扫描更新页', async
   await page.setViewportSize({width: 412, height: 950})
   expect(await page.evaluate(() => document.body.scrollWidth <= innerWidth)).toBe(true)
   await page.screenshot({path: test.info().outputPath('fleet-analysis-mobile.png'), fullPage: true, animations: 'disabled'})
+  // 显式选择扫描选项，使本用例同时验证配置在启动任务前提交。
+  await source.getByRole('checkbox', {name: '扫描基础属性', exact: true}).uncheck()
+  await source.getByRole('checkbox', {name: '扫描技能等级', exact: true}).uncheck()
+  await source.getByRole('checkbox', {name: '覆盖扫描', exact: true}).check()
+  await source.getByRole('checkbox', {name: '覆盖扫描', exact: true}).uncheck()
   await source.getByLabel('最低扫描等级').fill('90')
   await source.getByRole('button', {name: '扫描船坞', exact: true}).click()
   await expect.poll(() => tasks).toEqual(['DockScan'])

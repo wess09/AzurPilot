@@ -4,7 +4,7 @@ from unittest.mock import Mock
 
 import jsonschema
 
-import mcp_server_sse as mcp
+from module.mcp import server_sse as mcp
 from module.mcp.registry import LEGACY_REGISTRY, TOOL_REGISTRY, tool_definitions
 from module.mcp.tools import Tools
 

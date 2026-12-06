@@ -1,12 +1,12 @@
 /**
- * @fileoverview 舰队信息页：查看 FleetScan 扫描出的六支舰队编成，并提供扫描开关。
+ * @fileoverview 舰队信息页：查看 FleetScan 扫描出的六支水面舰队和两支潜艇舰队编成，并提供扫描开关。
  */
 
 import {LoadBoundary} from '../components/ui/load-boundary'
 import {Button} from '../components/ui/button'
 
 
-import {useCallback, useEffect, useRef, useState} from 'react'
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react'
 import {usePageRead} from '../app/usePageRead'
 import {Panel, PanelHeading} from '../components/ui/page'
 import {useParams} from 'react-router-dom'
@@ -14,13 +14,15 @@ import {Ship} from 'lucide-react'
 import {api} from '../api/client'
 import type {Config} from '../api/types'
 import {useApp, useConnection} from '../app/context'
-import {Switch} from '../components/official-ui/switch'
 import {Checkbox} from '../components/official-ui/checkbox'
 import {Label} from '../components/ui/label'
 import {editor} from '../config/editors'
 import {expectConfig, isConfigConflict} from '../config/expectConfig'
-import {Empty, ErrorBox, PageTitle} from '../components/ui'
+import {ErrorBox, PageTitle} from '../components/ui'
 import {LogPanel} from '../components/LogPanel'
+import {RemoteImage} from '../components/RemoteImage'
+import {emotionArtwork, shipCardArtwork, unknownShipPortrait} from '../fleet-tech/ship-card-art'
+import type {CatalogShip} from '../mind/types'
 
 /**
  * 舰队信息页：展示扫描结果并控制 FleetScan 任务。
@@ -42,6 +44,8 @@ export function FleetInfoPage() {
     : current.status === 'running' && !scanning ? ui('mind.scanRunning') : ''
 
   const load = useCallback(() => api.request('config.get', {instance}), [instance])
+  const loadCatalog = useCallback(() => api.request('mind.catalog', {instance}), [instance])
+  const catalog = usePageRead(instance, connection === 'ready', loadCatalog)
   const pollAfter = useCallback(() => scanning ? 3000 : 0, [scanning])
   const read = usePageRead(instance, connection === 'ready', load, pollAfter)
   const baseline = useRef<{key: string; value?: Config}>({key: instance})
@@ -79,40 +83,65 @@ export function FleetInfoPage() {
   }
 
   return <>
-    <PageTitle title={t('Task.FleetInfo.name')} actions={<>
-      <span className="flex items-center gap-3"><Checkbox id="fleet-update-emotion" checked={updateEmotion} disabled={!loaded || scanning || busy || !!reason} onCheckedChange={next => {setUpdateEmotion(next === true); setDirty(true)}}/><Label htmlFor="fleet-update-emotion">{ui('fleet.updateEmotion')}</Label></span>
-      <span>{t('Task.FleetScan.name')}</span><Switch checked={scanning} aria-label={t('Task.FleetScan.name')} disabled={!loaded || busy || !!reason} title={reason || undefined} onCheckedChange={() => void toggleScan()}/>
-    </>}/>
-    <p className="muted">{ui('rotation.duplicates')}</p>
-    {reason && <p className="muted" role="status">{reason}</p>}
-    {conflict && <p role="alert">{ui('edit.conflict')} <Button type="button" variant="outline" onClick={() => {setDirty(false); setConflict(false); read.reload()}}>{ui('edit.reloadDiscard')}</Button></p>}
-    <LoadBoundary ready={loaded} error={error || read.error} retry={read.reload}>{loaded && <FleetInfo value={value}/>}</LoadBoundary>
+    <PageTitle className="mt-2 mb-3" title={t('Task.FleetInfo.name')} actions={<div className="flex flex-wrap items-center gap-4">
+      <span className="flex items-center gap-2.5"><Checkbox id="fleet-update-emotion" checked={updateEmotion} disabled={!loaded || scanning || busy || !!reason} onCheckedChange={next => {setUpdateEmotion(next === true); setDirty(true)}}/><Label htmlFor="fleet-update-emotion">{ui('fleet.updateEmotion')}</Label></span>
+      <Button type="button" variant={scanning ? 'outline' : 'default'} disabled={!loaded || busy || !!reason} title={reason || undefined} onClick={() => void toggleScan()}>{scanning ? ui('mind.stop') : t('Task.FleetScan.name')}</Button>
+    </div>}/>
+    <p className="muted mb-4">{ui('rotation.duplicates')}</p>
+    {reason && <p className="muted mb-3" role="status">{reason}</p>}
+    {conflict && <p className="mb-3" role="alert">{ui('edit.conflict')} <Button type="button" variant="outline" onClick={() => {setDirty(false); setConflict(false); read.reload()}}>{ui('edit.reloadDiscard')}</Button></p>}
+    <LoadBoundary ready={loaded} error={error || read.error} retry={read.reload}>{loaded && <FleetInfo value={value} catalog={catalog.data?.ships}/>}</LoadBoundary>
     {scanning && <Panel><h2>{ui('monitor.logs')}</h2><LogPanel/></Panel>}
   </>
 }
 
 /**
- * 渲染扫描结果：六支舰队各分先锋、主力、潜艇三列。
+ * 渲染扫描结果：六支水面舰队显示先锋和主力，两支潜艇舰队单独展示。
  *
  * value 是后端原始结果，可能是对象或 JSON 字符串；解析失败整体显示错误框。
  * 舰位与心情超出合法范围时按「未知」显示，不猜测异常值。
  */
-export function FleetInfo({value}: {value: unknown}) {
-  const {ui} = useApp()
-  if (!value || (typeof value === 'object' && !Object.keys(value).length)) return <Empty icon={<Ship size={32}/>} title={ui('fleet.emptyTitle')}>{ui('fleet.emptyHint')}</Empty>
-  let fleets: Record<string, Record<string, Array<{name: string; level?: number; emotion?: number | null; slot?: number} | string>>>
-  try {fleets = typeof value === 'string' ? JSON.parse(value) : value} catch {return <ErrorBox message={ui('fleet.invalid')}/>}
-  const columns = {vanguard: ui('fleet.vanguard'), main: ui('fleet.main'), submarine: ui('fleet.submarine')}
-  return <div className="fleet-grid">{[1, 2, 3, 4, 5, 6].map(fleet => <Panel key={fleet}><PanelHeading title={ui('fleet.title', {number: fleet})} actions={<Ship size={18}/>}/>{Object.entries(columns).map(([key, label]) => <div className="fleet-column" key={key}><h3>{label}</h3>{fleets[key]?.[fleet]?.length ? fleets[key][fleet].map((ship, index) => <div key={index}>
-    <span>{(() => {
-      const slot = typeof ship === 'string' ? undefined : ship.slot
-      if (slot === undefined || !Number.isInteger(slot) || slot < 1 || slot > 6) return ''
-      return `${ui('fleet.slot', {number: slot})} · `
-    })()}{typeof ship === 'string' ? ship : ship.name || ui('fleet.unknown')}</span>
-    <small>{typeof ship !== 'string' && ship.level ? `Lv.${ship.level} · ` : ''}{ui('fleet.emotion', {value: (() => {
-      const emotion = typeof ship === 'string' ? undefined : ship.emotion
-      if (emotion == null || !Number.isInteger(emotion) || emotion < 0 || emotion > 150) return ui('fleet.unknown')
-      return emotion
-    })()})}</small>
-  </div>) : <p>{ui('fleet.noRecord')}</p>}</div>)}</Panel>)}</div>
+type FleetShip = {name: string; level?: number; emotion?: number | null; slot?: number; group_type?: number}
+
+export function FleetInfo({value, catalog = []}: {value: unknown; catalog?: CatalogShip[]}) {
+  const {ui, language} = useApp()
+  const shipsByName = useMemo(() => {
+    const index = new Map<string, CatalogShip>()
+    for (const ship of catalog) {
+      for (const name of [ship.name, ship.raw_name, ...Object.values(ship.names ?? {})]) {
+        if (name) index.set(name, ship)
+      }
+    }
+    return index
+  }, [catalog])
+  let fleets: Record<string, Record<string, Array<FleetShip | string>>>
+  try {fleets = (typeof value === 'string' && value ? JSON.parse(value) : value) || {}} catch {return <ErrorBox message={ui('fleet.invalid')}/>}
+  const groups = [
+    {id: 'surface', label: ui('fleet.surface'), fleets: [1, 2, 3, 4, 5, 6], columns: {vanguard: ui('fleet.vanguard'), main: ui('fleet.main')}},
+    {id: 'submarine', label: ui('fleet.submarine'), fleets: [1, 2], columns: {submarine: ui('fleet.submarine')}},
+  ]
+  return <div className="fleet-info-groups">{groups.map(group => <section className="fleet-info-group" key={group.id} aria-label={group.label}><h2>{group.label}</h2><div className="fleet-grid">{group.fleets.map(fleet => <Panel key={fleet}><PanelHeading title={ui('fleet.title', {number: fleet})} actions={<Ship size={18}/>}/>{Object.entries(group.columns).map(([key, label]) => <div className="fleet-column" key={key}><h3>{label}</h3><div className="fleet-member-grid">{fleets[key]?.[fleet]?.length ? fleets[key][fleet].map((ship, index) => {
+    const name = typeof ship === 'string' ? ship : ship.name || ui('fleet.unknown')
+    const info = shipsByName.get(name)
+    const slot = typeof ship === 'string' ? undefined : ship.slot
+    const position = slot != null && Number.isInteger(slot) && slot >= 1 && slot <= 6 ? ui('fleet.slot', {number: slot}) : ''
+    const emotion = typeof ship === 'string' ? undefined : ship.emotion
+    const emotionIcon = emotionArtwork(emotion)
+    const morale = emotionIcon ? emotionIcon.value : ui('fleet.unknown')
+    const level = typeof ship === 'string' ? undefined : ship.level
+    const group = typeof ship === 'string' ? info?.group_type : ship.group_type ?? info?.group_type
+    const artwork = shipCardArtwork(group, !!info?.base_name && info.name !== info.base_name, info?.rarity ?? '', info?.nationality, undefined, language)
+    return <article className="fleet-member-card" key={index} aria-label={position ? `${position} · ${name}` : name} data-rarity={info?.rarity}>
+      <div className="fleet-member-art" style={{backgroundImage: `url("${artwork.background}")`}}>
+        <RemoteImage src={artwork.portrait} fallbackSrc={unknownShipPortrait} alt={name} loading="lazy" decoding="async" width={184} height={256} frameClassName="fleet-member-image"/>
+        {position && <span className="fleet-member-position">{position}</span>}
+        <span className="fleet-member-emotion" aria-label={ui('fleet.emotion', {value: morale})} title={ui('fleet.emotion', {value: morale})}>
+          {emotionIcon && <img className="fleet-member-emotion-icon" src={emotionIcon.src} alt="" aria-hidden="true" width={22} height={22}/>}
+          <span className="fleet-member-emotion-value">{morale}</span>
+        </span>
+        {level != null && <div className="fleet-member-art-footer"><span className="fleet-member-level"><small>Lv.</small>{level}</span></div>}
+      </div>
+      <div className="fleet-member-body"><h4 title={name}>{name}</h4></div>
+    </article>
+  }) : [1, 2, 3].map(position => <article className="fleet-member-card fleet-empty-slot" key={position} aria-label={ui('fleet.slot', {number: key === 'vanguard' ? position + 3 : position})}><div className="fleet-member-art"><Ship size={28} aria-hidden="true"/></div><div className="fleet-member-body"><h4>{ui('fleet.slot', {number: key === 'vanguard' ? position + 3 : position})}</h4><small>—</small></div></article>)}</div></div>)}</Panel>)}</div></section>)}</div>
 }

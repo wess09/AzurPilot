@@ -20,6 +20,8 @@ test.beforeEach(async ({page}) => {
 })
 
 test('scan page exports the latest ship JSON without accepting pending changes', async ({page}, info) => {
+  // Exercise the download fallback without opening a native save dialog in headless Chromium.
+  await page.addInitScript(() => Object.defineProperty(window, 'showSaveFilePicker', {value: undefined, configurable: true}))
   const instance = `export-${info.testId.replace(/[^a-z0-9]/gi, '').slice(-12)}-${info.retry}`
   await page.goto('/'); await rpc(page, 'instances.create', {name: instance}); await page.goto('about:blank')
   const latest: DockReport = {instance, revision: 'latest', updated_at: '2026-11-03T12:00:00',
@@ -63,7 +65,7 @@ test('scan page exports the latest ship JSON without accepting pending changes',
   await page.screenshot({path: info.outputPath('ship-json-export.png'), fullPage: true})
 })
 
-test('four flat pages preserve per-copy edits and never start a scan on navigation', async ({page}, info) => {
+test('three data tabs and the scan task preserve per-copy edits without scanning on navigation', async ({page}, info) => {
   const instance = `four-${info.testId.replace(/[^a-z0-9]/gi, '').slice(-12)}-${info.retry}`
   const methods: string[] = []
   page.on('websocket', socket => socket.on('framesent', ({payload}) => {const request = JSON.parse(String(payload)); if (request.type === 'request') methods.push(request.method)}))
@@ -78,7 +80,7 @@ test('four flat pages preserve per-copy edits and never start a scan on navigati
   // 测试数据经由外部 socket 写入，重载页面让应用重新拉取实例列表。
   await page.goto('about:blank')
   await page.goto(`/#/i/${instance}/task/FleetAnalysis?tab=data&ship=${second.id}`)
-  await expect(page.locator('.fleet-analysis').getByRole('tab')).toHaveCount(4)
+  await expect(page.locator('.fleet-analysis').getByRole('tab')).toHaveCount(3)
   await expect(page.locator(`#ledger-ship-${second.id}`)).toHaveClass(/ledger-highlight/)
   await expect(page.getByLabel(`等级 · 杜威 #${second.id}`, {exact: true})).toHaveValue('100')
   await expect(page.getByRole('button', {name: '保存', exact: true})).toHaveCount(1)
@@ -100,7 +102,7 @@ test('four flat pages preserve per-copy edits and never start a scan on navigati
     await expect(page.locator('input[type=file]')).toHaveCount(0)
     await expect(page.getByRole('tabpanel')).toHaveCount(1)
   }
-  await page.getByRole('tab', {name: '扫描更新', exact: true}).click()
+  await page.goto(page.url().replace(/task\/FleetAnalysis.*$/, 'task/DockScan'))
   await expect(page.getByRole('button', {name: '扫描船坞', exact: true})).toBeVisible()
   expect(methods.slice(navigationStart).filter(method => ['tasks.run', 'dock.importLegacy', 'dock.patch', 'dock.review', 'fleetTech.patch', 'fleetTech.mergeShips'].includes(method))).toEqual([])
 })
@@ -131,7 +133,7 @@ test('safe batch excludes removals and unresolved duplicates', async ({page}, in
   })
   await page.goto(`/#/i/${instance}/task/FleetAnalysis?tab=data`)
   await expect(page.getByRole('button', {name: '接受 remove', exact: true})).toHaveCount(0)
-  await page.getByRole('tab', {name: '扫描更新', exact: true}).click()
+  await page.goto(page.url().replace(/task\/FleetAnalysis.*$/, 'task/DockScan'))
   await expect(page.getByRole('button', {name: '接受 resolve', exact: true})).toBeDisabled()
   await page.getByRole('button', {name: /确认无歧义的新增和更新/}).click()
   await expect(page.getByRole('button', {name: /确认无歧义的新增和更新/})).toHaveCount(0)
@@ -162,7 +164,7 @@ test('unique view and page choices persist while data only refreshes on request'
   ]})
   expect(saved.ships[0]!.full_star).toBe(true)
   await page.goto('about:blank'); await page.goto(`/#/i/${instance}/task/FleetAnalysis?tab=data`)
-  await expect(page.locator('.fleet-analysis').getByRole('tab')).toHaveText(['舰队科技', '养成计算', '扫描更新', '我的舰船'])
+  await expect(page.locator('.fleet-analysis').getByRole('tab')).toHaveText(['舰队科技', '养成计算', '我的舰船'])
   await expect(page.locator('.fleet-ledger tbody tr')).toHaveCount(3)
   await page.getByRole('button', {name: '去重后舰船', exact: true}).click()
   await expect(page.locator('.fleet-ledger tbody tr')).toHaveCount(2)
@@ -186,15 +188,16 @@ test('unique view and page choices persist while data only refreshes on request'
   await page.waitForTimeout(11000)
   await expect(page.getByLabel(`等级 · 杜威 #${saved.ships[1]!.id}`, {exact: true})).toHaveValue('110')
   expect(reports).toHaveLength(0)
-  await page.getByRole('button', {name: '重新载入', exact: true}).click()
+  await page.reload()
   await expect(page.getByLabel(`等级 · 杜威 #${saved.ships[1]!.id}`, {exact: true})).toHaveValue('121')
   expect(reports).toHaveLength(1)
   await page.getByRole('tab', {name: '舰队科技', exact: true}).click()
   await expect(page.getByRole('tabpanel', {name: '舰队科技', exact: true}).locator('.ft-search input')).toHaveValue('卡辛')
-  await page.getByRole('tab', {name: '扫描更新', exact: true}).click()
+  await page.goto(page.url().replace(/task\/FleetAnalysis.*$/, 'task/DockScan'))
   await page.getByLabel('最低扫描等级', {exact: true}).fill('70')
   await page.goto(`/#/i/${instance}/task/FleetAnalysis`)
-  await expect(page.getByRole('tab', {name: '扫描更新', exact: true})).toHaveAttribute('aria-selected', 'true')
+  await page.goto(`/#/i/${instance}/task/DockScan`)
+  await expect(page.getByRole('heading', {name: '舰船扫描', exact: true})).toBeVisible()
   await expect(page.getByLabel('最低扫描等级', {exact: true})).toHaveValue('70')
 })
 

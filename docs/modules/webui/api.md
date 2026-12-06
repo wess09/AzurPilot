@@ -24,7 +24,7 @@ Quick Tunnel 配对新增 `remote.pair.create`、`remote.pair.status`、`remote.
 
 模块本身刻意做成**薄适配层**：它不做游戏业务，只做「协议收发 + 参数校验 + 编排」。真正的业务要么委托给 `module/runtime/`（进程管理、更新器、部署设置），要么委托给 `module/config/transaction` 的跨进程事务与 `module/statistics/` 的统计数据源。这使 API 层可以在测试中用临时配置目录 + 关闭真实进程生命周期的方式完整运行（`create_app` 的测试参数），而不接触任何设备。
 
-与独立 MCP 服务的关系是**宿主与挂载件**：`create_app(mount_mcp=True)` 时把 MCP SSE 应用以 `Mount('/mcp')` 挂进来，两者共享同一份 `ConfigService`/`RuntimeService` 对象和同一个访问密码，关闭时先等 MCP 在途操作结束再回收共享运行时。独立运行的 MCP（`mcp_server_sse.py`，见 [MCP SSE 服务器](../entry/mcp-server.md)）则自己管理生命周期。
+与独立 MCP 服务的关系是**宿主与挂载件**：`create_app(mount_mcp=True)` 时把 MCP SSE 应用以 `Mount('/mcp')` 挂进来，两者共享同一份 `ConfigService`/`RuntimeService` 对象和同一个访问密码，关闭时先等 MCP 在途操作结束再回收共享运行时。独立运行的 MCP（`module/mcp/server_sse.py`，见 [MCP SSE 服务器](../entry/mcp-server.md)）则自己管理生命周期。
 
 ## 2. 模块职责
 
@@ -47,7 +47,7 @@ Quick Tunnel 配对新增 `remote.pair.create`、`remote.pair.status`、`remote.
 - 更新的实际执行（git 操作、等待实例退出、重启）：`module/runtime/updater.py`，`update_service.py` 只是它的 WebUI 门面。
 - 游戏配置的语义与迁移：`module/config/`；API 只按 `args.json` 的字段定义做校验与读写。
 - 前端页面逻辑与连接管理（重连、心跳、登录记忆）：`frontend/`（见 [前端](frontend.md)）。
-- MCP 协议实现：`mcp_server_sse.py` 挂载时复用本模块的服务对象，但协议自洽。
+- MCP 协议实现：`module/mcp/server_sse.py` 挂载时复用本模块的服务对象，但协议自洽。
 
 ## 3. 模块位置
 
