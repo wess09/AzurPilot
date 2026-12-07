@@ -3,6 +3,11 @@
 # --------------------
 
 # ==================== Alas ====================
+PhoneMaa:
+  Scheduler:
+    Enable: false
+    SuccessInterval: 1440
+    FailureInterval: 120
 OpsiExploreCleanup:
   Scheduler:
     Enable: false

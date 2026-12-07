@@ -58,6 +58,10 @@
       "name": "重啟設定",
       "help": ""
     },
+    "PhoneMaa": {
+      "name": "手機 Maa 任務",
+      "help": "同機執行 Maa 專案，需要支援交接協定的兩端 APK；預設停用。"
+    },
     "Main": {
       "name": "主線圖-1",
       "help": "啟用此任務需解鎖至少四支艦隊編隊，可啟用「跳過編隊檢測」暫時滿足需求。"
@@ -1620,6 +1624,20 @@
       "help": "",
       "retire_all": "退役全部",
       "retire_10": "退役10艘"
+    }
+  },
+  "PhoneMaa": {
+    "_info": {
+      "name": "手機 Maa 交接",
+      "help": "先釋放 AP 截圖與輸入；未確認 Maa 釋放資源時停止排程，不搶占。"
+    },
+    "Registry": {
+      "name": "專案登錄表",
+      "help": "登錄表 JSON 路徑；自訂檔案建議放在 config/phone_maa.json。"
+    },
+    "Project": {
+      "name": "專案 ID",
+      "help": "必須對應登錄表中已啟用的 id。新增專案只需條目與圖示，不需適配程式碼。"
     }
   },
   "Campaign": {

@@ -57,22 +57,23 @@ class AzurPilotAndroid:
         sock.settimeout(60)
         return sock
 
-    def _azurpilot_android_call(self, payload: dict, frame: bytes = None) -> dict:
+    def _azurpilot_android_call(self, payload: dict, frame: bytes = None, *, retry=True) -> dict:
         """发送一条请求（可随附一帧二进制），返回响应字典。
 
-        连接错误时自动重连并重试一次。
+        默认连接错误时重试一次；交接调用可关闭重放，避免重复启动外部任务。
 
         Args:
             payload: JSON 请求体字典。
             frame: 随附的二进制数据帧，默认为 None。
+            retry: 是否在断线后重放一次；外部交接调用必须关闭。
 
         Returns:
             dict: 代理返回的响应字典。
         """
         with self._azurpilot_android_lock:
-            return self._azurpilot_android_call_locked(payload, frame)
+            return self._azurpilot_android_call_locked(payload, frame, retry=retry)
 
-    def _azurpilot_android_call_locked(self, payload: dict, frame: bytes = None) -> dict:
+    def _azurpilot_android_call_locked(self, payload: dict, frame: bytes = None, *, retry=True) -> dict:
         """在互斥锁保护下执行代理请求调用。
 
         Args:
@@ -90,7 +91,7 @@ class AzurPilotAndroid:
         payload['id'] = AzurPilotAndroid._azurpilot_android_req_id
 
         last_error = None
-        for _ in range(2):
+        for _ in range(2 if retry else 1):
             try:
                 sock = AzurPilotAndroid._azurpilot_android_sock
                 if sock is None:

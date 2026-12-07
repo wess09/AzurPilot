@@ -58,6 +58,10 @@
       "name": "Restart settings",
       "help": ""
     },
+    "PhoneMaa": {
+      "name": "Phone Maa task",
+      "help": "Run a Maa project on this phone. Both APKs must support the handoff protocol. Disabled by default."
+    },
     "Main": {
       "name": "Main Campaign-1",
       "help": "This task requires at least four unlocked fleet formations. Enable \"Skip formation check\" to satisfy the requirement temporarily."
@@ -1620,6 +1624,20 @@
       "help": "",
       "retire_all": "Retire all",
       "retire_10": "Retire 10"
+    }
+  },
+  "PhoneMaa": {
+    "_info": {
+      "name": "Phone Maa handoff",
+      "help": "Release AP capture/input first. Stop scheduling if Maa resource teardown is unconfirmed."
+    },
+    "Registry": {
+      "name": "Project registry",
+      "help": "Registry JSON path. Keep custom registries in config/phone_maa.json."
+    },
+    "Project": {
+      "name": "Project ID",
+      "help": "An enabled registry id. Adding a project requires its registry entry and icon, not adapter code."
     }
   },
   "Campaign": {
