@@ -13,6 +13,7 @@ import yaml
 
 import module.config.server as server_config
 from module.config.utils import SERVER_TO_TIMEZONE, server_time_offset
+from module.llm import client_headers
 from module.logger import logger
 from module.statistics.daily_summary_store import (
     DailySummaryStore,
@@ -491,6 +492,7 @@ class DailySummaryService:
                 client = OpenAI(
                     api_key=request['llm_api_key'],
                     base_url=request['llm_api_base'],
+                    default_headers=client_headers(request['llm_api_base']),
                 )
                 response = client.chat.completions.create(
                     model=request['llm_model'],

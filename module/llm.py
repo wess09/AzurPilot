@@ -19,6 +19,7 @@
 import hashlib
 import os
 import traceback
+import uuid
 
 from module.logger import logger
 
@@ -26,6 +27,28 @@ from module.logger import logger
 _analyzed_errors_cache = {}
 LLM_CONFIG_WARNING = 'LLM 错误分析不可用，请检查 LLM 配置、API Key、API Base、模型名称以及账户余额。'
 LLM_EMPTY_RESULT_WARNING = 'LLM API 返回了空结果，请检查模型服务配置、模型名称或账户余额。'
+
+# OpenCode Go 要求客户端声明自身身份，并用稳定的会话头做路由，
+# 否则返回 400 MissingSessionID。
+OPENCODE_API_HOST = 'opencode.ai'
+OPENCODE_HEADERS = {
+    'User-Agent': 'azurpilot/1.0',
+    'x-opencode-session': uuid.uuid4().hex,
+}
+
+
+def client_headers(api_base):
+    """按 API 服务商返回客户端默认请求头。
+
+    Args:
+        api_base (str): 配置的 API Base。
+
+    Returns:
+        dict: 传给 OpenAI 客户端的 `default_headers`，无额外要求时为空。
+    """
+    if OPENCODE_API_HOST in (api_base or ''):
+        return OPENCODE_HEADERS
+    return {}
 
 
 def _get_analysis_from_response(response):
@@ -127,7 +150,11 @@ def analyze_exception(config, e):
 
 请直接提供建议（中文）。
 """
-        client = OpenAI(api_key=api_key, base_url=api_base)
+        client = OpenAI(
+            api_key=api_key,
+            base_url=api_base,
+            default_headers=client_headers(api_base),
+        )
         response = client.chat.completions.create(
             model=model,
             messages=[
