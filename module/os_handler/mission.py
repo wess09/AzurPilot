@@ -32,6 +32,8 @@ class MissionHandler(GlobeOperation, ZoneManager):
 
     _os_mission_submitted = False
     _os_mission_index = 0
+    # 点击「查看」后仍停在任务列表的次数上限（按钮间隔 2 秒，至少约 6 秒仍未离开列表才判定该委托不可前往）
+    MISSION_CHECKOUT_MAX_CLICKS = 4
 
     @cached_property
     def _os_mission_checkout_template(self):
@@ -302,6 +304,7 @@ class MissionHandler(GlobeOperation, ZoneManager):
             return False
 
         logger.info('[大世界处理-任务] 接取大世界任务')
+        checkout_clicks = 0
         for _ in self.loop():
             # 结束
             if self.is_zone_pinned():
@@ -335,7 +338,23 @@ class MissionHandler(GlobeOperation, ZoneManager):
             # 保留海域中断自律后的结算弹窗也会延迟到这一步才弹出，先点掉
             if self.appear_then_click(AUTO_SEARCH_REWARD, offset=(50, 50), interval=3):
                 continue
+            if (checkout_clicks >= self.MISSION_CHECKOUT_MAX_CLICKS and self.is_in_os_mission()
+                    and self.match_template_color(MISSION_CHECKOUT, offset=checkout_offset, similarity=0.78)):
+                # 多次点击「查看」后仍停在任务列表：该委托没有可前往的海域（如 EN「Naval Exercise」演习委托），
+                # 继续等待只会卡死重启。每日委托按「不可前往」跳过；其他任务改选下一条，没有则退出列表。
+                logger.warning('[大世界处理-任务] 点击查看后仍停留在任务列表，该委托没有可前往的海域，跳过')
+                if skip_unavailable:
+                    return 'mission_zone_unavailable'
+                checkout_offset = self._os_find_checkout_offset_skip_monthly_boss(
+                    area_offset(checkout_offset, (0, 110)))
+                if checkout_offset is None:
+                    logger.info('[大世界处理-任务] 没有更多可前往海域的大世界任务')
+                    self.os_mission_quit()
+                    return False
+                checkout_clicks = 0
+                continue
             if self.appear_then_click(MISSION_CHECKOUT, offset=checkout_offset, interval=2, similarity=0.78):
+                checkout_clicks += 1
                 continue
             if self.handle_popup_confirm('OS_MISSION_CHECKOUT'):
                 # 弹窗：退出当前海域后潜艇将撤退
