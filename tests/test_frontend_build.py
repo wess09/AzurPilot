@@ -39,16 +39,6 @@ class FrontendBuildTests(unittest.TestCase):
                 ensure_frontend(directory)
                 command.assert_not_called()
 
-    def test_android_missing_artifact_uses_prebuilt_dist(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            with patch.dict(os.environ, {'AZURPILOT_ANDROID': '1'}), patch(
-                'deploy.frontend.npm_command'
-            ) as command, patch('deploy.frontend._android_fetch_dist') as fetch:
-                ensure_frontend(root)
-                command.assert_not_called()
-                fetch.assert_called_once_with(root / 'frontend', root)
-
     @unittest.skipUnless(os.name == 'nt', '仅验证 Windows 的 npm 启动方式')
     def test_windows_launches_npm_javascript_with_node(self):
         with patch('deploy.frontend.os.name', 'nt'), patch(

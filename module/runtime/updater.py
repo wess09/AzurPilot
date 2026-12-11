@@ -6,6 +6,7 @@ Web界面更新管理器。
 """
 
 import datetime
+import json
 import os
 import subprocess
 import threading
@@ -14,7 +15,7 @@ from typing import Generator, List, Tuple
 
 import requests
 from deploy.atomic import atomic_write
-from deploy.config import ExecutionError
+from deploy.config import ErrorCodes, ExecutionError
 from deploy.utils import DEPLOY_CONFIG
 from module.base.retry import retry
 from module.logger import logger
@@ -307,7 +308,9 @@ class Updater(DeployConfig, RuntimeGitManager):
 
     def check_update(self):
         """触发更新检查线程。"""
-        # Android 运行时没有 .git，源码、前端和兼容清单由宿主整包切换。
+        # 安卓宿主编排更新（WS updater + 自带自动热更开关），运行时自身不再定时轮询，
+        # 避免宿主与运行时两套更新调度相互抢占。
+        # The Android host orchestrates updates, so the runtime must not self-poll.
         if os.environ.get('AZURPILOT_ANDROID') == '1':
             self.state = 0
             return
@@ -344,7 +347,56 @@ class Updater(DeployConfig, RuntimeGitManager):
     @retry(ExecutionError, tries=3, delay=5, logger=None)
     def git_install(self):
         """执行 Git 源码拉取与安装，失败自动重试。"""
+        if os.environ.get('AZURPILOT_ANDROID') == '1':
+            return self._android_git_install()
         return super().git_install()
+
+    def _android_git_install(self):
+        """安卓镜像以浅克隆 + 分离 HEAD 落地，无法走通用 pull 流程。
+
+        优先 Mirror 酱 Git Pack，其次国内镜像源逐个浅拉取并硬重置到目标提交；
+        与本机内置 Node.js 的前端本地编译配套，不再依赖预构建 dist。
+
+        The Android image is a shallow, detached-HEAD checkout, so the generic
+        pull/ff-only path cannot apply. Try MirrorChyan, then shallow-fetch each
+        domestic mirror and hard-reset onto the target commit.
+        """
+        if self.MirrorChyan:
+            client = self.mirrorchyan_client
+            try:
+                if client.update():
+                    return True
+            finally:
+                client.close()
+            logger.warning('MirrorChyan update failed, falling back to Git')
+
+        from deploy.config import GIT_OVER_CDN_FALLBACK_REPOSITORIES
+
+        sources = []
+        if self.GitOverCdn:
+            sources.extend(GIT_OVER_CDN_FALLBACK_REPOSITORIES)
+        if self.Repository not in sources:
+            sources.append(self.Repository)
+        failures = []
+        for repo in sources:
+            try:
+                self._android_shallow_reset(repo, self.Branch)
+                return True
+            except ExecutionError as error:
+                failures.append(f'{repo}: {error}')
+                logger.warning(f'Android shallow update from {repo} failed, trying next source')
+        raise ExecutionError(
+            ErrorCodes.COMMAND_FAILED,
+            'All Android update sources failed: ' + '; '.join(failures),
+        )
+
+    def _android_shallow_reset(self, repo, branch):
+        """从单个源浅拉取目标分支并硬重置到 FETCH_HEAD（保留用户配置等未跟踪文件）。"""
+        git = f'"{self.git}" -c http.userAgent={self.git_user_agent()}'
+        if not self.execute(f'{git} remote set-url origin {repo}', allow_failure=True):
+            self.execute(f'{git} remote add origin {repo}', allow_failure=True)
+        self.execute(f'{git} fetch --depth 1 origin {branch}')
+        self.execute(f'{git} reset --hard FETCH_HEAD')
 
     def update(self):
         """执行实际的代码拉取与更新。
@@ -366,7 +418,45 @@ class Updater(DeployConfig, RuntimeGitManager):
                 level=50,
             )
             return False
+        # 安卓运行时源码已切换到新提交，但内置 Node.js 需在本地重新编译前端并改写
+        # BUILD_MANIFEST，宿主据此判定已安装版本。桌面端由部署流程自行处理，不受影响。
+        # Android rebuilds frontend with bundled Node.js and rewrites BUILD_MANIFEST here.
+        if os.environ.get('AZURPILOT_ANDROID') == '1':
+            try:
+                self._android_sync_assets()
+            except Exception as exc:
+                logger.exception_context(
+                    title='安卓前端/清单同步失败',
+                    exc=exc,
+                    impact='源码已更新但前端或清单未就绪，下次启动将尝试重建前端。',
+                    action='检查内置 Node.js/npm 与 frontend 目录后重试。',
+                    level=50,
+                )
+                return False
         return True
+
+    def _android_sync_assets(self):
+        """在安卓运行时本地重建前端并改写 BUILD_MANIFEST 的版本字段。"""
+        import hashlib
+        from pathlib import Path
+
+        from deploy import frontend as frontend_deploy
+
+        root = Path(__file__).resolve().parents[2]
+        frontend_deploy.ensure_frontend()
+        head = subprocess.run(
+            [self.git, 'rev-parse', 'HEAD'], cwd=root, capture_output=True,
+            text=True, encoding='utf-8', errors='replace', timeout=30,
+        ).stdout.strip()
+        manifest = frontend_deploy.android_manifest(root)
+        sha = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()
+        manifest['azurpilot_commit'] = head
+        manifest['frontend_sha256'] = sha(root / 'frontend' / 'dist' / 'index.html')
+        manifest['uv_lock_sha256'] = sha(root / 'uv.lock')
+        manifest['built_at_utc'] = datetime.datetime.now(datetime.timezone.utc).isoformat()
+        (root / 'BUILD_MANIFEST').write_text(
+            json.dumps(manifest, indent=2) + '\n', encoding='utf-8')
+        logger.info(f'[WebUI-更新] 安卓前端已重建，清单指向 {head[:12]}')
 
     def run_update(self) -> bool:
         """获取更新锁并启动安全的完整更新流程。
