@@ -145,12 +145,60 @@ class UpdateService:
                 是否正忙等状态字典。
         """
         if self.android:
+            # 安卓以 BUILD_MANIFEST 记录的提交为已安装版本：Mirror 酱渠道直接问 Mirror 酱
+            # 是否有新包，其余渠道用 ls-remote 直取上游头（浅历史下不依赖本地追踪分支）。
             manifest = self.android_manifest()
-            commit = manifest.get('azurpilot_commit')
-            return {'state': 'android', 'localHead': commit, 'upstreamHead': commit,
-                    'branch': 'dev', 'ahead': 0, 'behind': 0, 'available': False,
-                    'busy': False, 'error': '', 'canApply': False, 'canCancel': False,
-                    'shaMismatch': False, 'managedByAndroid': True}
+            local = manifest.get('azurpilot_commit')
+            from module.runtime.setting import State
+            state = self.updater.state
+            is_mirrorchyan = bool(getattr(self.updater, 'MirrorChyan', False))
+            busy = self.operation is not None or state not in (0, 1, 'failed', 'finish') \
+                or getattr(self.updater, '_force_update_checking', False)
+            base = {'localHead': local, 'branch': self.updater.Branch, 'ahead': 0, 'behind': 0,
+                    'error': self.error, 'shaMismatch': False,
+                    'mirrorChyanEnabled': is_mirrorchyan,
+                    'mirrorChyanConfigured': bool(getattr(self.updater, 'MirrorChyanCdk', None)),
+                    'managedByAndroid': False}
+            if busy:
+                # 更新进行中：跳过远端探测，避免每 3 秒重复打 Mirror 酱 / 镜像接口。
+                # Skip remote probes while busy so polling does not hammer the APIs.
+                return {**base, 'state': 'busy', 'upstreamHead': None, 'available': False,
+                        'busy': True, 'canApply': False, 'canCancel': state in ('start', 'wait')}
+            upstream = None
+            available = False
+            if is_mirrorchyan:
+                # 优先问 Mirror 酱 Git Pack；接口不可用（或未配置 CDK）时退化为直接比对
+                # 远端头（部署配置已把 Repository 解析为真实镜像地址，而非 git://哨兵）。
+                verdict = 'failed'
+                try:
+                    client = self.updater.mirrorchyan_client
+                    try:
+                        verdict = client.get_status()
+                    finally:
+                        client.close()
+                except Exception:
+                    verdict = 'failed'
+                if verdict in ('behind', 'uptodate'):
+                    available = verdict == 'behind'
+                else:
+                    try:
+                        out = self.git('ls-remote', self.updater.Repository, self.updater.Branch, optional=True)
+                        upstream = out.split()[0] if out else None
+                    except ApiError:
+                        upstream = None
+                    available = bool(local and upstream and local != upstream)
+            else:
+                try:
+                    out = self.git('ls-remote', self.updater.Repository, self.updater.Branch, optional=True)
+                    upstream = out.split()[0] if out else None
+                except ApiError:
+                    upstream = None
+                available = bool(local and upstream and local != upstream)
+            return {**base, 'state': 'idle', 'upstreamHead': upstream,
+                    'available': available, 'busy': False,
+                    'canApply': bool(available and State.restart_event is not None
+                                     and State.dependency_sync_event is not None),
+                    'canCancel': False}
         local, upstream = self.heads()
         ahead = behind = 0
         if local and upstream:
@@ -229,11 +277,9 @@ class UpdateService:
             dict: 包含 accepted: True 的确认字典。
 
         Raises:
-            ApiError: Android 环境不支持更新、更新器正忙 (UPDATE_BUSY)、
+            ApiError: 更新器正忙 (UPDATE_BUSY)、
                 当前状态不可更新 (UPDATE_UNAVAILABLE) 或无法启动线程 (UPDATE_FAILED)。
         """
-        if self.android:
-            raise ApiError('UPDATE_MANAGED_BY_ANDROID', 'Android 版由宿主在启动时执行整包更新')
         with self.lock:
             status = self.status()
             if status['busy']:
@@ -294,10 +340,8 @@ class UpdateService:
             dict: 包含 accepted: True 的确认字典。
 
         Raises:
-            ApiError: Android 环境不支持更新或当前阶段无法取消 (UPDATE_UNAVAILABLE)。
+            ApiError: 当前阶段无法取消 (UPDATE_UNAVAILABLE)。
         """
-        if self.android:
-            raise ApiError('UPDATE_MANAGED_BY_ANDROID', 'Android 版由宿主在启动时执行整包更新')
         if self.updater.state not in ('start', 'wait'):
             raise ApiError('UPDATE_UNAVAILABLE', '当前更新阶段无法取消')
         self.updater.cancel()
