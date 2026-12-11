@@ -1,4 +1,5 @@
 import os
+import sys
 
 from PIL import Image
 from tqdm import tqdm
@@ -7,82 +8,59 @@ import module.config.server as server
 
 server.server = 'cn'  # 无需修改，用于避免服务器配置未初始化的异常。
 
-from module.base.base import ModuleBase
 from module.base.utils import *
 from module.config.config import AzurLaneConfig
+from module.device.device import Device
+from module.map_detection.os_grid import OSGrid
 from module.map_detection.view import View
+from module.os.config import OSConfig
 
-
-class Config:
-    """透视与网格峰值检测参数配置类。"""
-    INTERNAL_LINES_FIND_PEAKS_PARAMETERS = {
-        'height': (80, 255 - 17),
-        'width': (0.9, 10),
-        'prominence': 10,
-        'distance': 35,
-    }
-    EDGE_LINES_FIND_PEAKS_PARAMETERS = {
-        'height': (255 - 17, 255),
-        'prominence': 10,
-        'distance': 50,
-        'wlen': 1000
-    }
-    HOMO_EDGE_COLOR_RANGE = (0, 17)
-
-
-"""
-使用说明：
-    - 进入游戏战役地图并定位塞壬精英。
-    - 手动确认该塞壬在当前局部地图视野中对应的网格节点坐标（例如 E6）。
-    - 首先运行 relative_record.py，连续截取足够数量的帧序列图片。
-    - 然后运行 relative_record_gif2.py，根据帧序列自动生成 GIF 动态模板文件。
-    - 在 <FOLDER>/<NAME>_gif 目录中挑选最佳模板，理想模板应满足：
-        不包含塞壬面部，仅包含躯干/舰装特征；
-        背景尽量不包含海面波纹；
-        在保证特征的前提下帧数尽可能少。
-    - 将选中的模板复制到 assets/<server>/template 目录并运行 button_extract.py。
-    - 在战役地图配置中引用新模板，例如：
-        MAP_HAS_SIREN = True
-        MAP_SIREN_TEMPLATE = ['U73', 'U81']
-
-参数说明：
-    CONFIG: 加载的 Alas 实例配置名。
-    FOLDER: 截图保存根目录。
-    NAME: 塞壬模板名称，图片将保存在 <FOLDER>/<NAME> 中。
-    NODE: 当前地图视野中待裁剪的格子节点坐标。
-"""
-CONFIG = 'alas2'
+CONFIG = 'alas'
 FOLDER = './screenshots/record'
-NAME = 'haorenlichade_m_qianting'
-NODE = 'E6'
+NAME = 'Akashi'
+NODE = (5, 5)
 
 if __name__ == '__main__':
     for folder in [FOLDER, os.path.join(FOLDER, NAME)]:
         if not os.path.exists(folder):
             os.mkdir(folder)
 
-    cfg = AzurLaneConfig(CONFIG).merge(Config())
-    al = ModuleBase(cfg)
-    al.device.disable_stuck_detection()
-    al.device.screenshot_interval_set(0.11)
-    view = View(cfg)
-    al.device.screenshot()
-    view.load(al.device.image)
-    grid = view[node2location(NODE.upper())]
+    cfg = AzurLaneConfig(CONFIG).merge(OSConfig())
+    # alas.json 中存的是小写 'droidcast_raw'，无效值会被重置为 auto，这里用正确大小写
+    cfg.Emulator_ScreenshotMethod = 'DroidCast_raw'
+    device = Device(config=cfg, initialize_runtime=False)
+    device.disable_stuck_detection()
+    device.screenshot_interval_set(0.013)  # ~75fps
 
-    print('请检查弹出的预览图是否裁剪了正确的目标区域')
-    print('如果正确，请等待截图录制完成')
-    print('如果不正确，请停止进程，修改 `NODE` 参数后重新运行')
-    image = rgb2gray(grid.relative_crop((-0.5, -1, 0.5, 0), shape=(60, 60)))
-    image = Image.fromarray(image, mode='L').show()
+    view = View(cfg, mode='os', grid_class=OSGrid)
+    view.detector_set_backend('homography')
+    storage = ((10, 7), [(110.307, 103.657), (1012.311, 103.657), (-32.959, 600.567), (1113.057, 600.567)])
+    view.backend.load_homography(storage=storage)
 
-    images = []
-    for n in tqdm(range(300)):
-        images.append(al.device.screenshot())
-    for n, image in enumerate(images):
+    image = device.screenshot()
+    view.load(image)
+    # 网格对齐在两次运行间会漂移，按舰队位置动态取正下方一格
+    cx, cy = view.center_loca
+    NODE = (cx, cy + 1)
+    print('center:', (cx, cy), '-> NODE:', NODE)
+    grid = view[NODE]
+
+    crop = rgb2gray(grid.relative_crop((-0.5, -1, 0.5, 0), shape=(60, 60)))
+    Image.fromarray(crop, mode='L').save('./screenshots/record_preview.png')
+
+    if '--preview' in sys.argv:
+        print('预览图: ./screenshots/record_preview.png')
+        print('格子:', NODE)
+        sys.exit(0)
+
+    print('请检查预览图 ./screenshots/record_preview.png 是否裁剪了正确的目标区域')
+    print('录制参数: 10000 帧 @ ~75fps')
+
+    # 边截边存，避免 10000 帧全量缓存占满内存
+    for n in tqdm(range(10000)):
+        image = device.screenshot()
         grid.image = np.array(image)
         image = rgb2gray(grid.relative_crop((-0.5, -1, 0.5, 0), shape=(60, 60)))
-        image = Image.fromarray(image, mode='L')
-        image.save(os.path.join(FOLDER, NAME, f'{n}.png'))
+        Image.fromarray(image, mode='L').save(os.path.join(FOLDER, NAME, f'{n}.png'))
 
     print('relative_record 录制完成')

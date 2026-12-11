@@ -1,4 +1,5 @@
 import os
+from concurrent.futures import ThreadPoolExecutor
 
 from PIL import Image
 from tqdm import tqdm
@@ -31,6 +32,8 @@ from module.map_detection.utils import *
 # NAME = 'Dace'
 THRESHOLD = 0.92
 MAX_FRAME = 6
+# cv2.matchTemplate 为 C 层计算并释放 GIL，线程池可有效并行候选区域的搜索。
+EXECUTOR = ThreadPoolExecutor(max_workers=max(4, os.cpu_count() or 4))
 
 
 def crop(image, area):
@@ -85,6 +88,7 @@ class RelativeRecord:
         while np.sum(mask) < self.images_amount and count < MAX_FRAME:
             count += 1
             mask_inv = mask == False
+            # 内层保持串行：与外层候选区域并行共用 EXECUTOR 会互相等待造成死锁
             m = [np.max(cv2.matchTemplate(image, template, cv2.TM_CCOEFF_NORMED)) > THRESHOLD
                  for image in self.images[mask_inv]]
 
@@ -113,23 +117,25 @@ class RelativeRecord:
         area_list = [(x, y, x + size[0], y + size[1])
                      for x in range(padding, image_size[0] - size[0] - padding, 2)
                      for y in range(padding, image_size[1] - size[1] - padding, 2)]
-        for area in tqdm(area_list):
-                count = self.count(area)
-                if count < MAX_FRAME:
-                    stats.add(area)
+        for area, count in zip(area_list, tqdm(EXECUTOR.map(self.count, area_list), total=len(area_list))):
+            if count < MAX_FRAME:
+                stats.add(area)
 
         print('正在生成所有候选模板区域')
         offset_list = np.array([(1, 0, 1, 0), (-1, 0, -1, 0), (0, 1, 0, 1), (0, -1, 0, -1)])
-        out = stats.copy()
+        todo = []
         visited = set()
-        for area in tqdm(stats):
+        for area in stats:
             area = np.array(area)
             for offset in offset_list:
-                new = area + offset
-                new = tuple(new.tolist())
-                if new not in visited and self.count(area=new) < MAX_FRAME:
-                    out.add(new)
-                visited.add(new)
+                new = tuple((area + offset).tolist())
+                if new not in visited:
+                    visited.add(new)
+                    todo.append(new)
+        out = stats.copy()
+        for new, count in zip(todo, tqdm(EXECUTOR.map(self.count, todo), total=len(todo))):
+            if count < MAX_FRAME:
+                out.add(new)
 
         return out
 
@@ -172,8 +178,8 @@ class RelativeRecord:
         template_dict = {}
         area_list = self.count_by_size(size)
         print('正在测试所有候选模板')
-        for area in tqdm(area_list):
-            sim, templates = self.get_gif(area)
+        results = EXECUTOR.map(self.get_gif, area_list)
+        for area, (sim, templates) in zip(area_list, tqdm(results, total=len(area_list))):
             count = len(templates)
 
             if sim > sim_dict.get(count, 0):
@@ -197,5 +203,6 @@ class RelativeRecord:
 
 
 r = RelativeRecord()
-r.run_by_size((15, 18))
+for size in [(10, 10), (12, 12), (12, 15), (15, 15), (18, 18), (20, 20), (24, 24), (30, 30)]:
+    r.run_by_size(size)
 print('relative_record_gif2 处理完成')
