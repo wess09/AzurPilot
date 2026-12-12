@@ -202,7 +202,7 @@ class RelativeRecord:
         print(f'{size} 处理完成')
 
 
+NAME = 'Akashi_Flip'
 r = RelativeRecord()
-for size in [(10, 10), (12, 12), (12, 15), (15, 15), (18, 18), (20, 20), (24, 24), (30, 30)]:
-    r.run_by_size(size)
+r.run_by_size((15, 18))
 print('relative_record_gif2 处理完成')

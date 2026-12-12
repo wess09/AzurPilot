@@ -17,7 +17,7 @@ from module.os.config import OSConfig
 
 CONFIG = 'alas'
 FOLDER = './screenshots/record'
-NAME = 'Akashi'
+NAME = 'Akashi_Flip_L'
 NODE = (5, 5)
 
 if __name__ == '__main__':
@@ -39,9 +39,9 @@ if __name__ == '__main__':
 
     image = device.screenshot()
     view.load(image)
-    # 网格对齐在两次运行间会漂移，按舰队位置动态取正下方一格
+    # 网格对齐在两次运行间会漂移，按舰队位置动态取左边一格（明石翻面姿态）
     cx, cy = view.center_loca
-    NODE = (cx, cy + 1)
+    NODE = (cx - 1, cy)
     print('center:', (cx, cy), '-> NODE:', NODE)
     grid = view[NODE]
 
@@ -54,10 +54,10 @@ if __name__ == '__main__':
         sys.exit(0)
 
     print('请检查预览图 ./screenshots/record_preview.png 是否裁剪了正确的目标区域')
-    print('录制参数: 10000 帧 @ ~75fps')
+    print('录制参数: 200 帧')
 
-    # 边截边存，避免 10000 帧全量缓存占满内存
-    for n in tqdm(range(10000)):
+    # 边截边存
+    for n in tqdm(range(200)):
         image = device.screenshot()
         grid.image = np.array(image)
         image = rgb2gray(grid.relative_crop((-0.5, -1, 0.5, 0), shape=(60, 60)))
