@@ -1,5 +1,7 @@
 # 设备层 module/device
 
+Android 虚拟屏代理扩展见 [后宅可中断长按协议 v1（提案）](azurpilot-android-touch.md)。
+
 > 脚本与模拟器之间唯一的 I/O 通道：把 ADB 连接、十余种截图/控制后端、应用管理与模拟器启停整合为一个 `Device` 对象，并内置防卡死与点击频率检测。
 
 ## 1. 模块概述
