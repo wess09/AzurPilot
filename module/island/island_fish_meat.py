@@ -60,6 +60,10 @@ ISLAND_EXCHANGE_CLEAR = Button(area=(375, 630, 423, 677), color=(), button=(375,
 # 商店左侧栏：第 7 项「鱼肉加工」（选中为蓝色），其下两个子页签（选中为白色圆角条）
 SHOP_FISH_MEAT_TAB = Button(area=(16, 510, 130, 572), color=(), button=(16, 510, 130, 572),
                             name='SHOP_FISH_MEAT_TAB')
+# 点击用中间带：整个按钮高度跨了上下两项，随机点会落到相邻的侧栏项上
+# （日志里连点 3 次才切到鱼肉加工就是这个问题）
+SHOP_FISH_MEAT_TAB_CLICK = Button(area=(16, 526, 130, 556), color=(), button=(16, 526, 130, 556),
+                                  name='SHOP_FISH_MEAT_TAB_CLICK')
 SHOP_FISH_MEAT_TAB_ACTIVE_AREA = (16, 560, 130, 572)
 SHOP_SUB_TABS = {
     FRESHWATER_FISH_MEAT: Button(area=(40, 600, 135, 620), color=(), button=(40, 600, 135, 620),
@@ -119,6 +123,27 @@ def reward_popup_appear(image):
     return float((image[300:480, :, :].min(axis=2) > 225).mean()) > 0.9
 
 
+def fish_name_matches(name, meat_id):
+    """把鱼名 OCR 结果匹配到该鱼肉类下最近的鱼。
+
+    Args:
+        name (str): 鱼名 OCR 结果。
+        meat_id (int): 2521 淡水鱼肉 / 2522 海水鱼肉。
+
+    Returns:
+        tuple[int, int] | tuple[None, None]: (鱼ID, 编辑距离)，无法匹配时为 (None, None)。
+    """
+    if not name:
+        return None, None
+    distances = sorted(
+        (levenshtein_distance(name, DIC_ISLAND_ITEM[fish_id]['name'][server.server]), fish_id)
+        for fish_id in FISH_MEAT_SOURCES[meat_id]
+    )
+    if not distances:
+        return None, None
+    return distances[0][1], distances[0][0]
+
+
 def fish_name_to_id(name, meat_id):
     """鱼名 OCR 结果按编辑距离匹配到本页可兑换的鱼，空或不唯一时为 None。"""
     if not name:
@@ -132,23 +157,61 @@ def fish_name_to_id(name, meat_id):
     return distances[0][1]
 
 
+def visible_fish_card_indices(image):
+    """当前页面上显示出来的鱼卡序号（卡片左上角有鱼名底板）。"""
+    return [
+        index for index, button in enumerate(EXCHANGE_FISH_NAME_GRID.buttons)
+        if np.mean(color_similarity_2d(crop(image, button.area), EXCHANGE_FISH_NAME_BACKGROUND) > 235) > 0.5
+    ]
+
+
+def ocr_fish_card_names(image, indices):
+    lang = server.server if server.server in ('jp', 'tw') else 'cnocr'
+    name_ocr = Ocr([], lang=lang, letter=(255, 255, 255), threshold=128, name='EXCHANGE_FISH_NAME')
+    return name_ocr.ocr([crop(image, EXCHANGE_FISH_NAME_GRID.buttons[i].area) for i in indices], direct_ocr=True)
+
+
 def read_fish_cards(image, meat_id):
     """
     Returns:
         list[tuple[int, int, int]]: (卡片序号, 鱼ID, 库存)，鱼名无法识别时鱼ID为 None。
     """
-    indices = [
-        index for index, button in enumerate(EXCHANGE_FISH_NAME_GRID.buttons)
-        if np.mean(color_similarity_2d(crop(image, button.area), EXCHANGE_FISH_NAME_BACKGROUND) > 235) > 0.5
-    ]
+    indices = visible_fish_card_indices(image)
     if not indices:
         return []
-    lang = server.server if server.server in ('jp', 'tw') else 'cnocr'
-    name_ocr = Ocr([], lang=lang, letter=(255, 255, 255), threshold=128, name='EXCHANGE_FISH_NAME')
-    names = name_ocr.ocr([crop(image, EXCHANGE_FISH_NAME_GRID.buttons[i].area) for i in indices], direct_ocr=True)
+    names = ocr_fish_card_names(image, indices)
     stock_ocr = FishStockDigit([], lang='cnocr', letter=(255, 255, 255), threshold=128, name='EXCHANGE_FISH_STOCK')
     stocks = stock_ocr.ocr([crop(image, EXCHANGE_FISH_STOCK_GRID.buttons[i].area) for i in indices], direct_ocr=True)
     return [(index, fish_name_to_id(name, meat_id), stock) for index, name, stock in zip(indices, names, stocks)]
+
+
+def card_meat_id(image):
+    """按鱼卡上的鱼名判断当前子页签是淡水还是海水。
+
+    同一页不会同时出现淡水鱼和海水鱼，因此取编辑距离最近的鱼所属的鱼肉类型即可。
+    颜色药丸位置在国际服/国服不一致，鱼卡内容不受布局影响，用它兜底判断页签。
+
+    Args:
+        image (np.ndarray): 鱼肉加工页截图。
+
+    Returns:
+        int | None: FRESHWATER_FISH_MEAT / SALTWATER_FISH_MEAT；没有可读鱼卡时为 None。
+    """
+    indices = visible_fish_card_indices(image)
+    if not indices:
+        return None
+    votes = {}
+    for name in ocr_fish_card_names(image, indices):
+        best_meat, best_distance = None, None
+        for meat_id in (FRESHWATER_FISH_MEAT, SALTWATER_FISH_MEAT):
+            fish_id, distance = fish_name_matches(name, meat_id)
+            if fish_id is not None and (best_distance is None or distance < best_distance):
+                best_meat, best_distance = meat_id, distance
+        if best_meat is not None:
+            votes[best_meat] = votes.get(best_meat, 0) + 1
+    if not votes:
+        return None
+    return max(votes, key=votes.get)
 
 
 def read_fish_meat(image):
@@ -208,16 +271,41 @@ class IslandFishMeatExchange:
         # 兑换完淡水鱼肉后仍停在鱼肉加工页，接着兑换海水鱼肉。商店页不是已知页面，
         # 此时 ui_ensure 会判定为未知页面并重启游戏，所以已在鱼肉加工页时直接切换子页签
         self.device.screenshot()
-        if not (self.appear(ISLAND_EXCHANGE_CONFIRM, offset=(20, 20))
-                and fish_meat_tab_active(self.device.image)):
+        # 药丸判定失败时要再看一眼鱼卡内容：国服药丸坐标不同，但页面其实已经停在
+        # 目标子页签，这时再 ui_ensure 会被当成未知页面而重启游戏
+        on_page = self.appear(ISLAND_EXCHANGE_CONFIRM, offset=(20, 20))
+        same_meat = on_page and (fish_meat_tab_active(self.device.image)
+                                 or card_meat_id(self.device.image) == meat_id)
+        if not same_meat:
             self.ui_ensure(page_island)
         click_timer = Timer(2)
+        # 颜色药丸只在校准过的坐标上可信，识别失败时用鱼卡内容兜底；
+        # 鱼卡要 OCR，首次检查一次，之后按 3 秒节流，避免每帧都跑识别
+        card_timer = Timer(3)
+        card_meat = None
+        card_checked = False
         # 只在点过「商店」之后才点侧栏：岗位管理等页面也有深色侧栏与返回按钮，同一位置是别的按钮
         shop_clicked = self.appear(ISLAND_EXCHANGE_CONFIRM, offset=(20, 20))
         for image in self.loop(timeout=30):
-            if self.appear(ISLAND_EXCHANGE_CONFIRM, offset=(20, 20)) and fish_meat_tab_active(image):
-                if active_fish_meat(image) == meat_id:
+            on_page = self.appear(ISLAND_EXCHANGE_CONFIRM, offset=(20, 20))
+            if on_page:
+                tab_active = fish_meat_tab_active(image)
+                if tab_active and active_fish_meat(image) == meat_id:
                     return True
+                # 药丸判定不可用（国服位置/宽度不同）或者它和鱼卡内容冲突时，一律以鱼卡内容为准：
+                # 国服两个药丸坐标都不对，active_fish_meat 会恒定返回淡水，于是在海水页上
+                # 每 2 秒点一次海水页签空转 30 秒。鱼卡上印的鱼名不受布局影响，是直接证据。
+                if card_meat == meat_id:
+                    logger.info(f'[岛屿-鱼肉加工] 子页签颜色判定不可用，按鱼卡内容确认已在 {meat_id} 页')
+                    return True
+                if not card_checked or card_timer.reached_and_reset():
+                    card_checked = True
+                    card_meat = card_meat_id(image)
+                    if card_meat == meat_id:
+                        logger.info(f'[岛屿-鱼肉加工] 子页签颜色判定不可用，按鱼卡内容确认已在 {meat_id} 页')
+                        return True
+                    if card_meat is not None:
+                        logger.info(f'[岛屿-鱼肉加工] 鱼卡内容判定当前子页签为 {card_meat}，切换页签到 {meat_id}')
                 if click_timer.reached():
                     self.device.click(SHOP_SUB_TABS[meat_id])
                     click_timer.reset()
@@ -231,7 +319,7 @@ class IslandFishMeatExchange:
                     continue
             # 商店页（左侧栏）但不在鱼肉加工页
             elif shop_clicked and click_timer.reached() and self.appear(ISLAND_BACK, offset=(20, 20)):
-                self.device.click(SHOP_FISH_MEAT_TAB)
+                self.device.click(SHOP_FISH_MEAT_TAB_CLICK)
                 click_timer.reset()
                 continue
         logger.warning('[岛屿-鱼肉加工] 进入鱼肉加工页超时')
