@@ -247,8 +247,9 @@ class OSGridPredictor(GridPredictor):
         for name, template in self._os_template_enemy.items():
             # 模板值支持单个 Template 或 Template 列表，列表时任一命中即返回
             templates = template if isinstance(template, list) else [template]
+            similarity = 0.85 if name == 'Akashi' else 0.9
             for i, t in enumerate(templates):
-                if t.match(image, similarity=0.9, direct_match=True):
+                if t.match(image, similarity=similarity, direct_match=True):
                     if name == 'Akashi':
                         logger.attr('AkashiTemplate', ('main', 'A', 'B')[i])
                     return name
