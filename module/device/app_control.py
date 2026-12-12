@@ -35,6 +35,12 @@ class AppControl(AzurPilotAndroid, Adb, WSA, Uiautomator2):
     _app_u2_family = ['uiautomator2', 'minitouch', 'scrcpy', 'MaaTouch', 'nemu_ipc']
     _hierarchy_interval = Timer(0.1)
 
+    def _use_u2_for_app(self, method):
+        # ModAVD 的干净镜像不带 atx-agent，MaaTouch 只负责触控。
+        if self.modavd_instance and method == 'MaaTouch':
+            return False
+        return method in AppControl._app_u2_family
+
     def app_current(self) -> str:
         """获取当前前台运行的应用包名。
 
@@ -49,7 +55,7 @@ class AppControl(AzurPilotAndroid, Adb, WSA, Uiautomator2):
             package = self.app_current_azurpilot_android()
         elif self.is_wsa:
             package = self.app_current_wsa()
-        elif method in AppControl._app_u2_family:
+        elif self._use_u2_for_app(method):
             package = self.app_current_uiautomator2()
         else:
             package = self.app_current_adb()
@@ -135,7 +141,7 @@ class AppControl(AzurPilotAndroid, Adb, WSA, Uiautomator2):
             self.app_start_azurpilot_android()
         elif self.config.Emulator_Serial == 'wsa-0':
             self.app_start_wsa(display=0)
-        elif method in AppControl._app_u2_family:
+        elif self._use_u2_for_app(method):
             self.app_start_uiautomator2()
         else:
             self.app_start_adb()
@@ -149,7 +155,7 @@ class AppControl(AzurPilotAndroid, Adb, WSA, Uiautomator2):
         logger.info(f'应用停止: {self.package}')
         if method == 'azurpilot_android':
             self.app_stop_azurpilot_android()
-        elif method in AppControl._app_u2_family:
+        elif self._use_u2_for_app(method):
             self.app_stop_uiautomator2()
         else:
             self.app_stop_adb()
@@ -203,7 +209,7 @@ class AppControl(AzurPilotAndroid, Adb, WSA, Uiautomator2):
         method = self.config.Emulator_ControlMethod
         if method == 'azurpilot_android':
             self.hierarchy = self.dump_hierarchy_azurpilot_android()
-        elif method in AppControl._app_u2_family:
+        elif self._use_u2_for_app(method):
             self.hierarchy = self.dump_hierarchy_uiautomator2()
         else:
             self.hierarchy = self.dump_hierarchy_adb()

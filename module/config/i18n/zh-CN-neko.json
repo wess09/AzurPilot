@@ -651,6 +651,7 @@
       "DroidCast_raw": "DroidCast_raw",
       "nemu_ipc": "nemu_ipc",
       "ldopengl": "ldopengl",
+      "modavd": "ModAVD（共享内存）",
       "azurpilot_android": "AzurPilot Android 虚拟屏的说喵~ (*^▽^*)"
     },
     "ControlMethod": {
@@ -707,6 +708,7 @@
       "MuMuPlayer": "MuMu模拟器呢喵~ (=^-ω-^=)",
       "MuMuPlayerX": "MuMu模拟器X的说喵~ (*^▽^*)",
       "MuMuPlayer12": "MuMu模拟器12喵~ (≧∇≦)/",
+      "ModAVD": "ModAVD",
       "MEmuPlayer": "逍遥模拟器喵~ (ฅ'ω'ฅ)",
       "BlueStacksAir": "BlueStacksAir",
       "MuMuPro": "MuMuPro",
@@ -718,7 +720,7 @@
     },
     "path": {
       "name": "模拟器安装路径的说喵~ (*^▽^*)",
-      "help": ""
+      "help": "ModAVD 可填安装目录或 ModAVD.exe 路径，序列号请填目标实例的 ADB 地址。"
     },
     "EnableRemoteSSH": {
       "name": "启用远程 SSH 管理喵~ (ฅ'ω'ฅ)",

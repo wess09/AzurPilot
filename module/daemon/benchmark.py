@@ -49,6 +49,9 @@ class Benchmark(DaemonBase, CampaignUI):
     def _u2_benchmark_client(self):
         """测速不经过设备 u2 属性的 keepalive 初始化，避免触发 agent 安装恢复。"""
         serial = self.device.serial
+        if getattr(self.device, 'modavd_instance', None):
+            from module.device.connection_attr import PrivateAdbDevice
+            return PrivateAdbDevice(self.device.adb_client, serial)
         if serial.startswith(('emulator-', '127.0.0.1:')):
             return u2.connect_usb(serial)
         return u2.connect(serial)
@@ -429,6 +432,8 @@ class Benchmark(DaemonBase, CampaignUI):
             click.append('nemu_ipc')
         if self.device.ldopengl_available():
             screenshot.append('ldopengl')
+        if self.device.modavd_available():
+            screenshot.append('modavd')
         if self.device.is_bluestacks_air:
             screenshot = [l for l in screenshot if 'DroidCast' not in l]
 
@@ -484,6 +489,8 @@ class Benchmark(DaemonBase, CampaignUI):
         # 仅在完整基准测试（get_test_methods）中展示成绩，由用户手动决定是否启用
         if self.device.ldopengl_available():
             screenshot.append('ldopengl')
+        if self.device.modavd_available():
+            screenshot.append('modavd')
         screenshot = tuple(screenshot)
 
         self.TEST_TOTAL = 3

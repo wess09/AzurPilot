@@ -236,22 +236,10 @@ class PlatformBase(Connection, EmulatorManagerBase):
         if emulator == 'auto':
             emulator = ''
 
-        def parse_info(value):
-            if isinstance(value, str):
-                value = value.strip().replace('\n', '')
-                if value in ['None', 'False', 'True']:
-                    value = ''
-                return value
-            else:
-                return ''
-
-        name = parse_info(self.config.EmulatorInfo_name)
-        path = parse_info(self.config.EmulatorInfo_path)
-
         return EmulatorInfo(
             emulator=emulator,
-            name=name,
-            path=path,
+            name=self._emulator_field('name'),
+            path=self._emulator_field('path'),
         )
 
     @cached_property
@@ -274,7 +262,7 @@ class PlatformBase(Connection, EmulatorManagerBase):
         if port_serial is not None:
             serial = port_serial
 
-        instance = self.find_emulator_instance(
+        instance = self.modavd_instance or self.find_emulator_instance(
             serial=serial,
             name=data.name,
             path=data.path,

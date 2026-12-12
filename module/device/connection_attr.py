@@ -11,6 +11,7 @@ import os
 import re
 import shutil
 import stat
+import subprocess
 import sys
 import urllib.request
 import zipfile
@@ -44,11 +45,31 @@ def platform_tools_url():
     return None
 
 
+class PrivateAdbDevice(u2.Device):
+    """让 uiautomator2 的端口转发和 agent 初始化使用本设备的 ADB 客户端。"""
+
+    def __init__(self, client, serial):
+        super().__init__(serial)
+        self.client = client
+
+    @property
+    def _adb_device(self):
+        return self.client.device(self._serial)
+
+    def _wait_for_device(self, timeout=None):
+        try:
+            self.client.wait_for(self._serial, timeout=timeout or 3)
+        except adbutils.AdbTimeout:
+            return None
+        return self._adb_device
+
+
 class ConnectionAttr:
     """设备连接属性与客户端管理类。
 
     解析配置中的模拟器/设备序列号，确定连接类型，管理 ADB 与 uiautomator2 客户端的初始化。
     """
+    modavd_instance = None
     config: AzurLaneConfig
     serial: str
 
@@ -143,10 +164,16 @@ class ConnectionAttr:
             self.config.DEVICE_OVER_HTTP = False
             return
 
+        self.serial = str(self.config.Emulator_Serial)
+        self.serial_check()
+        if sys.platform == 'win32':
+            self._bind_modavd(self.serial)
+
         # 初始化 adb 客户端
         logger.attr('ADB路径', self.adb_binary)
         # Monkey patch 自定义 adb
-        adbutils.adb_path = lambda: self.adb_binary
+        if not self.modavd_instance:
+            adbutils.adb_path = lambda binary=self.adb_binary: binary
         # 移除全局代理设置，避免 uiautomator2 请求走代理
         d = dict(**os.environ)
         d.update(self.config.args)
@@ -156,10 +183,49 @@ class ConnectionAttr:
         # 缓存 adb_client
         _ = self.adb_client
 
-        # 解析自定义序列号
-        self.serial = str(self.config.Emulator_Serial)
-        self.serial_check()
         self.config.DEVICE_OVER_HTTP = self.is_over_http
+
+    def _emulator_field(self, key):
+        value = getattr(self.config, f'EmulatorInfo_{key}', None)
+        if not isinstance(value, str):
+            return ''
+        value = value.strip().replace('\n', '')
+        return '' if value in ('None', 'False', 'True') else value
+
+    def _bind_modavd(self, serial, *, detected=False):
+        from module.device.platform.emulator_windows import EmulatorManager
+
+        kind = getattr(self.config, 'EmulatorInfo_Emulator', 'auto')
+        explicit = kind == 'ModAVD'
+        if kind not in ('auto', 'ModAVD'):
+            return False
+        if not explicit and not serial.startswith(('127.0.0.1:', 'emulator-')) and not (detected and serial == 'auto'):
+            return False
+
+        path = self._emulator_field('path') if explicit else ''
+        name = self._emulator_field('name') if explicit else ''
+        try:
+            instance = EmulatorManager().find_modavd(serial, path, name)
+        except (OSError, subprocess.TimeoutExpired, RuntimeError, KeyError) as exc:
+            raise RequestHumanTakeover(f'ModAVD 实例查询失败: {exc}') from exc
+        if explicit and not instance:
+            raise RequestHumanTakeover('未找到匹配的 ModAVD 实例，请检查安装路径和 ADB 地址')
+        if not instance or (detected and not instance.running):
+            return False
+        self.modavd_instance = instance
+        self.serial = instance.serial
+        if detected:
+            # auto 可能通过默认服务看到了同一个实例，切回脚本专用服务。
+            for key in ('adb_binary', 'adb_client', 'adb'):
+                self.__dict__.pop(key, None)
+            self.config.Emulator_Serial = self.serial
+        return True
+
+    @property
+    def adb_prefix(self):
+        if self.modavd_instance:
+            return [self.adb_binary, '-P', str(self.modavd_instance.server_port)]
+        return [self.adb_binary]
 
     @staticmethod
     def revise_serial(serial: str):
@@ -271,7 +337,7 @@ class ConnectionAttr:
     @cached_property
     def is_mumu12_family(self):
         # 127.0.0.1:16384 + 32*n，假定最多 32 个多开实例
-        return 16384 <= self.port <= 17408
+        return not self.modavd_instance and 16384 <= self.port <= 17408
 
     @cached_property
     def is_mumu_family(self):
@@ -409,6 +475,8 @@ class ConnectionAttr:
         Returns:
             str: ADB 可执行文件的绝对路径。
         """
+        if self.modavd_instance:
+            return self.modavd_instance.adb_exe
         from module.runtime.setting import State
 
         # 统一使用绝对路径检查，避免相对路径导致的 CWD 问题
@@ -425,7 +493,6 @@ class ConnectionAttr:
                 return os.path.abspath(candidate).replace('\\', '/')
 
         # Try adb in python environment
-        import sys
         if os.name == 'nt':
             file = os.path.join(sys.executable, '../adb.exe')
         else:
@@ -450,6 +517,11 @@ class ConnectionAttr:
     @cached_property
     def adb_client(self) -> AdbClient:
         host = '127.0.0.1'
+        if self.modavd_instance:
+            # adbutils 默认在连接被拒时启动 5037，提前确保脚本服务已就绪。
+            subprocess.run([*self.adb_prefix, 'start-server'], timeout=15, check=True,
+                           capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
+            return AdbClient(host, self.modavd_instance.server_port)
         port = 5037
 
         # Trying to get adb port from env
@@ -486,7 +558,9 @@ class ConnectionAttr:
         Returns:
             u2.Device: uiautomator2 设备对象。
         """
-        if self.is_over_http:
+        if self.modavd_instance:
+            device = PrivateAdbDevice(self.adb_client, self.serial)
+        elif self.is_over_http:
             # Using uiautomator2_http
             device = u2.connect(self.serial)
         else:
