@@ -293,6 +293,17 @@ class DormFoodReserveTests(unittest.TestCase):
         self.dorm.device.sleep.assert_called_with((0.5, 0.8))
         self.dorm._dorm_feed_reserved.assert_not_called()
 
+    def test_android_multi_click_refreshes_before_next_feed(self):
+        self.config.DEVICE_CONTROL_METHOD = self.config.Emulator_ControlMethod = 'azurpilot_android'
+        self.amounts[3] = 2854
+        self.fill = 20048
+        self.use_observed_feeding()
+        del self.dorm._dorm_feed_long_tap
+
+        self.assertEqual(1, self.dorm.dorm_feed())
+        self.dorm.device.multi_click.assert_called_once_with(self.dorm._dorm_food.buttons[3], 4)
+        self.assertEqual(48, self.fill)
+
     def test_disabled_option_keeps_original_long_press(self):
         self.config.Dorm_ReserveFood = False
         self.dorm.appear = Mock(return_value=True)

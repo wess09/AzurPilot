@@ -292,8 +292,7 @@ class RewardDorm(UI):
             button (Button): 食物按钮。
             count (int): 喂食消耗量对应计算出的次数。
         """
-        logger.warning(f'[宿舍-喂食] 当前控制方式 {self.config.Emulator_ControlMethod} '
-                       f'不支持DOWN/UP事件，使用多次点击代替')
+        logger.info(f'[宿舍-喂食] 当前控制方式 {self.config.Emulator_ControlMethod} 使用多次点击喂食')
         self.device.multi_click(button, count)
 
     def dorm_view_reset(self):
@@ -340,6 +339,7 @@ class RewardDorm(UI):
 
         # 设置计时器，防止 Alas 偶尔未能检测到 info_bar
         timeout = Timer(1.5, count=3).start()
+        clicked = False
 
         for _ in self.loop():
             # 处理所有弹窗
@@ -348,6 +348,7 @@ class RewardDorm(UI):
 
             # 通过快捷收取按钮收取金币和爱心
             if self.appear_then_click(DORM_QUICK_COLLECT, offset=(20, 20), interval=1):
+                clicked = True
                 continue
 
             # 正常结束
@@ -356,7 +357,10 @@ class RewardDorm(UI):
 
             # 超时结束
             if timeout.reached():
-                logger.warning('[宿舍-收取] 收取超时，可能未检测到信息栏')
+                if clicked:
+                    logger.warning('[宿舍-收取] 已点击一键收取，等待信息栏超时')
+                else:
+                    logger.warning('[宿舍-收取] 等待一键收取按钮超时，未执行点击')
                 break
 
     @cached_property
@@ -401,13 +405,12 @@ class RewardDorm(UI):
             for _ in range(count):
                 self.device.click(button)
                 self.device.sleep((0.5, 0.8))
-            skip_first_screenshot = False
         else:
             self._dorm_feed_long_tap(button, count)
-            skip_first_screenshot = True
 
+        # 连点不会更新截图，长按的最后一帧也在抬手前。用操作后的画面核对喂食状态。
         self.popup_interval_clear()
-        for _ in self.loop(skip_first=skip_first_screenshot):
+        for _ in self.loop(skip_first=False):
             # 结束
             if self.appear(DORM_FEED_CHECK, offset=(20, 20)):
                 break
