@@ -199,6 +199,8 @@ class TestCl1RepairTiming(unittest.TestCase):
         drop = Mock(count=1)
         runner.stat = SimpleNamespace(new=lambda **kwargs: nullcontext(drop))
         runner.handle_fleet_emp_debuff = Mock(return_value=False)
+        runner.clear_question = Mock(side_effect=lambda: actions.append('radar'))
+        runner.clear_question_any_fleet = Mock(side_effect=lambda **kwargs: actions.append('switch') or False)
         runner.map_rescan = Mock(side_effect=lambda: actions.append('events'))
         runner._forced_move_enabled = Mock(return_value=True)
         runner._execute_fixed_patrol_scan = Mock(side_effect=lambda **kwargs: actions.append('patrol'))
@@ -211,7 +213,7 @@ class TestCl1RepairTiming(unittest.TestCase):
                 with self.subTest(wrench=wrench, result=result):
                     runner, actions = self.make_search(wrench=wrench, result=result)
                     runner._cl1_run_battle()
-                    self.assertEqual(actions, ['battle', 'battle', 'reward', 'events', 'patrol', 'repair'])
+                    self.assertEqual(actions, ['battle', 'battle', 'reward', 'radar', 'events', 'switch', 'patrol', 'repair'])
                     runner.device.click.assert_not_called()
                     runner.handle_storage_one_fleet_repair.assert_called_once_with(fleet_index=1, threshold=0.3)
                     runner.fleet_repair.assert_not_called()
@@ -219,7 +221,7 @@ class TestCl1RepairTiming(unittest.TestCase):
     def test_sacrifice_still_finishes_search_and_events_without_repair(self):
         runner, actions = self.make_search(sacrifice=True)
         runner._cl1_run_battle()
-        self.assertEqual(actions, ['battle', 'battle', 'reward', 'events', 'patrol'])
+        self.assertEqual(actions, ['battle', 'battle', 'reward', 'radar', 'events', 'switch', 'patrol'])
         runner.handle_storage_one_fleet_repair.assert_not_called()
         runner.fleet_repair.assert_not_called()
 
