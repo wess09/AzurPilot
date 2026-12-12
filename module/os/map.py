@@ -1347,6 +1347,13 @@ class OSMap(MapEventResumeMixin, OSFleet, Map, GlobeCamera, StorageHandler, Stra
             logger.info(f"[大世界] [预检查] 格子 {grid} 是塞壬信息收集装置,功能已开启,继续处理")
         return False
 
+    def _update_question_view(self):
+        """定位当前舰队，雷达坐标换算后再对目标格识别事件。"""
+        self.update_os()
+        for cell in self.view:
+            cell.is_current_fleet = cell.predict_current_fleet()
+            cell.is_fleet = cell.is_current_fleet
+
     def clear_question(self, drop=None):
         """
         清理雷达上近距离（以及上方 3 格内）的问号。
@@ -1371,9 +1378,7 @@ class OSMap(MapEventResumeMixin, OSFleet, Map, GlobeCamera, StorageHandler, Stra
             logger.info(f"[大世界-搜索] 在 {grid} 找到问号")
             self.handle_info_bar()
 
-            self.update_os()
-            self.view.predict()
-            self.view.show()
+            self._update_question_view()
 
             # 摄像机漂移（视野中找不到当前舰队，如全图扫描后相机停留在扫描位置）时，
             # 回退换算会以摄像机中心当作舰队位置，可能点到错误的格子。
@@ -1394,7 +1399,8 @@ class OSMap(MapEventResumeMixin, OSFleet, Map, GlobeCamera, StorageHandler, Stra
                     logger.warning(f"[大世界-搜索] 雷达问号 {grid} 越界到地图外，跳过")
                 continue
 
-            # ========== 移动前检查：是否为塞壬研究装置且功能未开启 ==========
+            # 只匹配问号所在格的事件模板，保留装置预检查和记录塔判断。
+            grid.predict()
             if self._should_skip_siren_research(grid):
                 record_siren_research_device(self)
                 self._solved_map_event.add("is_scanning_device")
@@ -2915,8 +2921,7 @@ class OSMap(MapEventResumeMixin, OSFleet, Map, GlobeCamera, StorageHandler, Stra
         self.fleet_set(other)
         self.fleet_set(fleet)
         self.device.screenshot()
-        self.update_os()
-        self.view.predict()
+        self._update_question_view()
         if self.view.select(is_current_fleet=True).count == 1:
             logger.info("[大世界-相机] 摄像机已重新对准当前舰队")
             return True

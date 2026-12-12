@@ -2,7 +2,6 @@
 网格属性（敌人、资源、问号、盟友等）和雷达扫描检测。"""
 
 from module.base.utils import *
-from module.logger import logger
 from module.map_detection.grid import Grid, GridInfo, GridPredictor
 from module.map_detection.utils_assets import ASSETS
 from module.os.assets import *
@@ -225,8 +224,8 @@ class OSGridPredictor(GridPredictor):
         return False
 
     _os_template_enemy = {
-        # 明石使用多个模板同时匹配，任一命中即识别为 Akashi，实战择优保留
-        'Akashi': [TEMPLATE_SIREN_Akashi, TEMPLATE_SIREN_Akashi_A, TEMPLATE_SIREN_Akashi_B],
+        # 明石模板为合并的多帧 GIF：帧 0-1 正面，帧 2-3 翻面姿态
+        'Akashi': TEMPLATE_SIREN_Akashi,
         'ScanningDevice': TEMPLATE_ScanningDevice,
         'LoggingTower': TEMPLATE_LoggingTower,
         'ExplorationReward': TEMPLATE_ExplorationReward,
@@ -245,14 +244,8 @@ class OSGridPredictor(GridPredictor):
         """
         image = rgb2gray(self.relative_crop((-0.5, -1, 0.5, 0), shape=(60, 60)))
         for name, template in self._os_template_enemy.items():
-            # 模板值支持单个 Template 或 Template 列表，列表时任一命中即返回
-            templates = template if isinstance(template, list) else [template]
-            similarity = 0.85 if name == 'Akashi' else 0.9
-            for i, t in enumerate(templates):
-                if t.match(image, similarity=similarity, direct_match=True):
-                    if name == 'Akashi':
-                        logger.attr('AkashiTemplate', ('main', 'A', 'B')[i])
-                    return name
+            if template.match(image, similarity=0.83 if name == 'Akashi' else 0.9, direct_match=True):
+                return name
 
         image = rgb2gray(self.relative_crop((-0.5, -2, 0.5, -1), shape=(60, 60)))
         for name, template in self._os_template_enemy_upper.items():
