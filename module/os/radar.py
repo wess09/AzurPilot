@@ -154,7 +154,7 @@ class RadarGrid:
                 self.is_siren = True
                 self.enemy_scale = 0
 
-    def image_color_count(self, area, color, threshold=30, count=50):
+    def image_color_count(self, area, color, threshold=30, count=50, image=None):
         """统计格子指定区域内匹配目标颜色的像素数量。
 
         Args:
@@ -162,11 +162,12 @@ class RadarGrid:
             color (tuple[int, int, int]): 目标 RGB 颜色。
             threshold (int): 颜色容差，越小越严格。默认 30。
             count (int): 触发判定的最小像素数。默认 50。
+            image (np.ndarray | None): 单次查询的截图，默认使用格子当前图像。
 
         Returns:
             bool: 匹配像素数达到阈值返回 True，否则返回 False。
         """
-        image = crop(self.image, area_offset(area, self.center), copy=False)
+        image = crop(self.image if image is None else image, area_offset(area, self.center), copy=False)
         mask = color_mask(image, color=color, threshold=threshold)
         return cv2.countNonZero(mask) >= count
 
@@ -210,21 +211,21 @@ class RadarGrid:
         """
         return self.image_color_count(area=(-3, -3, 3, 3), color=(147, 12, 8), threshold=30, count=10)
 
-    def predict_port(self):
+    def predict_port(self, image=None):
         """检测是否为港口入口（白色标记）。
 
         Returns:
             bool: 是否匹配。
         """
-        return self.image_color_count(area=(-3, -3, 3, 3), color=(255, 255, 255), threshold=20, count=9)
+        return self.image_color_count(area=(-3, -3, 3, 3), color=(255, 255, 255), threshold=20, count=9, image=image)
 
-    def predict_question(self):
+    def predict_question(self, image=None):
         """检测是否为问号事件（白色 '?'）。
 
         Returns:
             bool: 是否匹配。
         """
-        return self.image_color_count(area=(0, -7, 6, 0), color=(255, 255, 255), threshold=20, count=9)
+        return self.image_color_count(area=(0, -7, 6, 0), color=(255, 255, 255), threshold=20, count=9, image=image)
 
     def predict_archive(self):
         """检测是否为塞壬档案（紫色标记）。
@@ -447,8 +448,13 @@ class Radar:
         Returns:
             tuple[int, int] | None: 问号在雷达上的相对网格坐标，未找到返回 None。
         """
-        self.predict(image)
-        self.show()
+        # 仅查询可点击位置，不覆盖完整雷达预测的状态。中心格始终是当前舰队。
+        image = MASK_RADAR.apply(image)
+
+        def is_port(location):
+            cell = self.grids.get(location)
+            return cell is not None and not cell.is_fleet and cell.predict_port(image)
+
         # 扫描顺序按距离近优先：相邻4格 → 相邻斜角4格 → 距离2（上/下/左/右）→ 距离3（上/左/右）。
         # 不扩展正下方3格：本地视野为10x7且舰队位于(5,4)，下方仅2行余量，
         # 超出视野的问号无法经 convert_radar_to_local 转换点击，只会空耗重试。
@@ -459,12 +465,14 @@ class Radar:
             (-2, 0), (2, 0), (0, 2),
             (-3, 0), (3, 0),
         ]:
-            grid = self[location]
-            if in_port:
-                if grid.is_question and not grid.is_port:
+            if is_port(location):
+                if not in_port:
                     return location
-            else:
-                if grid.is_question or grid.is_port:
+                continue
+            if self[location].predict_question(image):
+                # 与完整预测一致，排除与港口上下左右相邻的假问号，包括候选范围外的港口。
+                x, y = location
+                if not any(is_port(p) for p in ((x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1))):
                     return location
 
         return None

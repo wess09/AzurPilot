@@ -15,8 +15,10 @@
 import unittest
 from contextlib import nullcontext
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 from module.config.redirect_utils.utils import execute_fixed_patrol_scan_redirect
+from module.map_detection.view import View
 from module.os.map import ALREADY_SOLVED_MAP_EVENTS, OSMap
 from module.os.tasks.meowfficer_farming import OpsiMeowfficerFarming
 
@@ -227,11 +229,13 @@ class TestFixedPatrolScan(unittest.TestCase):
 
 
 def make_question_grid(is_logging_tower=False):
-    return SimpleNamespace(is_logging_tower=is_logging_tower)
+    return SimpleNamespace(is_logging_tower=is_logging_tower, predict=Mock())
 
 
 class ClearQuestionStub:
     """只提供 `clear_question` 需要的属性。"""
+
+    _update_question_view = OSMap._update_question_view
 
     def __init__(self, predictions, walk_result=''):
         self.predictions = list(predictions)
@@ -240,11 +244,8 @@ class ClearQuestionStub:
         self.zone = SimpleNamespace(is_port=False)
         self.clicked = []
         self.device = SimpleNamespace(image=object(), click=self.clicked.append)
-        self.view = SimpleNamespace(
-            select=lambda **kwargs: SimpleNamespace(count=1),
-            predict=lambda: None,
-            show=lambda: None,
-        )
+        self.view = View.__new__(View)
+        self.view.grids = {(3, 4): SimpleNamespace(location=(3, 4), predict_current_fleet=lambda: True)}
         self.radar = SimpleNamespace(predict_question=self.predict_question)
         self.is_siren_device_confirmed = False
         self._solved_map_event = set()
@@ -292,9 +293,16 @@ class TestClearQuestion(unittest.TestCase):
         self.assertEqual(stub.clicked, [])
 
     def test_returns_true_when_akashi_reached(self):
-        """点到明石 -> True。"""
-        stub, result = self.run_clear_question([make_question_grid()], walk_result='akashi')
-        self.assertTrue(result)
+        """舰队在 D5 时，左侧问号只对 C5 进行完整事件识别。"""
+        stub = ClearQuestionStub([(-1, 0)], walk_result='akashi')
+        target = make_question_grid()
+        target.location = (2, 4)
+        target.predict_current_fleet = lambda: False
+        stub.view.grids[target.location] = target
+        stub.convert_radar_to_local = OSMap.convert_radar_to_local.__get__(stub)
+        self.assertTrue(OSMap.clear_question(stub))
+        target.predict.assert_called_once_with()
+        self.assertEqual(stub.clicked, [target])
 
     def test_marks_unreachable_after_all_attempts_failed(self):
         """三次都在雷达上看到问号却清不掉 -> 置位“看到了却到不了”。"""
