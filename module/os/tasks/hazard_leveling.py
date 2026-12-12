@@ -99,18 +99,19 @@ class OpsiHazard1Leveling(CoinTaskMixin, OSMap):
             self.config,
             self.config.OpsiHazard1Leveling_DebugClip,
         ):
-            # 第一次重扫：检查是否还有事件
+            # 舰队模型可能挡住明石。先查出击舰队雷达，未解决再扫图、换队、挪舰队。
             self._solved_map_event = set()
             self._solved_fleet_mechanism = False
-            self.map_rescan()
-
-            # 强制移动（开关）：开启后先零移动遍历 1~4 队雷达找问号；仍没找到
-            # 且行动力大于阈值时，再逐个挪动舰队重扫（见 _execute_fixed_patrol_scan）。
-            # 挪舰队那段的整图重扫在 _execute_fixed_patrol_scan 内部完成，返回后
-            # 不再二次重扫，否则清完明石后会再次重复进明石商店（购买之外的多余进店）。
-            if self._forced_move_enabled():
-                if not self._solved_map_event:
-                    self._execute_fixed_patrol_scan(ExecuteFixedPatrolScan=True)
+            self._question_unreachable = False
+            self.device.screenshot()
+            self.clear_question()
+            if not self._solved_map_event:
+                self.map_rescan()
+            if not self._solved_map_event and self._forced_move_enabled():
+                if self.clear_question_any_fleet(rescan=False, skip_primary=True):
+                    self.fleet_set(self.config.OpsiFleet_Fleet)
+                else:
+                    self._execute_fixed_patrol_scan(ExecuteFixedPatrolScan=True, radar_checked=True)
 
             self.handle_after_auto_search()
 

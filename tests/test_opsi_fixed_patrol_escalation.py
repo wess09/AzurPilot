@@ -129,6 +129,14 @@ class TestFixedPatrolScan(unittest.TestCase):
         OSMap._execute_fixed_patrol_scan(stub, ExecuteFixedPatrolScan=True)
         return stub
 
+    def test_preserves_unreachable_question_after_radar_check(self):
+        stub = FixedPatrolStub(current_ap=0)
+        stub._question_unreachable = True
+        OSMap._execute_fixed_patrol_scan(stub, ExecuteFixedPatrolScan=True, radar_checked=True)
+        self.assertEqual(stub.scan_calls, 0)
+        self.assertEqual(stub.ap_reads, 0)
+        self.assertEqual(stub.move_calls, 1)
+
     def test_skips_when_not_requested(self):
         """调用方没要求强制移动 -> 什么都不做。"""
         stub = FixedPatrolStub()
