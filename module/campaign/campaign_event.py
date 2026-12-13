@@ -24,7 +24,9 @@ from datetime import datetime
 from module.base.timer import Timer
 from module.campaign.campaign_status import CampaignStatus
 from module.coalition.assets import VERITAS_FROM_MAIN, VERITAS_FROM_MAIN_WHITE, VERITAS_MAIN_ENTRANCE
-from module.config.config_updater import COALITIONS, EVENTS, GEMS_FARMINGS, HOSPITAL, MARITIME_ESCORTS, RAIDS
+from module.config.config_updater import (
+    COALITIONS, EVENTS, GEMS_FARMINGS, HOSPITAL, MARITIME_ESCORTS, MIXED_CAMPAIGNS, RAIDS,
+)
 from module.config.time_source import now as current_time
 from module.config.utils import DEFAULT_TIME
 from module.exception import GameStuckError
@@ -46,6 +48,21 @@ class CampaignEvent(CampaignStatus):
 
     处理活动的生命周期管理，包括活动检测、禁用、配置重置和通知。
     """
+    def _mixed_task_uses_event(self, task) -> bool:
+        """判断混合关卡任务的配置是否指向当期活动关卡（主线与作战档案除外）。"""
+        name = self.config.cross_get(keys=f'{task}.Campaign.Name', default='2-4')
+        if self.stage_is_main(name):
+            return False
+        event = str(self.config.cross_get(keys=f'{task}.Campaign.Event', default='campaign_main'))
+        return event != 'campaign_main' and not event.startswith('war_archives_')
+
+    def _current_mixed_uses_event(self) -> bool:
+        """判断当前任务绑定的关卡是否指向当期活动关卡（主线与作战档案除外）。"""
+        if self.stage_is_main(self.config.Campaign_Name):
+            return False
+        event = str(self.config.Campaign_Event)
+        return event != 'campaign_main' and not event.startswith('war_archives_')
+
     def _disable_tasks(self, tasks):
         """
         禁用活动任务；低耗任务按各自配置切换主线或停止。
@@ -55,24 +72,24 @@ class CampaignEvent(CampaignStatus):
         """
         with self.config.multi_set():
             for task in tasks:
-                if task in GEMS_FARMINGS:
-                    # 原本就在刷主线的任务不受活动收尾影响。
-                    name = self.config.cross_get(keys=f'{task}.Campaign.Name', default='2-4')
-                    if self.stage_is_main(name):
+                if task in MIXED_CAMPAIGNS:
+                    # 原本就在刷主线或作战档案的任务不受活动收尾影响。
+                    if not self._mixed_task_uses_event(task):
                         continue
-                    stage = str(self.config.cross_get(
-                        keys=f'{task}.GemsFarming.EventFallbackStage', default='2-4')).strip().lower()
-                    match = re.fullmatch(r'(?:campaign_)?([1-9]\d?)[-_]([1-4])', stage)
-                    if match and os.path.isfile(
-                            f'./campaign/campaign_main/campaign_{match[1]}_{match[2]}.py'):
-                        stage = f'{match[1]}-{match[2]}'
-                        logger.info(f'[活动战役] 将 `{task}` 切换到主线 {stage}')
-                        self.config.cross_set(keys=f'{task}.Campaign.Name', value=stage)
-                        self.config.cross_set(keys=f'{task}.Campaign.Event', value='campaign_main')
-                        # 保留启用状态和调度时间，不重新启用用户已关闭的任务。
-                        continue
-                    if stage != '0':
-                        logger.warning(f'[活动战役] `{task}` 的后续关卡无效: {stage}，停止任务')
+                    if task in GEMS_FARMINGS:
+                        stage = str(self.config.cross_get(
+                            keys=f'{task}.GemsFarming.EventFallbackStage', default='2-4')).strip().lower()
+                        match = re.fullmatch(r'(?:campaign_)?([1-9]\d?)[-_]([1-4])', stage)
+                        if match and os.path.isfile(
+                                f'./campaign/campaign_main/campaign_{match[1]}_{match[2]}.py'):
+                            stage = f'{match[1]}-{match[2]}'
+                            logger.info(f'[活动战役] 将 `{task}` 切换到主线 {stage}')
+                            self.config.cross_set(keys=f'{task}.Campaign.Name', value=stage)
+                            self.config.cross_set(keys=f'{task}.Campaign.Event', value='campaign_main')
+                            # 保留启用状态和调度时间，不重新启用用户已关闭的任务。
+                            continue
+                        if stage != '0':
+                            logger.warning(f'[活动战役] `{task}` 的后续关卡无效: {stage}，停止任务')
                 keys = f'{task}.Scheduler.Enable'
                 logger.info(f'[活动战役] 禁用任务 `{task}`')
                 self.config.cross_set(keys=keys, value=False)
@@ -172,13 +189,13 @@ class CampaignEvent(CampaignStatus):
             in: page_event or page_sp
         """
         limit = self.config.EventGeneral_TimeLimit
-        tasks = EVENTS + RAIDS + COALITIONS + GEMS_FARMINGS + MARITIME_ESCORTS + HOSPITAL
+        tasks = EVENTS + RAIDS + COALITIONS + MIXED_CAMPAIGNS + MARITIME_ESCORTS + HOSPITAL
         command = self.config.Scheduler_Command
         # 2020-01-01 曾是配置界面生成的“不限制”默认值；全局默认时间改为
         # 2023-01-01 后，存量配置仍需按不限制处理，避免启动活动任务即被停用。
         if command not in tasks or limit in (DEFAULT_TIME, LEGACY_EVENT_TIME_LIMIT):
             return False
-        if command in GEMS_FARMINGS and self.stage_is_main(self.config.Campaign_Name):
+        if command in MIXED_CAMPAIGNS and not self._current_mixed_uses_event():
             return False
 
         now = current_time().replace(microsecond=0)
@@ -239,7 +256,7 @@ class CampaignEvent(CampaignStatus):
         """
         if self.appear(CAMPAIGN_MENU_NO_EVENT, offset=(20, 20)):
             logger.info('[活动战役] 活动不可用，禁用任务')
-            tasks = EVENTS + RAIDS + COALITIONS + GEMS_FARMINGS + HOSPITAL
+            tasks = EVENTS + RAIDS + COALITIONS + MIXED_CAMPAIGNS + HOSPITAL
             self._disable_tasks(tasks)
             self.config.task_stop()
         else:
@@ -368,9 +385,9 @@ class CampaignEvent(CampaignStatus):
             bool: 是否禁用了突袭任务。
         """
         command = self.config.Scheduler_Command
-        if command not in EVENTS + GEMS_FARMINGS:
+        if command not in EVENTS + MIXED_CAMPAIGNS:
             return False
-        if command in GEMS_FARMINGS and self.stage_is_main(self.config.Campaign_Name):
+        if command in MIXED_CAMPAIGNS and not self._current_mixed_uses_event():
             return False
 
         tasks = RAIDS + COALITIONS + MARITIME_ESCORTS
@@ -393,12 +410,12 @@ class CampaignEvent(CampaignStatus):
             return False
 
         events = [t for t in EVENTS if self.config.is_task_enabled(t)]
-        gems = [t for t in GEMS_FARMINGS if self.config.is_task_enabled(t)
-                and not self.stage_is_main(self.config.cross_get(keys=f'{t}.Campaign.Name', default='2-4'))]
-        if events or gems:
+        mixed = [t for t in MIXED_CAMPAIGNS if self.config.is_task_enabled(t)
+                 and self._mixed_task_uses_event(t)]
+        if events or mixed:
             logger.info('[活动战役] 新突袭活动进行中，禁用旧活动任务')
-            self._disable_tasks(events + gems)
-        return bool(events or gems)
+            self._disable_tasks(events + mixed)
+        return bool(events or mixed)
 
     @staticmethod
     def stage_is_main(name) -> bool:
