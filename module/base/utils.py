@@ -4,14 +4,17 @@
 图像加载与服务器回退、字母提取等底层工具函数。
 """
 
+import os
 import random
 import re
+from io import BytesIO
 
 import cv2
 import numpy as np
 from PIL import Image
 
 REGEX_NODE = re.compile(r'(-?[A-Za-z]+)(-?\d+)')
+_ANDROID_RUNTIME = os.environ.get('AZURPILOT_ANDROID') == '1'
 TEMPLATE_MATCH_NON_NATIVE_720P = False
 TEMPLATE_MATCH_NON_NATIVE_720P_THRESHOLD = 0.75
 TEMPLATE_MATCH_NON_NATIVE_720P_RESOLUTION = (1280, 720)
@@ -562,12 +565,15 @@ def load_image(file, area=None):
     Returns:
         np.ndarray: 图像数组。
     """
-    # 始终记得关闭 Image 对象
+    # Android 的 PRoot 会转发文件系统调用，避免解码模板时反复跨进程读取小块。
+    if _ANDROID_RUNTIME and area is not None and isinstance(file, str) and file.endswith('.png'):
+        with open(file, 'rb', buffering=0) as stream:
+            file = BytesIO(stream.read())
     with Image.open(file) as f:
         if area is not None:
-            f = f.crop(area)
-
-        image = np.array(f)
+            image = np.array(f.crop(area))
+        else:
+            image = np.array(f)
 
     channel = image_channel(image)
     if channel == 4:
@@ -813,8 +819,7 @@ def rgb2luma(image):
         np.ndarray: 亮度通道，形状 (height, width)。
     """
     image = cv2.cvtColor(image, cv2.COLOR_RGB2YUV)
-    luma, _, _ = cv2.split(image)
-    return luma
+    return cv2.extractChannel(image, 0)
 
 
 def get_color(image, area):
@@ -1104,12 +1109,12 @@ def color_mask(image, color, threshold=30):
         np.ndarray: 形状 (height, width) 的 uint8 数组，
             匹配像素为 255，其余为 0。
     """
-    # r, g, b = cv2.split(cv2.subtract(image, (*color, 0)))
-    # positive = cv2.max(cv2.max(r, g), b)
-    # r, g, b = cv2.split(cv2.subtract((*color, 0), image))
-    # negative = cv2.max(cv2.max(r, g), b)
-    # diff = cv2.add(positive, negative)
-    # return cv2.inRange(cv2.bitwise_not(diff), 255 - threshold, 255)
+    # 纯黑或纯白时，正负色差中有一项恒为零，可直接检查三个通道的范围。
+    if image.dtype == np.uint8 and isinstance(threshold, int) and 0 <= threshold <= 255:
+        if tuple(color) == (255, 255, 255):
+            return cv2.inRange(image, (255 - threshold,) * 3, (255, 255, 255))
+        if tuple(color) == (0, 0, 0):
+            return cv2.inRange(image, (0, 0, 0), (threshold,) * 3)
     h, w = image.shape[:2]
     if h * w < 30000:
         # 3 通道路径在极小图上更快（单次调用开销占主导）

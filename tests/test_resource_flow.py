@@ -367,6 +367,18 @@ class ResourceFlowTests(unittest.TestCase):
         food = next(item for item in self.report()['resources'] if item['key'] == 'Food')
         self.assertEqual(21, food['income'])
 
+    def test_empty_frame_skips_click_recheck_but_not_next_capture(self):
+        from module.combat.assets import GET_ITEMS_1
+        image = np.zeros((720, 1280, 3), dtype=np.uint8)
+        with flow.task_session('testpilot', 'Main'), patch.object(
+                GET_ITEMS_1, 'match_template_color', return_value=False) as match:
+            tracker = RewardTracker(self.config)
+            tracker.frame(image)
+            tracker.frame(image, clicked=True)
+            self.assertEqual(match.call_count, 1)
+            tracker.frame(image)
+            self.assertEqual(match.call_count, 2)
+
     def test_reward_retry_counts_once_then_identical_new_dialog_counts_again(self):
         from module.combat import assets
         from module.handler import assets as handler

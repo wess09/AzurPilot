@@ -350,7 +350,23 @@ class TestCl1AutoSearchRetry(unittest.TestCase):
         self.assertFalse(self.handler.handle_os_auto_search_map_option())
         self.assertEqual(self.handler.device.click.call_count, 1)
 
-    def test_resource_pause_does_not_inherit_three_second_wait(self):
+    def test_siren_resource_pickup_ignores_transient_off_after_click_and_story(self):
+        self.handler._collecting_siren_resources = True
+        self.assertTrue(self.handler.handle_os_auto_search_map_option())
+        self.clock.now += 0.92
+        self.assertFalse(self.handler.handle_os_auto_search_map_option())
+        self.clock.now += 3
+        self.handler.story_present = True
+        self.assertFalse(self.handler.handle_os_auto_search_map_option())
+        self.handler.story_present = False
+        self.handler.state = AUTO_SEARCH_OS_MAP_OPTION_OFF_DISABLED
+        self.clock.now += 0.78
+        self.assertFalse(self.handler.handle_os_auto_search_map_option())
+        self.handler.device.click.assert_called_once_with(AUTO_SEARCH_OS_MAP_OPTION_OFF)
+        self.clock.now += 2.3
+        self.assertTrue(self.handler.handle_os_auto_search_map_option())
+
+    def test_normal_farming_pause_does_not_inherit_three_second_wait(self):
         self.handler.handle_os_auto_search_map_option()
         self.handler.state = AUTO_SEARCH_OS_MAP_OPTION_ON
         self.clock.now += 0.2

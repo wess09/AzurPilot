@@ -197,7 +197,8 @@ class ModuleBase:
                 self.device.dump_hierarchy()
             yield self.device.image, self.device.hierarchy
 
-    def appear(self, button, offset: Union[bool, int, Tuple[int, int]] = 0, interval=0, similarity=0.85, threshold=10):
+    def appear(self, button, offset: Union[bool, int, Tuple[int, int]] = 0, interval=0, similarity=0.85,
+               threshold=10, *, page_check=False):
         """
         检测按钮/模板/层级元素是否出现在当前截图上。
 
@@ -213,6 +214,7 @@ class ModuleBase:
             interval: 两次检测之间的最小间隔秒数，防止快速重复触发。
             similarity: 模板匹配相似度阈值，0~1。
             threshold: 颜色检测容差，0~255，值越小要求越严格。
+            page_check: 导航页面识别，未命中时无需定位。
 
         Returns:
             bool: 元素是否出现。
@@ -234,7 +236,10 @@ class ModuleBase:
         elif offset:
             if isinstance(offset, bool):
                 offset = self.config.BUTTON_OFFSET
-            appear = button.match(self.device.image, offset=offset, similarity=similarity)
+            if page_check and isinstance(button, Button):
+                appear = button.match(self.device.image, offset=offset, similarity=similarity, page_check=True)
+            else:
+                appear = button.match(self.device.image, offset=offset, similarity=similarity)
         else:
             appear = button.appear_on(self.device.image, threshold=threshold)
 
