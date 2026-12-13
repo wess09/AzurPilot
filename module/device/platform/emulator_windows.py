@@ -1,12 +1,16 @@
 """Windows 模拟器管理。通过 Windows 注册表和文件系统扫描
-检测夜神、蓝叠、雷电、MuMu、MEmu 等模拟器安装路径和实例。"""
+检测夜神、蓝叠、雷电、MuMu、MEmu、ModAVD 等模拟器安装路径和实例。"""
 
 import codecs
+import json
+import logging
 import os
 import re
+import subprocess
 import typing as t
 import winreg
 from dataclasses import dataclass
+from pathlib import Path
 
 # module/device/platform/emulator_base.py
 # module/device/platform/emulator_windows.py
@@ -92,6 +96,53 @@ class EmulatorInstance(EmulatorInstanceBase):
         return Emulator(self.path)
 
 
+@dataclass(eq=False, kw_only=True)
+class ModAVDInstance(EmulatorInstance):
+    console_serial: str
+    adb_exe: str
+    server_port: int
+    running: bool
+
+
+def modavd_manager(path):
+    """安装目录、管理器和 tools 下的 CLI 统一存为管理器路径。"""
+    root = Path(path)
+    if root.suffix.lower() == '.exe':
+        root = root.parent
+        if root.name.lower() == 'tools':
+            root = root.parent
+    return abspath(root / 'ModAVD.exe')
+
+
+def run_modavd(manager, *args, timeout=10):
+    root = Path(manager).parent
+    cli = root / 'tools' / 'modavd.exe'
+    result = subprocess.run(
+        [str(cli), '--root', str(root), '--json', *args], capture_output=True,
+        timeout=timeout, creationflags=subprocess.CREATE_NO_WINDOW,
+    )
+    try:
+        reply = json.loads(result.stdout)
+    except ValueError as exc:
+        raise RuntimeError(f'ModAVD {args[0]} 未返回 JSON，退出码 {result.returncode}') from exc
+    if result.returncode or not reply.get('ok'):
+        error = reply.get('error', {})
+        raise RuntimeError(f"ModAVD {args[0]} 失败: {error.get('message', result.returncode)} {error.get('advice', '')}")
+    return reply['data']
+
+
+def modavd_instances(manager):
+    data = run_modavd(manager, 'list')
+    return [
+        ModAVDInstance(
+            serial=item['adb_address'], console_serial=item['serial'], path=manager,
+            name=item['name'], index=item['index'], running=item['running'],
+            adb_exe=data['adb_exe'], server_port=data['script_adb_server_port'],
+        )
+        for item in data['instances']
+    ]
+
+
 class Emulator(EmulatorBase):
     """Windows 平台的模拟器类型识别和实例枚举。"""
 
@@ -112,6 +163,8 @@ class Emulator(EmulatorBase):
         exe = exe.lower()
         dir1 = dir1.lower()
         dir2 = dir2.lower()
+        if exe in ('modavd.exe', 'modavd-nuxtui(beta).exe'):
+            return cls.ModAVD
         if exe == 'nox.exe':
             if dir2 == 'nox':
                 return cls.NoxPlayer
@@ -243,7 +296,12 @@ class Emulator(EmulatorBase):
         Yields:
             EmulatorInstance: 模拟器实例
         """
-        if self == Emulator.NoxPlayerFamily:
+        if self == Emulator.ModAVD:
+            try:
+                yield from modavd_instances(modavd_manager(self.path))
+            except (OSError, subprocess.TimeoutExpired, RuntimeError, KeyError) as exc:
+                logging.warning('读取 ModAVD 实例失败: %s', exc)
+        elif self == Emulator.NoxPlayerFamily:
             # ./BignoxVMS/{name}/{name}.vbox
             for folder in self.list_folder('./BignoxVMS', is_dir=True):
                 for file in iter_folder(folder, ext='.vbox'):
@@ -373,6 +431,9 @@ class Emulator(EmulatorBase):
         Yields:
             str: adb 二进制文件的绝对路径
         """
+        if self == Emulator.ModAVD:
+            # 独立 SDK 由管理器维护，禁止部署程序替换。
+            return
         if self == Emulator.NoxPlayerFamily:
             exe = self.abspath('./nox_adb.exe')
             if os.path.exists(exe):
@@ -561,6 +622,10 @@ class EmulatorManager(EmulatorManagerBase):
 
             if Emulator.is_emulator(exe):
                 yield exe
+            elif '/sdk/emulator/qemu/' in exe.lower():
+                root = exe[:exe.lower().index('/sdk/emulator/qemu/')]
+                if os.path.isfile(os.path.join(root, 'tools/modavd.exe')):
+                    yield modavd_manager(root)
 
     @cached_property
     def all_emulators(self) -> t.List[Emulator]:
@@ -658,10 +723,37 @@ class EmulatorManager(EmulatorManagerBase):
             if os.path.exists(file):
                 exe.add(file)
 
-        # 去重
-        exe = [Emulator(path).path for path in exe if Emulator.is_emulator(path)]
-        exe = [Emulator(path) for path in remove_duplicated_path(exe)]
-        return exe
+        root = os.environ.get('MODAVD_ROOT')
+        if root:
+            exe.add(modavd_manager(root))
+        # 管理器和 CLI 在 Windows 上同名，避免重复列出同一套实例。
+        paths = []
+        for path in exe:
+            emulator = Emulator(path)
+            if emulator == Emulator.ModAVD:
+                path = modavd_manager(path)
+                if os.path.isfile(os.path.join(os.path.dirname(path), 'tools/modavd.exe')):
+                    paths.append(path)
+            elif emulator.type:
+                paths.append(emulator.path)
+        return [Emulator(path) for path in remove_duplicated_path(paths)]
+
+    def find_modavd(self, serial, path='', name=''):
+        """只按 CLI 返回的实际端口匹配，避免多安装目录或多开时误启停。"""
+        if path:
+            instances = modavd_instances(modavd_manager(path))
+        else:
+            instances = [i for em in self.all_emulators if em == Emulator.ModAVD for i in em.iter_instances()]
+        if serial == 'auto':
+            if name:
+                instances = [i for i in instances if name in (i.name, str(i.index))]
+            elif len(instances) > 1:
+                instances = [i for i in instances if i.running]
+        else:
+            instances = [i for i in instances if serial in (i.serial, i.console_serial)]
+        if len(instances) > 1:
+            raise RuntimeError('匹配到多个 ModAVD 实例，请指定安装路径和 ADB 地址')
+        return instances[0] if instances else None
 
     @cached_property
     def all_emulator_instances(self) -> t.List[EmulatorInstance]:

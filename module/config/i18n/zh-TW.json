@@ -651,6 +651,7 @@
       "DroidCast_raw": "DroidCast_raw",
       "nemu_ipc": "nemu_ipc",
       "ldopengl": "ldopengl",
+      "modavd": "ModAVD（共享記憶體）",
       "azurpilot_android": "AzurPilot Android 虛擬螢幕"
     },
     "ControlMethod": {
@@ -707,6 +708,7 @@
       "MuMuPlayer": "MuMu模擬器",
       "MuMuPlayerX": "MuMu模擬器X",
       "MuMuPlayer12": "MuMu模擬器12",
+      "ModAVD": "ModAVD",
       "MEmuPlayer": "逍遙模擬器",
       "BlueStacksAir": "BlueStacksAir",
       "MuMuPro": "MuMuPro",
@@ -718,7 +720,7 @@
     },
     "path": {
       "name": "模擬器安裝路徑",
-      "help": ""
+      "help": "ModAVD 可填安裝目錄或 ModAVD.exe 路徑，序號請填目標實例的 ADB 位址。"
     },
     "EnableRemoteSSH": {
       "name": "啟用遠端 SSH 管理",

@@ -180,7 +180,7 @@ class Connection(ConnectionAttr):
             str: 命令的标准输出。
         """
         cmd = list(map(str, cmd))
-        cmd = [self.adb_binary, '-s', self.serial] + cmd
+        cmd = [*self.adb_prefix, '-s', self.serial] + cmd
         return self.subprocess_run(cmd, timeout=timeout)
 
     def subprocess_run(self, cmd, timeout=10):
@@ -218,7 +218,7 @@ class Connection(ConnectionAttr):
         使用 `adb devices` 代替 `adb start-server`，通过子进程方式启动 ADB
         以杀死其他已存在的 ADB 进程，返回值实际上无用。
         """
-        stdout = self.subprocess_run([self.adb_binary, 'devices'])
+        stdout = self.subprocess_run([*self.adb_prefix, 'devices'])
         logger.info(stdout)
         return stdout
 
@@ -460,6 +460,9 @@ class Connection(ConnectionAttr):
         Returns:
             tuple: (server_listen_host, server_listen_port, client_connect_host, client_connect_port)
         """
+        if self.modavd_instance:
+            port = random_port(self.config.FORWARD_PORT_RANGE)
+            return '127.0.0.1', port, '10.0.2.2', port
         # BlueStacks Hyper-V 使用 ADB reverse
         if self.is_bluestacks_hyperv:
             host = '127.0.0.1'
@@ -819,6 +822,8 @@ class Connection(ConnectionAttr):
         # 连接前先断开离线设备
         devices = self.list_device()
         for device in devices:
+            if self.modavd_instance and device.serial != self.serial:
+                continue
             if device.status == 'offline':
                 logger.warning(f'[设备-连接] 设备 {device.serial} 离线，连接前先断开')
                 msg = self.adb_client.disconnect(device.serial)
@@ -865,6 +870,8 @@ class Connection(ConnectionAttr):
                 raise RequestHumanTakeover
             # cannot connect to 127.0.0.1:55555:
             # No connection could be made because the target machine actively refused it. (10061)
+            elif self.modavd_instance:
+                raise EmulatorNotRunningError(f'ModAVD {self.serial}: {msg}')
             elif '(10061)' in msg:
                 # MuMu12 端口被占用时可能会切换序列号
                 # 暴力连接附近端口以处理序列号切换
@@ -946,6 +953,7 @@ class Connection(ConnectionAttr):
 
     def release_resource(self):
         # 任务仍可能持有旧 Device，移除缓存引用不能代替关闭监听。
+        self.__dict__.pop('modavd_capture', None)
         listener = self.__dict__.pop('reverse_server', None)
         if listener is not None:
             try:
@@ -1115,6 +1123,9 @@ class Connection(ConnectionAttr):
 
         如果 serial=='auto' 且只检测到 1 个设备，则使用该设备。
         """
+        if self.modavd_instance:
+            # 已由 CLI 唯一定位，私有服务上可能还有别的实例。
+            return
         logger.hr('检测设备')
         available = SelectedGrids([])
         devices = SelectedGrids([])
@@ -1158,6 +1169,10 @@ class Connection(ConnectionAttr):
 
         # 自动设备检测
         if self.config.Emulator_Serial == 'auto':
+            if IS_WINDOWS and available.count <= 1:
+                candidate = available[0].serial if available.count else 'auto'
+                if self._bind_modavd(candidate, detected=True):
+                    return
             if available.count == 0:
                 logger.critical('[设备-连接] 没有找到可用设备，自动设备检测无法工作，'
                                 '请在 Alas.Emulator.Serial 中设置一个确切的序列号，而不是使用 "auto"')

@@ -97,9 +97,11 @@ class TestNativeAppControl(unittest.TestCase):
         self.assertFalse(device.app_is_running())
 
     def test_adb_start_stop_and_hierarchy_do_not_require_atx_agent(self):
-        for method in ('ADB',):
+        for method in ('ADB', 'MaaTouch'):
             with self.subTest(method=method):
                 device = self.device(method)
+                if method == 'MaaTouch':
+                    device.modavd_instance = object()
                 device.app_start_adb = Mock()
                 device.dump_hierarchy_adb = Mock(return_value=object())
                 device._hierarchy_interval = Mock()
@@ -157,6 +159,7 @@ class TestScreenshotBenchmarkCompatibility(unittest.TestCase):
         self.bench.device = SimpleNamespace(
             serial='127.0.0.1:16416', sdk_ver=35, is_mumu_family=True,
             is_chinac_phone_cloud=False, ldopengl_available=Mock(return_value=False),
+            modavd_available=Mock(return_value=False),
         )
 
     def screenshot_methods(self, u2_error=None):

@@ -651,6 +651,7 @@
       "DroidCast_raw": "DroidCast_raw",
       "nemu_ipc": "nemu_ipc",
       "ldopengl": "ldopengl",
+      "modavd": "ModAVD（共有メモリ）",
       "azurpilot_android": "AzurPilot Android 仮想ディスプレイ"
     },
     "ControlMethod": {
@@ -707,6 +708,7 @@
       "MuMuPlayer": "MuMuエミュレータ",
       "MuMuPlayerX": "MuMuエミュレータX",
       "MuMuPlayer12": "MuMuエミュレータ12",
+      "ModAVD": "ModAVD",
       "MEmuPlayer": "MEmuエミュレータ",
       "BlueStacksAir": "BlueStacks Air",
       "MuMuPro": "MuMu Pro",
@@ -718,7 +720,7 @@
     },
     "path": {
       "name": "エミュレータインストールパス",
-      "help": ""
+      "help": "ModAVD ではインストール先のフォルダまたは ModAVD.exe のパスを入力し、シリアルに対象インスタンスの ADB アドレスを指定します。"
     },
     "EnableRemoteSSH": {
       "name": "リモートSSH管理を有効にする",

@@ -25,8 +25,8 @@ from module.base.timer import Timer
 from module.config.utils import read_run_param
 from module.device.connection_attr import ConnectionAttr
 from module.device.platform.platform_base import PlatformBase
-from module.device.platform.emulator_windows import Emulator, EmulatorInstance, EmulatorManager
-from module.exception import EmulatorOpBusy
+from module.device.platform.emulator_windows import Emulator, EmulatorInstance, EmulatorManager, run_modavd
+from module.exception import EmulatorNotRunningError, EmulatorOpBusy
 from module.logger import logger
 
 
@@ -464,7 +464,9 @@ $desktop.Document.Application.ShellExecute($exe, '--from-shortcut', (Split-Path 
             instance: 模拟器实例
         """
         exe: str = instance.emulator.path
-        if instance == Emulator.MuMuPlayer:
+        if instance == Emulator.ModAVD:
+            run_modavd(exe, 'start', instance.name, '--headless', timeout=330)
+        elif instance == Emulator.MuMuPlayer:
             # NemuPlayer.exe
             # 路径可能包含空格，需要引号包裹以便 `cmd /c start` 正确解析
             self.execute(f'"{exe}"')
@@ -506,7 +508,9 @@ $desktop.Document.Application.ShellExecute($exe, '--from-shortcut', (Split-Path 
             instance: 模拟器实例
         """
         exe: str = instance.emulator.path
-        if instance == Emulator.MuMuPlayer:
+        if instance == Emulator.ModAVD:
+            run_modavd(exe, 'stop', instance.name, timeout=120)
+        elif instance == Emulator.MuMuPlayer:
             # MuMu6 没有多实例功能，终止一个意味着终止全部
             # 共有 4 个进程:
             # "C:\Program Files\NemuVbox\Hypervisor\NemuHeadless.exe" --comment nemu-6.0-x64-default --startvm
@@ -1060,6 +1064,14 @@ $desktop.Document.Application.ShellExecute($exe, '--from-shortcut', (Split-Path 
             logger.error('[设备-Windows] 启动模拟器命令失败')
             return False
 
+        if instance is not None and instance.type == Emulator.ModAVD:
+            # start 同步等待 Android 完成开机。游戏包检测由 Connection 在连接后执行。
+            try:
+                return self.adb_connect() and self._wait_device_appear(instance.serial)
+            except EmulatorNotRunningError as exc:
+                logger.warning(f'[设备-Windows] ModAVD 开机后 ADB 未连接: {exc}')
+                return False
+
         if self.emulator_start_watch(timeout=watch_timeout):
             return True
 
@@ -1082,8 +1094,8 @@ $desktop.Document.Application.ShellExecute($exe, '--from-shortcut', (Split-Path 
                 # 成功
                 return True
             instance = self.__dict__.get('emulator_instance')
-            if instance is not None and instance.type == Emulator.MuMuPlayer12:
-                # MuMuManager 可直接关闭指定实例，无需先拉起模拟器再重试。
+            if instance is not None and instance.type in (Emulator.MuMuPlayer12, Emulator.ModAVD):
+                # 管理器可直接关闭指定实例，无需先拉起模拟器再重试。
                 return False
             if not self._emulator_function_wrapper(self._emulator_start):
                 return False

@@ -195,6 +195,7 @@ class EmulatorBase:
     MuMuPlayerX = 'MuMuPlayerX'
     MuMuPlayer12 = 'MuMuPlayer12'
     MuMuPlayerFamily = [MuMuPlayer, MuMuPlayerX, MuMuPlayer12]
+    ModAVD = 'ModAVD'
     MEmuPlayer = 'MEmuPlayer'
     # Mac 模拟器
     BlueStacksAir = 'BlueStacksAir'
@@ -350,6 +351,9 @@ class EmulatorManagerBase:
         """
         out = []
         for emulator in self.all_emulator_instances:
+            # ModAVD 使用独立的脚本 ADB 服务，不向默认服务批量注册。
+            if emulator == EmulatorBase.ModAVD:
+                continue
             out.append(emulator.serial)
             # 同时添加 `emulator-5554` 格式的序列号
             port_serial, emu_serial = get_serial_pair(emulator.serial)
