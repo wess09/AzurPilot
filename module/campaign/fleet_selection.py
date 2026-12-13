@@ -193,16 +193,20 @@ class FleetSelectionMixin:
         Returns:
             list[Ship]: 匹配的舰船列表。
         """
+        name_search = self.config.GemsFarming_CommonCV == 'name_search'
         faction = 'eagle' if self.config.GemsFarming_CommonCV == 'eagle' else 'all'
         extra = 'can_limit_break' if self.config.GemsFarming_AllowHighFlagshipLevel else 'enhanceable'
-        self.dock_favourite_set(False, wait_loading=False)
+        self.dock_favourite_set(name_search, wait_loading=False)
         self.dock_sort_method_dsc_set(False, wait_loading=False)
         self.dock_filter_set(
-            index='cv', rarity='common', faction=faction, extra=extra, sort='total')
+            index='cv', rarity='all' if name_search else 'common', faction='all' if name_search else faction,
+            extra='no_limit' if name_search else extra, sort='total')
 
         logger.hr('[战役-选船] 查找旗舰')
 
-        if self.config.GemsFarming_AllowHighFlagshipLevel:
+        if name_search:
+            min_level, max_level = 1, 125
+        elif self.config.GemsFarming_AllowHighFlagshipLevel:
             if self.config.SERVER in ['cn']:
                 max_level = 100
             else:
@@ -213,6 +217,13 @@ class FleetSelectionMixin:
             min_level = 1
         emotion_lower_bound = 0 if emotion == 0 else self.emotion_lower_bound
         fleet = [0, self.fleet_to_attack] if self.config.GemsFarming_AllowHighFlagshipLevel else self.fleet_to_attack
+
+        if name_search:
+            scanner = ShipScanner(level=(min_level, max_level), emotion=(emotion_lower_bound, 150),
+                                  fleet=[0, self.fleet_to_attack], status='free')
+            scanner.disable('rarity')
+            return self.find_name_search_candidates(
+                scanner, self.get_name_search_ships('FlagshipShipNames'))
 
         if self.config.GemsFarming_UseEmotionFirst:
             scanner = ShipScanner(
@@ -282,6 +293,31 @@ class FleetSelectionMixin:
                           if template.match(self.image_crop(ship.button, copy=False), similarity=SIM_VALUE)]
 
             return candidates
+
+    def get_name_search_ships(self, argument):
+        """Return configured ship names in order, removing blank and duplicate lines."""
+        value = getattr(self.config, f'GemsFarming_{argument}', '') or ''
+        return list(dict.fromkeys(line.strip() for line in value.splitlines() if line.strip()))
+
+    def find_name_search_candidates(self, scanner, names):
+        """Search only the configured favourite ship names; never fall back to unfiltered cards."""
+        candidates = []
+        for name in names:
+            logger.info(f'Dock search ship name: {name}')
+            for attempt in range(2):
+                if not self.dock_search_name(name):
+                    logger.warning(f'Dock search failed for {name!r}, attempt {attempt + 1}/2')
+                    continue
+                found = scanner.scan(self.device.image, output=False)
+                if found:
+                    candidates.extend(found)
+                    break
+                break
+            if candidates:
+                break
+        if not candidates and not self.dock_search_close():
+            raise RequestHumanTakeover('未能安全关闭舰名搜索')
+        return candidates
 
     def match_ship_to_template(self, ship, template):
         """检查舰船图标是否匹配给定模板。

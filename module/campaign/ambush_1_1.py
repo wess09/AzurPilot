@@ -407,6 +407,10 @@ class Ambush11(FleetSelectionMixin, CampaignRun, FleetEquipment, Retirement):
             button (Button): 要选择的舰船按钮。
         """
         self.dock_select_one(button)
+        if getattr(self.config, 'GemsFarming_CommonDD', '') == 'name_search' or getattr(
+                self.config, 'GemsFarming_CommonCV', '') == 'name_search':
+            if not self.dock_search_close(selected=True):
+                raise RequestHumanTakeover('关闭舰名搜索后未能确认选择仍有效')
         self._dock_reset()
         self.dock_select_confirm(check_button=self.page_fleet_check_button)
 
@@ -553,12 +557,13 @@ class Ambush11(FleetSelectionMixin, CampaignRun, FleetEquipment, Retirement):
             list[Ship] | None: 匹配的候选舰船列表。
         """
         # 严格读取 GUI 设置
+        name_search = self.config.GemsFarming_CommonDD == 'name_search'
         min_level = self.config.GemsFarming_VanguardLevelMin
         max_level = self.config.GemsFarming_VanguardLevelMax
 
         # 用户对 1-1 特别要求的 28 级默认值
         # 若仍为全局初始默认值 (1, 125)，强制修改为 1-28
-        if min_level <= 1 and max_level >= 125:
+        if not name_search and min_level <= 1 and max_level >= 125:
             logger.info('[战役-伏击] 前排等级限制为默认值(1-125)，强制改为1-28')
             max_level = 28
 
@@ -583,14 +588,20 @@ class Ambush11(FleetSelectionMixin, CampaignRun, FleetEquipment, Retirement):
             faction = ['eagle', 'iron']
 
         favourite = self.config.GemsFarming_CommonDD == 'favourite'
-        self.dock_favourite_set(favourite, wait_loading=False)
+        self.dock_favourite_set(True if name_search else favourite, wait_loading=False)
         self.dock_sort_method_dsc_set(True, wait_loading=False)
-        self.dock_filter_set(index='dd', rarity=rarity, faction=faction, extra=extra)
+        self.dock_filter_set(index='dd', rarity='all' if name_search else rarity,
+                             faction='all' if name_search else faction,
+                             extra='no_limit' if name_search else extra)
 
         emotion_lower_bound = 0 if emotion == 0 else self.emotion_lower_bound
         scanner = ShipScanner(level=(min_level, max_level), emotion=(emotion_lower_bound, 150),
                               fleet=[0, self.fleet_to_attack], status='free')
         scanner.disable('rarity')
+
+        if name_search:
+            return self.find_name_search_candidates(
+                scanner, self.get_name_search_ships('VanguardShipNames'))
 
         if self.config.GemsFarming_UseEmotionFirst:
             if self.config.GemsFarming_CommonDD == 'custom':

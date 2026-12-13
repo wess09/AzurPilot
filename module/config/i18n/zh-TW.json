@@ -2358,7 +2358,12 @@
       "langley": "蘭利",
       "bogue": "博格",
       "ranger": "突擊者",
-      "hermes": "競技神"
+      "hermes": "競技神",
+      "name_search": "依艦名搜尋"
+    },
+    "FlagshipShipNames": {
+      "name": "旗艦艦名",
+      "help": "每行填寫一個艦船名稱，須與目前伺服器遊戲內顯示名稱一致。目標艦船請先設為常用。"
     },
     "CommonCVFilter": {
       "name": "自定義旗艦航母過濾器",
@@ -2380,7 +2385,12 @@
       "aulick_or_foote": "奧利克或富特",
       "cassin_or_downes": "卡辛或唐斯",
       "z20_or_z21": "Z20或Z21",
-      "DDG": "導驅"
+      "DDG": "導驅",
+      "name_search": "依艦名搜尋"
+    },
+    "VanguardShipNames": {
+      "name": "前排艦名",
+      "help": "每行填寫一個艦船名稱，須與目前伺服器遊戲內顯示名稱一致。目標艦船請先設為常用。"
     },
     "CommonDDFilter": {
       "name": "自定義前排過濾器",

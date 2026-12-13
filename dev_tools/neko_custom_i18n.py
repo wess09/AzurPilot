@@ -1016,6 +1016,12 @@ for _d in [
 
 # Backend Tasks & Menus specialized overrides
 BACKEND_OVERRIDES = {
+    "GemsFarming.CommonCV.name_search": "按舰名搜旗舰喵~",
+    "GemsFarming.FlagshipShipNames.name": "旗舰舰名喵~",
+    "GemsFarming.FlagshipShipNames.help": "每行写一个名字，要和当前服务器游戏里显示的一模一样喵~ 目标舰船先设为常用哟！",
+    "GemsFarming.CommonDD.name_search": "按舰名搜前排喵~",
+    "GemsFarming.VanguardShipNames.name": "前排舰名喵~",
+    "GemsFarming.VanguardShipNames.help": "每行写一个名字，要和当前服务器游戏里显示的一模一样喵~ 目标舰船先设为常用哟！",
     "IslandBusiness.FillEmptySlots.name": "空余货架上架其他餐品喵~",
     "IslandBusiness.FillEmptySlots.help": "配置的餐品缺货、货架还有空位时，本喵会额外从店里库存挑别的餐品摆上去喵，售价高的优先哦~ 货架数按岛屿生产规划器里的店铺等级算哒喵！(ฅ'ω'ฅ) 不过要小心，为季节点数或任务留着的餐品可能被卖掉喵…… (つд⊂)",
     "IslandBusiness.FillEmptySlots.True": "开启喵！(•̀ω•́)",

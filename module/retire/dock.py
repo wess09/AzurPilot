@@ -9,7 +9,7 @@
 
 import module.config.server as server
 
-from module.base.button import ButtonGrid, get_color, color_similar
+from module.base.button import Button, ButtonGrid, get_color, color_similar
 from module.base.decorator import Config, cached_property
 from module.base.timer import Timer
 from module.combat.assets import GET_ITEMS_1
@@ -46,6 +46,10 @@ EMOTION_GREEN = (148, 232, 104)
 DOCK_SCROLL = Scroll(DOCK_SCROLL, color=(247, 211, 66), name='DOCK_SCROLL')
 
 OCR_DOCK_SELECTED = DigitCounter(DOCK_SELECTED, threshold=64, name='OCR_DOCK_SELECTED')
+DOCK_SEARCH_INPUT = Button(area=(706, 8, 971, 44), color=(), button=(706, 8, 971, 44), name='DOCK_SEARCH_INPUT')
+# A narrow strip above the first card row; unlike the legacy dismiss area, this
+# point can never overlap a ship card on the 1280x720 dock layout.
+DOCK_SEARCH_DISMISS = Button(area=(740, 52, 970, 72), color=(), button=(740, 52, 970, 72), name='DOCK_SEARCH_DISMISS')
 
 
 class Dock(Equipment):
@@ -91,6 +95,91 @@ class Dock(Equipment):
                 break
             if old_result == new_result:
                 break
+        return new_result
+
+    def dock_search_name(self, name, skip_first_screenshot=True):
+        """Search the dock by name and only succeed when card hashes change.
+
+        Pages:
+            in: page_dock
+            out: page_dock
+        """
+        from module.retire.scanner import HashGenerator
+
+        if not name or not name.strip():
+            return False
+        scanner = HashGenerator()
+        before = self.handle_dock_cards_loading(skip_first_screenshot=skip_first_screenshot)
+        opened = False
+        for _ in self.loop(timeout=10):
+            if self.appear(DOCK_SEARCH_ACTIVE):
+                opened = True
+                break
+            if self.appear_then_click(DOCK_SEARCH_CLOSED, interval=2):
+                continue
+        if not opened:
+            logger.warning('Unable to open dock search input')
+            return False
+        try:
+            self.device.input_text_fastinput_ime(name.strip(), DOCK_SEARCH_INPUT)
+        except (EnvironmentError, OSError) as exc:
+            logger.warning(f'Dock search input failed: {exc}')
+            return False
+
+        changed = False
+        current = before
+        stable = Timer(0.5).start()
+        timeout = Timer(8).start()
+        while not timeout.reached():
+            self.device.screenshot()
+            updated = scanner.scan(self.device.image)
+            if updated != current:
+                current = updated
+                stable.reset()
+            elif current != before and stable.reached():
+                changed = True
+                break
+        if not changed:
+            logger.warning(f'Dock search result unchanged after input: {name!r}')
+            return False
+
+        # Tap only the safe strip between the search field and first card row.
+        search_result = current
+        self.device.click(DOCK_SEARCH_DISMISS)
+        self.device.screenshot()
+        current = scanner.scan(self.device.image)
+        stable = Timer(0.5).start()
+        timeout = Timer(5).start()
+        while not timeout.reached():
+            self.device.screenshot()
+            updated = scanner.scan(self.device.image)
+            if updated != current:
+                current = updated
+                stable.reset()
+            elif stable.reached():
+                break
+        else:
+            return False
+        if current != search_result:
+            logger.warning('Dock search results changed while dismissing the keyboard')
+            return False
+        selected, _, total = OCR_DOCK_SELECTED.ocr(self.device.image)
+        if selected != 0 or total != 1:
+            logger.warning('Dock search dismiss did not restore the 0/1 selection bar')
+            return False
+        return True
+
+    def dock_search_close(self, selected=False):
+        """Close dock search without tapping cards and verify an existing selection survives."""
+        for _ in self.loop(timeout=10):
+            if self.appear(DOCK_SEARCH_CLOSED):
+                if selected:
+                    current, _, total = OCR_DOCK_SELECTED.ocr(self.device.image)
+                    return current == 1 and total == 1
+                return True
+            if self.appear_then_click(DOCK_SEARCH_ACTIVE, interval=2):
+                continue
+        return False
 
     def dock_favourite_set(self, enable=False, wait_loading=True):
         """设置船坞是否仅筛选喜爱舰船。

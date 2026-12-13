@@ -430,10 +430,12 @@ class GeneratedConfig:
     # 配置组 `GemsFarming`
     GemsFarming_EventFallbackStage = '2-4'
     GemsFarming_ChangeFlagship = 'ship_equip'  # ship, ship_equip
-    GemsFarming_CommonCV = 'any'  # custom, any, eagle, langley, bogue, ranger, hermes
+    GemsFarming_CommonCV = 'any'  # custom, any, eagle, langley, bogue, ranger, hermes, name_search
+    GemsFarming_FlagshipShipNames = None
     GemsFarming_CommonCVFilter = 'bogue > ranger > langley > hermes'
     GemsFarming_ChangeVanguard = 'ship_equip'  # disabled, ship, ship_equip
-    GemsFarming_CommonDD = 'any'  # custom, any, favourite, aulick_or_foote, cassin_or_downes, z20_or_z21, DDG
+    GemsFarming_CommonDD = 'any'  # custom, any, favourite, aulick_or_foote, cassin_or_downes, z20_or_z21, DDG, name_search
+    GemsFarming_VanguardShipNames = None
     GemsFarming_CommonDDFilter = 'z20 > z21 > aulick > foote > cassin > downes'
     GemsFarming_EquipmentCode = 'DD: null\nbogue: null\nhermes: null\nlangley: null\nranger: null'
     GemsFarming_UseEmotionFirst = False
