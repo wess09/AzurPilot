@@ -31,6 +31,7 @@ from module.equipment.equipment_code import EquipmentCodeHandler
 from module.equipment.fleet_equipment import FleetEquipment, OCR_FLEET_INDEX
 from module.exception import CampaignEnd, HardNotSatisfied, ScriptEnd, ScriptError, RequestHumanTakeover
 from module.retire.retirement import Retirement
+from module.retire.flagship_names import three_oil
 from module.retire.assets import (
     DOCK_CHECK,
     DOCK_SHIP_DOWN,
@@ -423,14 +424,14 @@ class GemsFarming(FleetSelectionMixin, CampaignRun, FleetEquipment, GemsEquipmen
         self.dock_sort_method_dsc_set(wait_loading=False)
         self.dock_filter_set()
 
-    def _ship_change_confirm(self, button):
+    def _ship_change_confirm(self, button, *, flagship_search=False):
         """选择舰船并确认更换。
 
         Args:
             button (Button): 要选择的舰船按钮。
         """
         self.dock_select_one(button)
-        if getattr(self.config, 'GemsFarming_CommonDD', '') == 'name_search' or getattr(
+        if flagship_search or getattr(self.config, 'GemsFarming_CommonDD', '') == 'name_search' or getattr(
                 self.config, 'GemsFarming_CommonCV', '') == 'name_search':
             if not self.dock_search_close(selected=True):
                 raise RequestHumanTakeover('关闭舰名搜索后未能确认选择仍有效')
@@ -587,7 +588,10 @@ class GemsFarming(FleetSelectionMixin, CampaignRun, FleetEquipment, GemsEquipmen
             self.set_emotion(min(self.get_emotion(), target_ship.emotion))
         elif self.config.GemsFarming_AllowHighFlagshipLevel:
             self.set_emotion(target_ship.emotion)
-        self._ship_change_confirm(target_ship.button)
+        if three_oil(self.config) and not self.hard_mode:
+            self._ship_change_confirm(target_ship.button, flagship_search=True)
+        else:
+            self._ship_change_confirm(target_ship.button)
 
     def flagship_change_execute(self):
         """执行旗舰更换。
@@ -616,7 +620,7 @@ class GemsFarming(FleetSelectionMixin, CampaignRun, FleetEquipment, GemsEquipmen
             return True
         else:
             logger.info('[战役-紧急委托] 更换旗舰失败，没有普通稀有度航母。')
-            if self.config.GemsFarming_CommonCV == 'name_search':
+            if self.config.GemsFarming_CommonCV == 'name_search' or (three_oil(self.config) and not self.hard_mode):
                 self._dock_reset()
                 self.ui_back(check_button=self.page_fleet_check_button)
                 return False

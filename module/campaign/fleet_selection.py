@@ -194,6 +194,12 @@ class FleetSelectionMixin:
             list[Ship]: 匹配的舰船列表。
         """
         name_search = self.config.GemsFarming_CommonCV == 'name_search'
+        from module.retire.flagship_names import flagship_names, three_oil
+        if three_oil(self.config) and not self.hard_mode:
+            self._three_oil_selected_cv_name = None
+            from module.campaign.flagship_search import find_flagship
+            return find_flagship(self, flagship_names(self.config), self.emotion_lower_bound)
+
         faction = 'eagle' if self.config.GemsFarming_CommonCV == 'eagle' else 'all'
         extra = 'can_limit_break' if self.config.GemsFarming_AllowHighFlagshipLevel else 'enhanceable'
         self.dock_favourite_set(name_search, wait_loading=False)

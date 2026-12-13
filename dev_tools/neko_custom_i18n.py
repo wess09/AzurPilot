@@ -1018,7 +1018,8 @@ for _d in [
 BACKEND_OVERRIDES = {
     "GemsFarming.CommonCV.name_search": "按舰名搜旗舰喵~",
     "GemsFarming.FlagshipShipNames.name": "旗舰舰名喵~",
-    "GemsFarming.FlagshipShipNames.help": "每行写一个名字，要和当前服务器游戏里显示的一模一样喵~ 目标舰船先设为常用哟！",
+    "GemsFarming.CommonCV.help": "国服三油普通模式按指定舰或自定义顺序在全坞搜索空闲、未编队、心情达标的 1 级旗舰，无需设常用。强化可能消耗备用旗舰，建议使用传统退役。",
+    "GemsFarming.FlagshipShipNames.help": "仅按舰名搜索时填写，每行一舰。国服三油支持博格、突击者、兰利、竞技神。其他任务或服务器按游戏显示名填写并先设常用。",
     "GemsFarming.CommonDD.name_search": "按舰名搜前排喵~",
     "GemsFarming.VanguardShipNames.name": "前排舰名喵~",
     "GemsFarming.VanguardShipNames.help": "每行写一个名字，要和当前服务器游戏里显示的一模一样喵~ 目标舰船先设为常用哟！",

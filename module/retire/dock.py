@@ -47,9 +47,10 @@ DOCK_SCROLL = Scroll(DOCK_SCROLL, color=(247, 211, 66), name='DOCK_SCROLL')
 
 OCR_DOCK_SELECTED = DigitCounter(DOCK_SELECTED, threshold=64, name='OCR_DOCK_SELECTED')
 DOCK_SEARCH_INPUT = Button(area=(706, 8, 971, 44), color=(), button=(706, 8, 971, 44), name='DOCK_SEARCH_INPUT')
-# A narrow strip above the first card row; unlike the legacy dismiss area, this
-# point can never overlap a ship card on the 1280x720 dock layout.
-DOCK_SEARCH_DISMISS = Button(area=(740, 52, 970, 72), color=(), button=(740, 52, 970, 72), name='DOCK_SEARCH_DISMISS')
+# 输入框下沿与首排之间的空白，用搜索前的同一区域作基准，历史面板会覆盖这里。
+DOCK_SEARCH_GAP = (slice(56, 71), slice(900, 950))
+# 搜索历史覆盖输入框下方，点容量栏下方、首排卡片上方的空白处。
+DOCK_SEARCH_DISMISS = Button(area=(520, 57, 535, 65), color=(), button=(520, 57, 535, 65), name='DOCK_SEARCH_DISMISS')
 
 
 class Dock(Equipment):
@@ -97,8 +98,54 @@ class Dock(Equipment):
                 break
         return new_result
 
-    def dock_search_name(self, name, skip_first_screenshot=True):
-        """Search the dock by name and only succeed when card hashes change.
+    def dock_search_matches(self, name):
+        """核对搜索框原文。只有同名船或空列表时，输入前后卡片哈希可以相同。"""
+        from module.ocr.ocr import Ocr
+
+        if not self.appear(DOCK_CHECK, offset=(20, 20)) or not self.appear(DOCK_SEARCH_ACTIVE):
+            return False
+        field = self.image_crop(DOCK_SEARCH_INPUT, copy=False)
+        reader = Ocr(DOCK_SEARCH_INPUT, lang='ppocr_v6')
+        text, = reader.cnocr.atomic_ocr_for_single_lines([field], None)
+        return ''.join(text).strip() == name
+
+    def _wait_verified_search(self, name, scanner, background):
+        """历史面板遮住首排卡片，收起后重新确认搜索框、选择栏和结果。"""
+        import numpy as np
+        from module.runtime.mind_recognition import top_dock_slots
+
+        previous = None
+        stable = Timer(0.5)
+        reason = '结果未稳定'
+        for image in self.loop(skip_first=False, timeout=Timer(5)):
+            # 任何未核实的帧都会打断连续稳定计时。
+            last, previous = previous, None
+            if np.mean(np.abs(image[DOCK_SEARCH_GAP] - background)) > 2:
+                reason = '搜索历史仍遮挡'
+                continue
+            if not self.dock_search_matches(name):
+                reason = '搜索框或舰名不符'
+                continue
+            selected, _, total = OCR_DOCK_SELECTED.ocr(image)
+            if (selected, total) != (0, 1):
+                reason = '未确认选择栏 0/1'
+                continue
+            empty = self.appear(DOCK_EMPTY, offset=(20, 20))
+            slots = top_dock_slots(image, bottom=627)
+            if bool(empty) == bool(slots):
+                reason = '空列表与卡位状态不明确'
+                continue
+            previous = (slots, scanner.scan(image))
+            if previous != last:
+                stable.reset()
+            elif stable.reached():
+                return True
+            reason = '结果未稳定'
+        logger.warning(f'未能核实搜索结果 {name!r}：{reason}')
+        return False
+
+    def dock_search_name(self, name, skip_first_screenshot=True, *, verify_input=False):
+        """始终核对换船栏，显式核实输入文字时允许卡片不变。
 
         Pages:
             in: page_dock
@@ -110,6 +157,8 @@ class Dock(Equipment):
             return False
         scanner = HashGenerator()
         before = self.handle_dock_cards_loading(skip_first_screenshot=skip_first_screenshot)
+        if verify_input:
+            background = self.device.image[DOCK_SEARCH_GAP].astype('int16')
         opened = False
         for _ in self.loop(timeout=10):
             if self.appear(DOCK_SEARCH_ACTIVE):
@@ -136,7 +185,7 @@ class Dock(Equipment):
             if updated != current:
                 current = updated
                 stable.reset()
-            elif current != before and stable.reached():
+            elif (current != before or verify_input) and stable.reached():
                 changed = True
                 break
         if not changed:
@@ -146,6 +195,8 @@ class Dock(Equipment):
         # Tap only the safe strip between the search field and first card row.
         search_result = current
         self.device.click(DOCK_SEARCH_DISMISS)
+        if verify_input:
+            return self._wait_verified_search(name, scanner, background)
         self.device.screenshot()
         current = scanner.scan(self.device.image)
         stable = Timer(0.5).start()

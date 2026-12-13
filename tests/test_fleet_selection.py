@@ -81,6 +81,21 @@ class CandidateSelectionTest(unittest.TestCase):
         scanner.scan.assert_not_called()
         instance.dock_search_close.assert_called_once_with()
 
+    def test_dd_name_search_does_not_evaluate_flagship_only_logic(self):
+        instance = runner(GemsFarming, GemsFarming_CommonDD='name_search',
+                          GemsFarming_CommonCV='name_search',
+                          GemsFarming_VanguardShipNames='格里芬')
+        ship = object()
+        scanner = Mock()
+        scanner.scan.return_value = [ship]
+        instance.dock_search_name = Mock(return_value=True)
+        instance.dock_search_close = Mock()
+        # Regression guard: finding a DD must not consult CV/ThreeOil bookkeeping.
+        with patch('module.retire.flagship_names.three_oil', side_effect=AssertionError('旗舰专用逻辑被求值')):
+            self.assertEqual([ship], instance.find_name_search_candidates(scanner, ['格里芬']))
+        scanner.scan.assert_called_once_with(instance.device.image, output=False)
+        instance.dock_search_close.assert_not_called()
+
     def test_flagship_name_search_uses_favourites_and_configured_names(self):
         instance = runner(GemsFarming, GemsFarming_CommonCV='name_search',
                           GemsFarming_FlagshipShipNames='博格',
