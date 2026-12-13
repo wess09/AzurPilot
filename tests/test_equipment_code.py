@@ -115,19 +115,35 @@ class TestEquipmentCodePreviewWait(unittest.TestCase):
         self.assertEqual(handler.is_code_preview_loaded.call_count, 2)
         self.assertEqual(handler.appear_then_click.call_count, 2)
 
-    def test_azurpilot_android_sends_enter_on_virtual_display_while_waiting(self):
+    def test_azurpilot_android_clicks_visible_enter_before_shell_fallback(self):
         handler = self._handler()
         handler.config = SimpleNamespace(Emulator_ControlMethod='azurpilot_android')
         handler.device = Mock(azurpilot_android_display_id=4)
         handler.loop = Mock(return_value=iter([None, None]))
-        handler.appear_then_click = Mock()
+        handler.appear_then_click = Mock(return_value=True)
         handler.is_code_preview_loaded = Mock(side_effect=[False, True])
 
         self.assertTrue(handler._code_wait_preview_loaded())
+        handler.appear_then_click.assert_called_once_with(
+            EQUIPMENT_CODE_ENTER, offset=(5, 5), interval=3
+        )
+        handler.device.azurpilot_android_shell.assert_not_called()
+
+    def test_azurpilot_android_sends_enter_on_virtual_display_when_confirm_not_visible(self):
+        handler = self._handler()
+        handler.config = SimpleNamespace(Emulator_ControlMethod='azurpilot_android')
+        handler.device = Mock(azurpilot_android_display_id=4)
+        handler.loop = Mock(return_value=iter([None, None]))
+        handler.appear_then_click = Mock(return_value=False)
+        handler.is_code_preview_loaded = Mock(side_effect=[False, True])
+
+        self.assertTrue(handler._code_wait_preview_loaded())
+        handler.appear_then_click.assert_called_once_with(
+            EQUIPMENT_CODE_ENTER, offset=(5, 5), interval=3
+        )
         handler.device.azurpilot_android_shell.assert_called_once_with(
             'input -d 4 keyevent KEYCODE_ENTER', timeout=3
         )
-        handler.appear_then_click.assert_not_called()
 
 
 class TestEquipmentCodePreviewState(unittest.TestCase):

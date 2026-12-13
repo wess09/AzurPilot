@@ -376,15 +376,15 @@ class EquipmentCodeHandler(StorageHandler):
             if self.is_code_preview_loaded():
                 return True
 
+            if self.appear_then_click(EQUIPMENT_CODE_ENTER, offset=(5, 5), interval=3):
+                continue
+
             if self.config.Emulator_ControlMethod == 'azurpilot_android' and enter_timer.reached_and_reset():
                 if display_id is None:
                     display_id = self.device.azurpilot_android_display_id
                 self.device.azurpilot_android_shell(
                     f'input -d {display_id} keyevent KEYCODE_ENTER', timeout=3
                 )
-                continue
-
-            if self.appear_then_click(EQUIPMENT_CODE_ENTER, offset=(5, 5), interval=3):
                 continue
 
         return False
