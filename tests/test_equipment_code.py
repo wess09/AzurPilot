@@ -145,6 +145,36 @@ class TestEquipmentCodePreviewWait(unittest.TestCase):
             'input -d 4 keyevent KEYCODE_ENTER', timeout=3
         )
 
+    def test_azurpilot_android_clipboard_fallback_recovers_code_from_parcel(self):
+        parcel_stdout = (
+            "uid=2000(shell) gid=2000(shell)\n"
+            "Result: Parcel(\t\n"
+            "0x00000050: 00000001 00000001 00000014 7949554d '............MUIy'\n"
+            "0x00000060: 7738434e 76417a4c 7738434d 3d414458 'NC8wLzAvMC8wXDA='\n"
+            ")\n"
+        )
+        handler = self._handler()
+        handler.config = SimpleNamespace(
+            Emulator_ControlMethod='azurpilot_android',
+            EquipmentCode_ExportToConfig=True,
+            EquipmentCode_Config='',
+        )
+        handler.device = Mock()
+        handler.device.azurpilot_android_shell.return_value = {'ok': True, 'stdout': parcel_stdout}
+        handler.equipment_code_supported = Mock(return_value=True)
+        handler._code_enter = Mock()
+        handler.current_ship = Mock(return_value='DD')
+        handler._code_export = Mock(return_value=None)
+        handler._code_copy = Mock(return_value=True)
+        handler.set_code = Mock(return_value=True)
+        handler._code_apply = Mock(return_value=True)
+
+        self.assertTrue(handler.code_clear(name='DD'))
+        handler._code_copy.assert_called_once_with()
+        handler.device.azurpilot_android_shell.assert_called_once()
+        handler.set_code.assert_called_once_with(name='DD', code='MUIyNC8wLzAvMC8wXDA=')
+        self.assertEqual(handler.last_code, 'MUIyNC8wLzAvMC8wXDA=')
+
 
 class TestEquipmentCodePreviewState(unittest.TestCase):
     """装备预览只能通过已知的正向状态确认。"""
