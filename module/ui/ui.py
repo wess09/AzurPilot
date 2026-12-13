@@ -86,7 +86,7 @@ class UI(InfoHandler):
             if page == page_tactical:
                 if self.appear(TACTICAL_CHECK_2, offset=offset, interval=interval):
                     return True
-        return self.appear(page.check_button, offset=offset, interval=interval)
+        return self.appear(page.check_button, offset=offset, interval=interval, page_check=True)
 
     def is_in_main(self, offset=(30, 30), interval=0):
         """检测当前是否处于游戏主界面（支持传统主题与白色主题）。
@@ -333,6 +333,7 @@ class UI(InfoHandler):
         logger.hr(f"UI 导航到 {destination}")
         # 导航超时计时器：长时间无法识别页面时触发恢复
         nav_timeout = Timer(30, count=60).start()
+        previous_check = None
         while 1:
             GOTO_MAIN.clear_offset()
             if skip_first_screenshot:
@@ -350,16 +351,24 @@ class UI(InfoHandler):
                 logger.info(f'[UI] 到达页面: {destination}')
                 break
 
+            # 点击后的第一帧可能仍是原页面。仅跳过这一帧的全量匹配，
+            # 下一帧即恢复页面和弹窗检查，避免遮挡或点击未生效时一直等待。
+            if previous_check is not None:
+                check, previous_check = previous_check, None
+                if self.appear(check, offset=offset):
+                    continue
+
             # 其他页面：按 A* 路径点击导航
             clicked = False
             for page in Page.iter_pages():
                 if page.parent is None or page.check_button is None:
                     continue
-                if self.appear(page.check_button, offset=offset, interval=5):
+                if self.appear(page.check_button, offset=offset, interval=5, page_check=True):
                     logger.info(f'[UI] 页面切换: {page} -> {page.parent}')
                     button = page.links[page.parent]
                     self.device.click(button)
                     self.ui_button_interval_reset(button)
+                    previous_check = page.check_button
                     clicked = True
                     break
             if clicked:

@@ -832,6 +832,12 @@ class ProcessManager:
         """
         import sys
 
+        # Android PRoot 下模板匹配多为小区域，线程调度开销高于并行收益。
+        # 只在任务子进程启动时设置，保留用户显式指定的 OpenCV 线程数。
+        if os.environ.get("AZURPILOT_ANDROID") == "1" and "OPENCV_FOR_THREADS_NUM" not in os.environ:
+            import cv2
+            cv2.setNumThreads(1)
+
         if sys.platform != "win32":
             import resource
 

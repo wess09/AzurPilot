@@ -367,6 +367,8 @@ class EquipmentCodeHandler(StorageHandler):
         Returns:
             bool: 成功加载预览返回 True，超时返回 False。
         """
+        enter_timer = Timer(3)
+        display_id = None
         for _ in self.loop(timeout=10, skip_first=False):
             if wait_for_keyboard and self.device.current_ime_adb()[1]:
                 continue
@@ -375,6 +377,14 @@ class EquipmentCodeHandler(StorageHandler):
                 return True
 
             if self.appear_then_click(EQUIPMENT_CODE_ENTER, offset=(5, 5), interval=3):
+                continue
+
+            if self.config.Emulator_ControlMethod == 'azurpilot_android' and enter_timer.reached_and_reset():
+                if display_id is None:
+                    display_id = self.device.azurpilot_android_display_id
+                self.device.azurpilot_android_shell(
+                    f'input -d {display_id} keyevent KEYCODE_ENTER', timeout=3
+                )
                 continue
 
         return False
@@ -624,6 +634,37 @@ class EquipmentCodeHandler(StorageHandler):
 
         return None
 
+    def _clipboard_azurpilot_android(self):
+        """在 azurpilot_android 模式下以 shell 身份读取系统剪贴板中的装备码。"""
+        # Root 进程（UID 0）用 com.android.shell 调剪贴板会被系统清掉内容，必须切回 UID 2000。
+        script = (
+            'sdk=$(getprop ro.build.version.sdk 2>/dev/null); '
+            'if [ "${sdk:-0}" -ge 33 ] 2>/dev/null; then '
+            'clip="service call clipboard 4 s16 com.android.shell s16 \'\' i32 0 i32 0"; '
+            'elif [ "${sdk:-0}" -ge 31 ] 2>/dev/null; then '
+            'clip="service call clipboard 2 s16 com.android.shell s16 \'\' i32 0"; '
+            'else '
+            'clip="service call clipboard 2 s16 com.android.shell i32 0"; '
+            'fi; '
+            'if [ "$(id -u)" = "0" ]; then '
+            'su 2000 /system/bin/sh -c "cmd clipboard get 2>/dev/null; $clip" 2>/dev/null '
+            '|| su 2000 -c "cmd clipboard get 2>/dev/null; $clip" 2>/dev/null; '
+            'else '
+            'cmd clipboard get 2>/dev/null; eval "$clip"; '
+            'fi'
+        )
+        try:
+            resp = self.device.azurpilot_android_shell(script, timeout=5)
+        except (EmulatorNotRunningError, RequestHumanTakeover):
+            raise
+        except Exception as e:
+            logger.debug(f"通过 azurpilot_android 读取剪贴板失败: {e}")
+            return None
+        code = self._code_from_clipboard_output(resp.get('stdout', ''))
+        if code is not None:
+            logger.info("通过 azurpilot_android 读取装备码剪贴板成功")
+        return code
+
     def _code_copy(self):
         """点击导出并用新出现的信息栏确认本次复制。"""
         copied = False
@@ -685,6 +726,10 @@ class EquipmentCodeHandler(StorageHandler):
             code = self.get_code(name=name)
             if code is None:
                 code = self._code_export()
+                if code is None and self.config.Emulator_ControlMethod == 'azurpilot_android':
+                    # 兼容旧版 APK 在 root 模式下读剪贴板失败并清空剪贴板的情况：重新复制后以 UID 2000 读取。
+                    if self._code_copy():
+                        code = self._clipboard_azurpilot_android()
                 if not self._is_equipment_code(code):
                     logger.warning("装备码导出失败，跳过清空装备")
                     return False

@@ -443,8 +443,19 @@ class MapEventHandler(EnemySearchingHandler):
                 # 战斗结算刚回到地图，按钮可能还是界面重建的过渡外观；
                 # 此期间点击会把仍在执行的自律寻敌关掉，等状态稳定后再处理。
                 return False
-            click_interval = 0.5 if fast_farming else 3
-            if click_interval < 3:
+            collecting = getattr(self, '_collecting_siren_resources', False)
+            click_interval = 0.5 if fast_farming and not collecting else 3
+            if collecting:
+                # 拾取柱子和剧情切回地图时，仍在运行的自律会短暂显示关闭。
+                # 首次开启无需等待，之后给游戏留出恢复时间，两种关闭外观共用冷却。
+                if (self.appear(STORY_SKIP_3, offset=(20, 20))
+                        or not self.is_in_map()
+                        or self.match_template_color(AUTO_SEARCH_OS_MAP_OPTION_ON, offset=(5, 120))):
+                    for button in (AUTO_SEARCH_OS_MAP_OPTION_OFF, AUTO_SEARCH_OS_MAP_OPTION_OFF_DISABLED):
+                        self.get_interval_timer(button, interval=click_interval, renew=True).reset()
+                    self._os_auto_search_enable_budget_clear()
+                    return False
+            elif fast_farming:
                 # 剧情可能透出地图按钮，先处理剧情；回到地图后才重试开启自律。
                 if self.appear(STORY_SKIP_3, offset=(20, 20)):
                     self._os_auto_search_enable_budget_clear()

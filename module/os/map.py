@@ -1499,11 +1499,7 @@ class OSMap(MapEventResumeMixin, OSFleet, Map, GlobeCamera, StorageHandler, Stra
 
                 # 如果选择了资源模式
                 elif siren_mode == "resource":
-                    logger.info("[大世界] [装置处理] 检测到资源模式，执行标准处理")
-                    # 执行一次自律寻敌
-                    logger.info("[大世界] [装置处理] 执行自律寻敌")
-                    self.os_auto_search_run(drop=drop)
-                    self._update_pending_map_event(remaining=0)
+                    self._run_siren_followup_search(siren_mode, drop=drop)
 
                 # 塞壬信息收集装置 / 探测装置产物柱子：点中间已主动点击完成，无需自律
                 elif siren_mode == "collected":
@@ -1969,11 +1965,7 @@ class OSMap(MapEventResumeMixin, OSFleet, Map, GlobeCamera, StorageHandler, Stra
 
                 # 如果选择了资源模式
                 elif siren_mode == "resource":
-                    logger.info("[大世界] [装置处理] 检测到资源模式，执行标准处理")
-                    # 执行一次自律寻敌
-                    logger.info("[大世界] [装置处理] 执行自律寻敌")
-                    self.os_auto_search_run(drop=drop)
-                    self._update_pending_map_event(remaining=0)
+                    self._run_siren_followup_search(siren_mode, drop=drop)
 
                 # 塞壬信息收集装置 / 探测装置产物柱子：点中间已主动点击完成，无需自律
                 elif siren_mode == "collected":

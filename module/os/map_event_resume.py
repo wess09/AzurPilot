@@ -227,7 +227,6 @@ class MapEventResumeMixin:
                 logger.info("[大世界-事件] 装置后续自律已无剩余次数，无需继续")
             return
 
-        current_fleet = self.fleet_selector.get()
         siren_fleet = 0
         if mode == "enemy":
             task = self.config.task.command
@@ -236,6 +235,8 @@ class MapEventResumeMixin:
             siren_fleet = self.config.cross_get(
                 keys=f"{task}.OpsiSirenBug.Siren_Fleet", default=0
             )
+            if siren_fleet > 0:
+                current_fleet = self.fleet_selector.get()
         try:
             if siren_fleet > 0:
                 logger.info(f"[大世界-事件] 切换到塞壬装置自律舰队: {siren_fleet}")
@@ -244,11 +245,13 @@ class MapEventResumeMixin:
                 logger.info(
                     f"[大世界-事件] 使用当前舰队执行自律寻敌（装置模式: {mode}）"
                 )
+            self._collecting_siren_resources = mode == "resource"
             for i in range(count):
                 logger.info(f"[大世界] [装置处理] 执行第 {i + 1}/{count} 次自律寻敌")
                 self.os_auto_search_run(drop=drop)
                 self._record_siren_followup_progress()
         finally:
+            self._collecting_siren_resources = False
             if siren_fleet > 0:
                 logger.info(f"[大世界-事件] 切换回原舰队: {current_fleet}")
                 self.fleet_set(current_fleet)

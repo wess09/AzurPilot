@@ -20,6 +20,7 @@ import socket
 import threading
 import time
 
+import cv2
 import numpy as np
 
 from module.base.decorator import cached_property
@@ -138,27 +139,28 @@ class AzurPilotAndroid:
             raise ScriptError(f'AzurPilotAndroid proxy error: {resp.get("error", "unknown")}')
         return resp
 
-    def _azurpilot_android_read_exact(self, n: int) -> bytes:
+    def _azurpilot_android_read_exact(self, n: int) -> bytearray:
         """从套接字中精确读取指定字节数。
 
         Args:
             n: 需要读取的字节数。
 
         Returns:
-            bytes: 读取到的完整字节数据。
+            bytearray: 读取到的完整字节数据。
 
         Raises:
             AzurPilotAndroidBridgeError: 数据传输过程中连接意外关闭。
         """
         sock = AzurPilotAndroid._azurpilot_android_sock
-        chunks = []
-        while n > 0:
-            data = sock.recv(min(1048576, n))
-            if not data:
+        # 直接填充本帧缓冲区，避免为每个分片分配 bytes 再拼接整帧。
+        frame = bytearray(n)
+        remaining = memoryview(frame)
+        while remaining:
+            size = sock.recv_into(remaining)
+            if not size:
                 raise AzurPilotAndroidBridgeError('connection closed mid-frame')
-            chunks.append(data)
-            n -= len(data)
-        return b''.join(chunks)
+            remaining = remaining[size:]
+        return frame
 
     # ---------------------------------------------------------------- 截图 / 触控
 
@@ -182,7 +184,9 @@ class AzurPilotAndroid:
             int(resp['height']), int(resp['width']), int(resp['channels']))
         # 桥原始帧为 BGR(A)，AzurPilot 全局截图约定为 RGB。
         # 直接保留前三通道会让预览和模板识别的红蓝通道互换。
-        if image.shape[2] >= 3:
+        if image.shape[2] in (3, 4):
+            return cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
+        if image.shape[2] > 4:
             image = image[..., 2::-1]
         return np.ascontiguousarray(image)
 

@@ -9,12 +9,14 @@
 import typing as t
 import os
 import traceback
+from hashlib import sha256
 
 from PIL import ImageDraw
 
 from module.base.decorator import cached_property
 from module.base.resource import Resource
 from module.base.utils import *
+from module.base.utils import _ANDROID_RUNTIME
 from module.config.server import VALID_SERVER
 from module.logger import logger
 
@@ -46,6 +48,8 @@ class Button(Resource):
         self.raw_name = name
 
         self._button_offset = None
+        self._last_match = None
+        self._page_channel = None
         self._match_init = False
         self._match_binary_init = False
         self._match_luma_init = False
@@ -197,6 +201,8 @@ class Button(Resource):
     def resource_release(self):
         """释放缓存的模板图像资源以节省内存。"""
         super().resource_release()
+        self._last_match = None
+        self._page_channel = None
         self.image = None
         self.image_binary = None
         self.image_luma = None
@@ -204,13 +210,104 @@ class Button(Resource):
         self._match_binary_init = False
         self._match_luma_init = False
 
-    def match(self, image, offset=30, similarity=0.85):
+    def _match_region(self, image, offset):
+        """裁剪搜索区域并返回相对模板的起点，避免为每次坐标运算分配 NumPy 数组。"""
+        if not isinstance(offset, tuple):
+            left, top, right, bottom = -3, -offset, 3, offset
+        elif len(offset) == 2:
+            right, bottom = offset
+            left, top = -right, -bottom
+        else:
+            left, top, right, bottom = offset
+        x1, y1, x2, y2 = self.area
+        region = crop(image, (x1 + left, y1 + top, x2 + right, y2 + bottom), copy=False)
+        return region, (left, top)
+
+    def _match_region_templates(self, templates, image, origin, similarity, page_check=False):
+        """沿用 GIF 帧顺序，未命中时也保留最后一次匹配的偏移。"""
+        if not self.is_gif:
+            sim, point = self._match_static(templates, image, similarity if page_check else None)
+            if point is None:
+                self.clear_offset()
+                return False
+        else:
+            if not templates:
+                return False
+            for template in templates:
+                res = cv2.matchTemplate(template, image, cv2.TM_CCOEFF_NORMED)
+                _, sim, _, point = cv2.minMaxLoc(res)
+                if sim > similarity:
+                    break
+        self._button_offset = area_offset(self._button, (origin[0] + point[0], origin[1] + point[1]))
+        return sim > similarity
+
+    @staticmethod
+    def _rgb_sum(image):
+        """保留 RGB 和的全部精度，避免转成 8 位灰度图时的舍入和饱和。"""
+        r, g, b = cv2.split(image)
+        plane = cv2.add(r, g, dtype=cv2.CV_32F)
+        cv2.add(plane, b, dst=plane, dtype=cv2.CV_32F)
+        return plane
+
+    def _page_match_impossible(self, template, image, digest, threshold):
+        """只排除相关系数上界低于阈值的页面，候选仍由原 RGB 匹配定位。"""
+        h, w = template.shape[:2]
+        # 大模板只投影左半区域，搜索图同步裁去右侧，保留全部候选位置。
+        trim = w // 2 if h * w >= 65536 else 0
+        cached = self._page_channel
+        if cached is None or cached[0] != (digest, h, w):
+            plane = self._rgb_sum(template[:, :w - trim])
+            mean, std = cv2.meanStdDev(plane)
+            rgb_std = cv2.meanStdDev(template)[1]
+            # RGB 和对应单位方向 (1,1,1)/sqrt(3)，template.size 包含三个通道。
+            weight = 0.0
+            if rgb_std.max() >= 16:
+                weight = std[0, 0] ** 2 * plane.size / ((rgb_std ** 2).sum() * template.size)
+            plane -= np.float32(mean[0, 0])
+            cached = self._page_channel = (digest, h, w), weight, plane
+        _, weight, plane = cached
+        # weight 是去均值后保留的模板能量比例。由柯西不等式，即便正交部分
+        # 完全相关，RGB 相关系数也不超过 sqrt(1-weight+weight*peak²)。
+        # 给浮点误差留出余量，低对比度模板或接近阈值的情况交给完整匹配。
+        limit = (threshold - 0.03) ** 2
+        if 1 - weight >= limit:
+            return False
+        region = self._rgb_sum(image[:, :image.shape[1] - trim])
+        scores = cv2.matchTemplate(region, plane, cv2.TM_CCOEFF_NORMED)
+        peak = max(0.0, cv2.minMaxLoc(scores)[1])
+        return 1 - weight + weight * peak ** 2 < limit
+
+    def _match_static(self, template, image, page_threshold=None):
+        """只复用像素完全相同的上次匹配分数和位置，阈值和点击偏移仍由本次调用决定。"""
+        key = None
+        if _ANDROID_RUNTIME and image.dtype == template.dtype == np.uint8:
+            # 截图缓冲区和模板都可能原地变化。只保留摘要，不持有截图或区域视图。
+            digest = sha256(np.ascontiguousarray(template)).digest()
+            key = (image.shape, template.shape, sha256(np.ascontiguousarray(image)).digest(),
+                   digest, page_threshold)
+            previous = self._last_match
+            if previous is not None and previous[0] == key:
+                return previous[1], previous[2]
+            if (page_threshold is not None and 0.8 <= page_threshold <= 1
+                    and template.ndim == 3 and template.shape[2] == 3
+                    and image.shape[0] >= template.shape[0] and image.shape[1] >= template.shape[1]
+                    and self._page_match_impossible(template, image, digest, page_threshold)):
+                self._last_match = key, 0., None
+                return 0., None
+        res = cv2.matchTemplate(template, image, cv2.TM_CCOEFF_NORMED)
+        _, sim, _, point = cv2.minMaxLoc(res)
+        if key is not None:
+            self._last_match = key, sim, point
+        return sim, point
+
+    def match(self, image, offset=30, similarity=0.85, *, page_check=False):
         """通过模板匹配检测按钮。部分按钮的位置可能不固定。
 
         Args:
             image: 截图。
             offset (int, tuple): 检测区域偏移量。
             similarity (float): 相似度阈值，范围 0-1。
+            page_check (bool): 导航只在命中时需要位置，允许提前排除不匹配的页面。
 
         Returns:
             bool: 匹配成功返回 True。
@@ -218,28 +315,8 @@ class Button(Resource):
         similarity = lower_template_match_similarity(similarity)
         self.ensure_template()
 
-        if isinstance(offset, tuple):
-            if len(offset) == 2:
-                offset = np.array((-offset[0], -offset[1], offset[0], offset[1]))
-            else:
-                offset = np.array(offset)
-        else:
-            offset = np.array((-3, -offset, 3, offset))
-        image = crop(image, offset + self.area, copy=False)
-
-        if self.is_gif:
-            for template in self.image:
-                res = cv2.matchTemplate(template, image, cv2.TM_CCOEFF_NORMED)
-                _, sim, _, point = cv2.minMaxLoc(res)
-                self._button_offset = area_offset(self._button, offset[:2] + np.array(point))
-                if sim > similarity:
-                    return True
-            return False
-        else:
-            res = cv2.matchTemplate(self.image, image, cv2.TM_CCOEFF_NORMED)
-            _, sim, _, point = cv2.minMaxLoc(res)
-            self._button_offset = area_offset(self._button, offset[:2] + np.array(point))
-            return sim > similarity
+        image, origin = self._match_region(image, offset)
+        return self._match_region_templates(self.image, image, origin, similarity, page_check)
 
     def match_binary(self, image, offset=30, similarity=0.85):
         """通过二值化模板匹配检测按钮。部分按钮的位置可能不固定。
@@ -256,38 +333,10 @@ class Button(Resource):
         self.ensure_template()
         self.ensure_binary_template()
 
-        if isinstance(offset, tuple):
-            if len(offset) == 2:
-                offset = np.array((-offset[0], -offset[1], offset[0], offset[1]))
-            else:
-                offset = np.array(offset)
-        else:
-            offset = np.array((-3, -offset, 3, offset))
-        image = crop(image, offset + self.area, copy=False)
-
-        if self.is_gif:
-            for template in self.image_binary:
-                # 灰度化
-                image_gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
-                # 二值化
-                _, image_binary = cv2.threshold(image_gray, 0, 255, cv2.THRESH_BINARY | cv2.THRESH_OTSU)
-                # 模板匹配
-                res = cv2.matchTemplate(template, image_binary, cv2.TM_CCOEFF_NORMED)
-                _, sim, _, point = cv2.minMaxLoc(res)
-                self._button_offset = area_offset(self._button, offset[:2] + np.array(point))
-                if sim > similarity:
-                    return True
-            return False
-        else:
-            # 灰度化
-            image_gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
-            # 二值化
-            _, image_binary = cv2.threshold(image_gray, 0, 255, cv2.THRESH_BINARY | cv2.THRESH_OTSU)
-            # 模板匹配
-            res = cv2.matchTemplate(self.image_binary, image_binary, cv2.TM_CCOEFF_NORMED)
-            _, sim, _, point = cv2.minMaxLoc(res)
-            self._button_offset = area_offset(self._button, offset[:2] + np.array(point))
-            return sim > similarity
+        image, origin = self._match_region(image, offset)
+        image_gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+        _, image_binary = cv2.threshold(image_gray, 0, 255, cv2.THRESH_BINARY | cv2.THRESH_OTSU)
+        return self._match_region_templates(self.image_binary, image_binary, origin, similarity)
 
     def match_luma(self, image, offset=30, similarity=0.85):
         """通过 Y 通道（亮度）模板匹配检测按钮。
@@ -304,29 +353,10 @@ class Button(Resource):
         self.ensure_template()
         self.ensure_luma_template()
 
-        if isinstance(offset, tuple):
-            if len(offset) == 2:
-                offset = np.array((-offset[0], -offset[1], offset[0], offset[1]))
-            else:
-                offset = np.array(offset)
-        else:
-            offset = np.array((-3, -offset, 3, offset))
-        image = crop(image, offset + self.area, copy=False)
-
-        if self.is_gif:
-            image_luma = rgb2luma(image)
-            for template in self.image_luma:
-                res = cv2.matchTemplate(template, image_luma, cv2.TM_CCOEFF_NORMED)
-                _, sim, _, point = cv2.minMaxLoc(res)
-                self._button_offset = area_offset(self._button, offset[:2] + np.array(point))
-                if sim > similarity:
-                    return True
-        else:
-            image_luma = rgb2luma(image)
-            res = cv2.matchTemplate(self.image_luma, image_luma, cv2.TM_CCOEFF_NORMED)
-            _, sim, _, point = cv2.minMaxLoc(res)
-            self._button_offset = area_offset(self._button, offset[:2] + np.array(point))
-            return sim > similarity
+        image, origin = self._match_region(image, offset)
+        matched = self._match_region_templates(self.image_luma, rgb2luma(image), origin, similarity)
+        # 保留 GIF 亮度匹配未命中时原有的 None 返回值。
+        return None if self.is_gif and not matched else matched
 
     def match_template_color(self, image, offset=(20, 20), similarity=0.85, threshold=30):
         """先进行模板匹配，再进行颜色匹配。

@@ -33,10 +33,16 @@ class RewardTracker:
         self.stable = 0
         self.closed = 0
         self.layouts = set()
+        self._empty_frame = None
 
     def frame(self, image, *, clicked=False):
         if image is None:
             return
+        # 截图后紧接着点击，只有同一帧且没有待结算奖励时才跳过复查。
+        # 新截图即使复用底层缓冲区，也必须重新检测。
+        if clicked and image is self._empty_frame:
+            return
+        self._empty_frame = None
         from module.combat.assets import GET_ITEMS_1, GET_ITEMS_2, GET_ITEMS_3
         from module.handler.assets import INFO_BAR_1
         from module.commission.assets import EXP_INFO_S_REWARD
@@ -51,6 +57,10 @@ class RewardTracker:
                 (GET_ITEMS_1, GET_ITEMS_2, GET_ITEMS_3))
                 if button.match_template_color(image, offset=(5, 0))), None)
             if layout is None:
+                if not self.layouts and self.fingerprint is None:
+                    # 没有上一组奖励时，无需识别委托经验页来区分两组奖励。
+                    self._empty_frame = image
+                    return
                 self.closed += 1
                 # 委托经验结算正向标记下一组奖励；快速领取可能只经过这一帧。
                 next_commission = state['task'] == 'Commission' and EXP_INFO_S_REWARD.match_template_color(image, offset=(20, 20))

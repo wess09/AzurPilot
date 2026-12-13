@@ -146,8 +146,18 @@ Input(Uiautomator2)
 | `scrcpy` | H.264 视频流 + PyAV 后台解码 | 持续视频流；截图=取最新帧 |
 | `nemu_ipc` | MuMu12 官方 IPC DLL | 仅 Windows + MuMu12 ≥ 3.8.13，最快档 |
 | `ldopengl` | 雷电 ldopengl64.dll 读渲染缓冲 | 仅 Windows + LDPlayer9/14 |
+| `modavd` | ModAVDExtras 共享内存截图 | Windows，使用安装包自带的 `extras/modavd_extras.dll` |
 
 后缀 `_nc` 表示 netcat 变体：不经过 adb 协议传输数据，而是让设备端把数据 `| nc <host> <port>` 直接发到 Alas 在主机上监听的 socket（`adb_shell_nc`）。监听地址由 `_nc_server_host_port` 按设备类型选择：蓝叠 Hyper-V 走 adb reverse；AVD 客户端用 `10.0.2.2`；mac 模拟器用 `10.0.2.2`；局域网真机绑定同网段 IP。设备上要有 `nc` 或 `busybox nc`（`nc_command` 探测，Android ≥9 优先 busybox）。
+
+### ModAVD 设置（Windows）
+
+1. 在 [ModAVD](https://github.com/ModAVD/ModAVD) 中创建横屏 1280×720 的实例并安装游戏。在安装目录运行 `.\tools\modavd.exe --json list`，查看目标实例的 `adb_address` 和 `name`。
+2. 在 AzurPilot 的模拟器设置中选择 `ModAVD`，序列号填实际 ADB 地址（例如 `127.0.0.1:20011`），也可填对应的 `emulator-20010`。序列号为 `auto` 时可以填写实例名（如 `mas_1`）来指定关机中的实例。多开时建议固定地址。
+3. 找不到安装目录时，填写 ModAVD 根目录、管理器路径或 `tools/modavd.exe` 的路径，也可设置 `MODAVD_ROOT`。多个目录有同一端口时请明确填写路径。
+4. 截图选 `auto` 参与测速，或直接选 `modavd`。缺少截图库时可选 `ADB`。控制选 `MaaTouch`，应用启停、前台检测和界面层级读取走 ADB。
+
+设备连接使用 CLI 返回的 `adb_exe` 和 `script_adb_server_port`。自动启动采用无窗口模式，重启和关机只操作目标实例。已在 ModAVD 0.47.1 上验证，旧版需支持上述 CLI 字段。
 
 ### 控制后端一览
 
@@ -323,7 +333,7 @@ Device 构造也有自己的小型阶梯：`super().__init__` 抛 `EmulatorNotRu
 | `Emulator.AdbRestart` | bool | `false` | 重连时若设备列表为空是否重启整个 ADB 服务 |
 | `EmulatorInfo.Emulator/name/path` | str | `auto`/空 | 模拟器类型/实例名/主程序路径；自动检测成功后写回，供冷启动回退构造实例 |
 | `EmulatorInfo.EnableRemoteSSH` 等 | — | `false` | 远程 SSH 启停模拟器（Base 平台） |
-| `Optimization.ScreenshotInterval` | float | `0.3` | 截图间隔上限；nemu_ipc/ldopengl 允许 0.2，scrcpy 固定 0.1 |
+| `Optimization.ScreenshotInterval` | float | `0.3` | 截图间隔上限；nemu_ipc/ldopengl/modavd 允许 0.2，scrcpy 固定 0.1 |
 | `Optimization.OcrDevice` | str | `auto` | `auto` 时跑 OCR 基准（GPU 优先）写回 |
 | `Error.AdbOfflineThreshold` | int | `3` | 调度器侧连续离线重启的退避阈值（消费方在 alas.py） |
 

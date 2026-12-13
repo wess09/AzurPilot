@@ -98,13 +98,19 @@ class Control(Hermit, Minitouch, Scrcpy, MaaTouch, NemuIpc):
         if control_check:
             self.handle_control_check(button)
         from module.statistics.resource_flow import reward_frame
-        reward_frame(self.config, getattr(self, 'image', None), clicked=True)
+        image = getattr(self, 'image', None)
+        method = self.config.Emulator_ControlMethod
+        if method != 'azurpilot_android':
+            reward_frame(self.config, image, clicked=True)
         x, y = random_rectangle_point(button.button)
         x, y = ensure_int(x, y)
         logger.info(
             '[设备-控制] 点击 %s @ %s' % (point2str(x, y), button)
         )
-        self.click_methods[self.config.Emulator_ControlMethod](x, y)
+        self.click_methods[method](x, y)
+        if method == 'azurpilot_android':
+            # 虚拟屏点击不会改写本地截图。让游戏先响应触控，下一次截图前仍同步完成入账。
+            reward_frame(self.config, image, clicked=True)
 
     def multi_click(self, button, n, interval=(0.1, 0.2)):
         """对按钮执行多次连续点击。

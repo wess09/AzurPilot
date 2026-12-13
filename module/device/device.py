@@ -125,7 +125,7 @@ class Device(Screenshot, Control, AppControl, Input):
 
         if initialize_runtime:
             # 自动填充模拟器信息
-            if IS_WINDOWS and self.config.EmulatorInfo_Emulator == 'auto':
+            if IS_WINDOWS and (self.config.EmulatorInfo_Emulator == 'auto' or self.modavd_instance):
                 _ = self.emulator_instance
 
             # Mac 上提升运行中模拟器的优先级
@@ -166,7 +166,7 @@ class Device(Screenshot, Control, AppControl, Input):
     def _set_screenshot_interval_readonly(self):
         """按现有配置设置截图间隔，但不修正或写回配置。"""
         interval = self.config.Optimization_ScreenshotInterval
-        maximum = 0.2 if self.config.Emulator_ScreenshotMethod in ['nemu_ipc', 'ldopengl'] else 0.3
+        maximum = 0.2 if self.config.Emulator_ScreenshotMethod in ['nemu_ipc', 'ldopengl', 'modavd'] else 0.3
         interval = limit_in(interval, 0.001, maximum)
         if self.config.Emulator_ScreenshotMethod == 'scrcpy':
             interval = 0.1
@@ -211,12 +211,14 @@ class Device(Screenshot, Control, AppControl, Input):
             failures (int): 本次之前已连续失败几次，平台据此选取启动监视的
                 等待时长（越长越有耐心）；其它平台忽略。
         """
+        self.modavd_release()
         return self.platform.emulator_start(deep=deep, failures=failures)
 
     def emulator_stop(self):
         """
         停止模拟器，委托给平台特定实现。
         """
+        self.modavd_release()
         return self.platform.emulator_stop()
 
     def run_simple_screenshot_benchmark(self):
@@ -436,6 +438,7 @@ class Device(Screenshot, Control, AppControl, Input):
             self._scrcpy_server_stop()
         if self.config.Emulator_ScreenshotMethod == 'nemu_ipc':
             self.nemu_ipc_release()
+        self.modavd_release()
 
     def get_orientation(self):
         """获取屏幕方向，方向变化时触发底层控制回调。

@@ -720,7 +720,7 @@ class AlOcr:
         model: 识别模型实例（懒加载）。
         _det_model: 检测模型实例（懒加载）。
     """
-    def __init__(self, *, config=None, settings=None, save_debug_images=True, **kwargs):
+    def __init__(self, *, config=None, settings=None, save_debug_images=False, **kwargs):
         """初始化 AlOcr 识别器实例。
 
         可传入当前配置或固定设置；省略时在首次使用时读取默认配置。
@@ -728,7 +728,7 @@ class AlOcr:
         Args:
             config (AzurLaneConfig | None): 配置对象，与 settings 互斥。
             settings (OcrSettings | None): 固定设置快照，与 config 互斥。
-            save_debug_images (bool): 是否保存单行字图；只影响本识别器，不影响共享模型。
+            save_debug_images (bool): 是否保存单行字图，默认关闭。只影响本识别器，不影响共享模型。
             **kwargs: 附加关键字参数，支持 name 参数指定模型名称。
 
         Raises:
@@ -819,18 +819,16 @@ class AlOcr:
                 shutil.copy(img, filepath)
 
             # 限制文件数量为 100
-            files = [
-                os.path.join(folder, f)
-                for f in os.listdir(folder)
-                if os.path.isfile(os.path.join(folder, f))
-            ]
+            # DirEntry 复用目录枚举信息，避免每行 OCR 对全部调试图重复查询文件属性。
+            with os.scandir(folder) as entries:
+                files = [entry for entry in entries if entry.is_file()]
             if len(files) > 100:
-                files.sort(key=os.path.getmtime)
+                files.sort(key=lambda entry: entry.stat().st_mtime)
                 # 保留最新的 100 个文件
                 for f in files[:-100]:
                     try:
-                        os.remove(f)
-                    except:
+                        os.remove(f.path)
+                    except OSError:
                         pass
         except Exception as e:
             # 不应因调试图片保存失败而崩溃主进程

@@ -104,8 +104,8 @@ class TestOcrSettingsCache(unittest.TestCase):
 
     def test_debug_images_are_instance_local_with_shared_model_and_queue(self):
         settings = OcrSettings('onnx', 'cpu', False, 'standard')
-        diagnostic = AlOcr(name='cn', settings=settings)
-        scanning = AlOcr(name='cn', settings=settings, save_debug_images=False)
+        diagnostic = AlOcr(name='cn', settings=settings, save_debug_images=True)
+        scanning = AlOcr(name='cn', settings=settings)
         with patch.object(AlOcr, '_save_debug_image') as save:
             self.assertEqual(diagnostic.ocr('first'), '测试文本')
             self.assertEqual(scanning.ocr('second'), '测试文本')

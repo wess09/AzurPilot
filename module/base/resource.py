@@ -66,8 +66,11 @@ class PreservedAssets:
             file='./module/handler/info_handler.py',
             regex=re.compile(r'\(([A-Z][A-Z0-9_]+),')
         )
-        # MAIN_CHECK 等价于 MAIN_GOTO_CAMPAIGN
-        # assets.add('MAIN_GOTO_CAMPAIGN')
+        # 页面标识也可能来自船坞、活动等模块，连续任务间保留已加载的导航模板。
+        assets |= get_assets_from_file(
+            file='./module/ui/page.py',
+            regex=re.compile(r'^\w+ = Page\(([A-Z][A-Z0-9_]+)\)')
+        )
         return assets
 
 

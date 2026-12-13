@@ -391,6 +391,10 @@ class PlayerPrefsManager:
         self._root_enabled_by_transaction = False
         self._use_su = False
 
+    def _adb_command(self, args):
+        prefix = getattr(self.device, 'adb_prefix', [str(self.device.adb_binary)])
+        return [*prefix, '-s', str(self.device.serial), *map(str, args)]
+
     def _run_adb(
             self,
             args: list[str],
@@ -413,7 +417,7 @@ class PlayerPrefsManager:
         Raises:
             PlayerPrefsError: 命令执行失败或超时。
         """
-        command = [str(self.device.adb_binary), '-s', str(self.device.serial), *map(str, args)]
+        command = self._adb_command(args)
         try:
             completed = subprocess.run(
                 command,
@@ -455,7 +459,7 @@ class PlayerPrefsManager:
         Raises:
             PlayerPrefsError: ADB 二进制传输失败。
         """
-        command = [str(self.device.adb_binary), '-s', str(self.device.serial), *map(str, args)]
+        command = self._adb_command(args)
         try:
             completed = subprocess.run(
                 command,
