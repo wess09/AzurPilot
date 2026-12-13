@@ -2356,7 +2356,12 @@
       "langley": "Langley",
       "bogue": "Bogue",
       "ranger": "Ranger",
-      "hermes": "Hermes"
+      "hermes": "Hermes",
+      "name_search": "Search by ship name"
+    },
+    "FlagshipShipNames": {
+      "name": "Flagship ship names",
+      "help": "One ship name per line, using the exact in-game name for this server. Add target ships to Favorites first."
     },
     "CommonCVFilter": {
       "name": "Custom flagship carrier filter",
@@ -2378,7 +2383,12 @@
       "aulick_or_foote": "Aulick or Foote",
       "cassin_or_downes": "Cassin or Downes",
       "z20_or_z21": "Z20 or Z21",
-      "DDG": "Guided-missile Destroyer"
+      "DDG": "Guided-missile Destroyer",
+      "name_search": "Search by ship name"
+    },
+    "VanguardShipNames": {
+      "name": "Vanguard ship names",
+      "help": "One ship name per line, using the exact in-game name for this server. Add target ships to Favorites first."
     },
     "CommonDDFilter": {
       "name": "Custom front row filter",

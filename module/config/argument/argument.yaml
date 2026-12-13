@@ -960,7 +960,10 @@ GemsFarming:
     option: [ ship, ship_equip ]
   CommonCV:
     value: any
-    option: [ custom, any, eagle, langley, bogue, ranger, hermes ]
+    option: [ custom, any, eagle, langley, bogue, ranger, hermes, name_search ]
+  FlagshipShipNames:
+    type: textarea
+    value: ''
   CommonCVFilter: |-
     bogue > ranger > langley > hermes
   ChangeVanguard:
@@ -968,7 +971,10 @@ GemsFarming:
     option: [ disabled, ship, ship_equip ]
   CommonDD:
     value: any
-    option: [ custom, any, favourite, aulick_or_foote , cassin_or_downes, z20_or_z21, DDG]
+    option: [ custom, any, favourite, aulick_or_foote , cassin_or_downes, z20_or_z21, DDG, name_search]
+  VanguardShipNames:
+    type: textarea
+    value: ''
   CommonDDFilter: |-
     z20 > z21 > aulick > foote > cassin > downes
   EquipmentCode:

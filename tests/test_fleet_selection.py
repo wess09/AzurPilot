@@ -67,6 +67,36 @@ def ship(name, level=1, emotion=100, fleet=0):
 
 
 class CandidateSelectionTest(unittest.TestCase):
+    def test_name_search_list_strips_lines_and_preserves_order(self):
+        instance = runner(GemsFarming, GemsFarming_VanguardShipNames=' 格里芬 \nZ28\n格里芬\n  ')
+        self.assertEqual(['格里芬', 'Z28'], instance.get_name_search_ships('VanguardShipNames'))
+
+    def test_name_search_candidate_failure_never_scans_unfiltered_cards(self):
+        instance = runner(GemsFarming)
+        instance.dock_search_name = Mock(return_value=False)
+        instance.dock_search_close = Mock()
+        scanner = Mock()
+        found = instance.find_name_search_candidates(scanner, ['博格'])
+        self.assertEqual([], found)
+        scanner.scan.assert_not_called()
+        instance.dock_search_close.assert_called_once_with()
+
+    def test_flagship_name_search_uses_favourites_and_configured_names(self):
+        instance = runner(GemsFarming, GemsFarming_CommonCV='name_search',
+                          GemsFarming_FlagshipShipNames='博格',
+                          GemsFarming_AllowHighFlagshipLevel=False)
+        ship = object()
+        with patch.object(fleet_selection, 'ShipScanner', return_value=Mock()) as scanner:
+            instance.find_name_search_candidates = Mock(return_value=[ship])
+            found = instance.get_common_rarity_cv()
+        self.assertEqual([ship], found)
+        instance.dock_favourite_set.assert_called_once_with(True, wait_loading=False)
+        self.assertEqual('cv', instance.dock_filter_set.call_args.kwargs['index'])
+        self.assertEqual('all', instance.dock_filter_set.call_args.kwargs['rarity'])
+        instance.find_name_search_candidates.assert_called_once()
+        self.assertEqual(['博格'], instance.find_name_search_candidates.call_args.args[1])
+        self.assertEqual((1, 125), scanner.call_args.kwargs['level'])
+
     def test_backline_orders_emotion_then_level_then_filter_priority(self):
         ships = [ship('unknown'), ship('bogue-low-emotion', emotion=99),
                  ship('langley', level=10), ship('bogue-high-level', level=11),
