@@ -115,6 +115,20 @@ class TestEquipmentCodePreviewWait(unittest.TestCase):
         self.assertEqual(handler.is_code_preview_loaded.call_count, 2)
         self.assertEqual(handler.appear_then_click.call_count, 2)
 
+    def test_azurpilot_android_sends_enter_on_virtual_display_while_waiting(self):
+        handler = self._handler()
+        handler.config = SimpleNamespace(Emulator_ControlMethod='azurpilot_android')
+        handler.device = Mock(azurpilot_android_display_id=4)
+        handler.loop = Mock(return_value=iter([None, None]))
+        handler.appear_then_click = Mock()
+        handler.is_code_preview_loaded = Mock(side_effect=[False, True])
+
+        self.assertTrue(handler._code_wait_preview_loaded())
+        handler.device.azurpilot_android_shell.assert_called_once_with(
+            'input -d 4 keyevent KEYCODE_ENTER', timeout=3
+        )
+        handler.appear_then_click.assert_not_called()
+
 
 class TestEquipmentCodePreviewState(unittest.TestCase):
     """装备预览只能通过已知的正向状态确认。"""

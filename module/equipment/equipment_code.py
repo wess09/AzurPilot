@@ -367,12 +367,22 @@ class EquipmentCodeHandler(StorageHandler):
         Returns:
             bool: 成功加载预览返回 True，超时返回 False。
         """
+        enter_timer = Timer(3)
+        display_id = None
         for _ in self.loop(timeout=10, skip_first=False):
             if wait_for_keyboard and self.device.current_ime_adb()[1]:
                 continue
             # End：正向退出判断必须位于点击操作之前。
             if self.is_code_preview_loaded():
                 return True
+
+            if self.config.Emulator_ControlMethod == 'azurpilot_android' and enter_timer.reached_and_reset():
+                if display_id is None:
+                    display_id = self.device.azurpilot_android_display_id
+                self.device.azurpilot_android_shell(
+                    f'input -d {display_id} keyevent KEYCODE_ENTER', timeout=3
+                )
+                continue
 
             if self.appear_then_click(EQUIPMENT_CODE_ENTER, offset=(5, 5), interval=3):
                 continue
