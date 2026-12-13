@@ -64,6 +64,11 @@ class Homography:
         """
         self.config = config
         self.homo_loaded = False
+        self._last_os_detection = None
+        self._os_anchors = None
+        self._os_tracked_frames = 0
+        self._os_block_match = None
+        self._tile_log = None
 
     @cached_property
     def ui_mask_homo_stroke(self):
@@ -158,6 +163,46 @@ class Homography:
         self.homo_size = tuple(size.tolist())
         self.homo_loaded = True
 
+    def _os_detection_key(self, gray):
+        """保存检测参数和灰度快照。截图缓冲区可能被原地改写。"""
+        c = self.config
+        return (
+            gray.shape, gray.tobytes(), self.homo_data.tobytes(), self.homo_size,
+            c.DETECTING_AREA, c.HOMO_TILE, c.HOMO_CANNY_THRESHOLD, c.HOMO_CENTER_OFFSET,
+            tuple(map(tuple, c.HOMO_CORNER_OFFSET_LIST)), c.HOMO_RECTANGLE_THRESHOLD,
+            c.HOMO_EDGE_DETECT, c.HOMO_EDGE_COLOR_RANGE, c.HOMO_EDGE_HOUGHLINES_THRESHOLD,
+            lower_template_match_similarity(c.HOMO_CENTER_GOOD_THRESHOLD),
+            lower_template_match_similarity(c.HOMO_CENTER_THRESHOLD),
+            lower_template_match_similarity(c.HOMO_CORNER_THRESHOLD),
+            ASSETS.tile_center_image.tobytes(), tuple(t.tobytes() for t in ASSETS.tile_corner_image_list),
+        )
+
+    def _os_camera_stationary(self, image, key, cached):
+        """用上次完整定位的瓦片确认相机静止，只复用几何信息，不复用格子内容。"""
+        if self._os_anchors is None or self._os_tracked_frames >= 5:
+            return False
+        previous = cached[0]
+        if previous[0] != key[0] or previous[2:] != key[2:]:
+            return False
+        source = np.frombuffer(previous[1], dtype=np.uint8).reshape(image.shape)
+        diff = cv2.absdiff(image, source)
+        if cv2.countNonZero(diff) > image.size * 0.16:
+            return False
+
+        # 透视还原到原图后，定位点及分散在视野中的多个瓦片必须逐像素相同。
+        # 始终与完整检测帧比较，不逐帧更新参考图，以免累积漂移。
+        points, rectangles = self._os_anchors
+        unchanged = []
+        for point, (x1, y1, x2, y2) in zip(points, rectangles):
+            if cv2.countNonZero(diff[y1:y2, x1:x2]) == 0:
+                unchanged.append(point)
+            elif np.array_equal(point, cached[2]):
+                return False
+        if len(unchanged) < max(6, len(points) * 0.6):
+            return False
+        hull = cv2.convexHull(np.asarray(unchanged, dtype=np.float32))
+        return cv2.contourArea(hull) >= 8 * np.prod(self.config.HOMO_TILE)
+
     def detect(self, image):
         """对截图执行单应性变换检测。
 
@@ -172,7 +217,24 @@ class Homography:
 
         # 图像初始化
         image = rgb2gray(crop(image, self.config.DETECTING_AREA, copy=False))
+        key = None
+        if self.config.Scheduler_Command.startswith('Opsi'):
+            key = self._os_detection_key(image)
+            cached = self._last_os_detection
+            if cached is not None and (cached[0] == key or self._os_camera_stationary(image, key, cached)):
+                if cached[0] != key:
+                    self._os_tracked_frames += 1
+                (_, location, inner, self._map_edge_count, self.lower_edge, self.upper_edge,
+                 self.left_edge, self.right_edge) = cached
+                self.homo_loca, self.map_inner = location.copy(), inner.copy()
+                logger.info('[地图-单应性] %.3fs  镜头静止  单应位置: %s' % (
+                    time.time() - start_time, point2str(*self.homo_loca, length=3)))
+                return
+        self._last_os_detection = None
+        self._os_anchors = None
+        self._os_tracked_frames = 0
 
+        self._tile_log = [] if key is not None else None
         # 透视变换
         image_trans = cv2.warpPerspective(image, self.homo_data, self.homo_size)
 
@@ -192,6 +254,9 @@ class Homography:
         elif self.search_tile_rectangle(image_edge, threshold=self.config.HOMO_RECTANGLE_THRESHOLD):
             pass
         else:
+            if self._tile_log:
+                logger.info('[地图-单应性] ' + '  '.join(self._tile_log))
+                self._tile_log = None
             raise MapDetectionError('Failed to find a free tile')
 
         self.homo_loca %= self.config.HOMO_TILE
@@ -209,16 +274,171 @@ class Homography:
             cv2.bitwise_and(image_edge, self.ui_mask_homo_stroke, dst=image_edge)
             self.detect_edges(image_edge, hough_th=self.config.HOMO_EDGE_HOUGHLINES_THRESHOLD)
 
+        if key is not None:
+            self._last_os_detection = (
+                key, self.homo_loca.copy(), self.map_inner.copy(), self._map_edge_count,
+                self.lower_edge, self.upper_edge, self.left_edge, self.right_edge,
+            )
+
         # 日志输出
         time_cost = round(time.time() - start_time, 3)
-        logger.info('[地图-单应性] %ss  %s   边缘线: %s 水平, %s 垂直' % (
+        summary = '[地图-单应性] %ss  %s   边缘线: %s 水平, %s 垂直' % (
             float2str(time_cost), '_' if self.lower_edge else ' ',
             self._map_edge_count[1], self._map_edge_count[0])
-                    )
-        logger.info('[地图-单应性] 边缘: %s%s%s   单应位置: %s' % (
+        position = '边缘: %s%s%s   单应位置: %s' % (
             '/' if self.left_edge else ' ', '_' if self.upper_edge else ' ', '\\' if self.right_edge else ' ',
             point2str(*self.homo_loca, length=3))
-                    )
+        if self._tile_log is not None:
+            logger.info('  '.join((summary, position, *self._tile_log)))
+            self._tile_log = None
+        else:
+            logger.info(summary)
+            logger.info('[地图-单应性] ' + position)
+
+    def _log_tile(self, name, value):
+        # 大世界连续扫描时，每帧只格式化、发送一条日志。
+        if self._tile_log is None:
+            logger.attr_align(name, value)
+        else:
+            self._tile_log.append(f'{name}: {value}')
+
+    @staticmethod
+    def _tile_minimum(image, size, points, threshold):
+        """按窗口内纯白点数，求二值模板达到阈值至少需要覆盖的非零点数。"""
+        white = cv2.threshold(image, 254, 1, cv2.THRESH_BINARY)[1]
+        counts = cv2.boxFilter(white, -1, (size, size), normalize=False)
+        start = size // 2
+        counts = counts[start:image.shape[0] - size + start + 1, start:image.shape[1] - size + start + 1]
+        # 模板 m 个亮点中仅 k 个非零，窗口有 n 个纯白点。最优情况是 k 点全白，
+        # 其余只保留不得不放在模板外的白点。正相关上限为 k / sqrt(m * max(k, n))。
+        # 饱和到 255 的计数已远超可匹配范围。留出浮点误差，临界分数再走全图。
+        limit = threshold - 1e-4
+        required = np.ceil(np.maximum(points * limit ** 2, limit * np.sqrt(points * np.arange(256))))
+        required[required > points] = 255
+        return cv2.LUT(counts, required.astype(np.uint8))
+
+    @staticmethod
+    def _tile_candidates(image, template, mask, threshold):
+        """按行优先顺序计算候选窗口的归一化相关系数，None 表示回退全图匹配。"""
+        count = cv2.countNonZero(mask)
+        if count == 0:
+            return np.empty((0, 2), dtype=int), np.empty(0)
+        if count * template.size > 2_000_000:
+            return None
+        xy = cv2.findNonZero(mask).reshape(-1, 2)
+        windows = np.lib.stride_tricks.sliding_window_view(image, template.shape)
+        patches = windows[xy[:, 1], xy[:, 0]].astype(np.float32)
+        patches -= patches.mean(axis=(1, 2), keepdims=True)
+        points = cv2.countNonZero(template)
+        norm = np.sqrt(np.einsum('ijk,ijk->i', patches, patches) * (points * (1 - points / template.size)))
+        scores = patches[:, template != 0].sum(axis=1) / np.maximum(norm, 1e-6)
+        if np.any(np.abs(scores - threshold) < 1e-4):
+            return None
+        keep = scores > threshold
+        return xy[keep], scores[keep]
+
+    def _os_resolve_ties(self, image, template, tied, threshold_good):
+        """按全图匹配的分块边界复算同分点，保留 OpenCV 的舍入和取点顺序。"""
+        if self._os_block_match is False or image.shape != (1282, 1845) or len(tied) > 8:
+            return None
+
+        # 当前 OpenCV 对 46×46 模板使用 256×256 DFT，每块输出 211×211。
+        # 分块是内部实现，首次遇到并列时逐块与全图结果比对，不一致则停用。
+        reference = None
+        if self._os_block_match is None:
+            reference = cv2.matchTemplate(image, template, cv2.TM_CCOEFF_NORMED)
+        scores = []
+        blocks = {}
+        for x, y in tied:
+            left, top = int(x) // 211 * 211, int(y) // 211 * 211
+            # 末块不足 256 像素时带上前一块，避免 OpenCV 缩小 DFT 尺寸。
+            x0 = left - 211 if left + 256 > image.shape[1] else left
+            y0 = top - 211 if top + 256 > image.shape[0] else top
+            key = (left, top)
+            if key not in blocks:
+                area = image[y0:top + 256, x0:left + 256]
+                block = cv2.matchTemplate(area, template, cv2.TM_CCOEFF_NORMED)
+                if reference is not None and not np.array_equal(block, reference[y0:top + 211, x0:left + 211]):
+                    self._os_block_match = False
+                blocks[key] = block
+            scores.append(blocks[key][y - y0, x - x0])
+
+        if reference is not None:
+            _, peak, _, point = cv2.minMaxLoc(reference)
+            self._os_block_match = self._os_block_match is not False and tuple(tied[np.argmax(scores)]) == point
+            if peak <= threshold_good:
+                return None
+            return np.array([point]), np.array([peak])
+        if max(scores) <= threshold_good:
+            return None
+        return tied, np.asarray(scores)
+
+    def _os_tile_center(self, image, template, threshold, threshold_good):
+        if not 0.75 <= threshold <= threshold_good <= 1 or template.shape != (46, 46) or min(image.shape) < 46:
+            return None
+        corners = np.zeros_like(template)
+        corners[:3, :3] = corners[:3, -3:] = corners[-3:, :3] = corners[-3:, -3:] = 255
+        if cv2.countNonZero(template) != 32 or np.count_nonzero((template == 255) & (corners != 0)) != 32:
+            return None
+
+        # 四个 3×3 的外接框只会多计，不会漏掉模板亮点。
+        minimum = self._tile_minimum(image, 46, 32, threshold)
+        occupied = cv2.threshold(image, 0, 1, cv2.THRESH_BINARY)[1]
+        counts = cv2.boxFilter(occupied, -1, (3, 3), normalize=False)
+        top = cv2.add(counts[1:-44, 1:-44], counts[1:-44, 44:-1])
+        bottom = cv2.add(counts[44:-1, 1:-44], counts[44:-1, 44:-1])
+        cv2.add(top, bottom, dst=top)
+        hits = self._tile_candidates(image, template, cv2.compare(top, minimum, cv2.CMP_GE), threshold)
+        if hits is None:
+            return None
+        xy, scores = hits
+        if not len(scores):
+            return hits
+        peak = scores.max()
+        # 同分时，周围海面动画会影响分块计算的舍入，必须每帧重新选点。
+        if abs(peak - threshold_good) < 1e-4:
+            return None
+        if peak > threshold_good:
+            tied = xy[scores >= peak - 1e-4]
+            if len(tied) > 1:
+                return self._os_resolve_ties(image, template, tied, threshold_good)
+        if peak > max(0.9, threshold_good) and self._tile_log is not None:
+            points = xy[scores >= 0.85]
+            if len(points) >= 6:
+                # 在原始检测区保留额外边距，覆盖插值、边缘检测和闭运算的邻域。
+                corners = points[:, None, :] + np.array([[-8, -8], [54, -8], [-8, 54], [54, 54]])
+                src = perspective_transform(corners.reshape(-1, 2), self.homo_invt).reshape(-1, 4, 2)
+                lo = np.floor(src.min(axis=1)).astype(int)
+                hi = np.ceil(src.max(axis=1)).astype(int) + 1
+                bounds = np.subtract(self.config.DETECTING_AREA[2:], self.config.DETECTING_AREA[:2])
+                if np.all(lo >= 0) and np.all(hi <= bounds):
+                    self._os_anchors = points, np.column_stack((lo, hi)).tolist()
+        return hits
+
+    def _os_tile_corners(self, image, threshold):
+        templates = ASSETS.tile_corner_image_list
+        if not 0.75 <= threshold <= 1 or min(image.shape) < 19:
+            return None
+        if any(t.shape != (19, 19) or cv2.countNonZero(t) != 36 or np.count_nonzero(t == 255) != 36
+               or cv2.boundingRect(t)[2:] != (7, 8) for t in templates):
+            return None
+        # 四个朝向共用窗口统计，只移动 7×8 外接框。
+        minimum = self._tile_minimum(image, 19, 36, threshold)
+        occupied = cv2.threshold(image, 0, 1, cv2.THRESH_BINARY)[1]
+        counts = cv2.boxFilter(occupied, -1, (7, 8), normalize=False)
+        locations = []
+        similarity = 0.
+        for template, offset in zip(templates, self.config.HOMO_CORNER_OFFSET_LIST):
+            x, y, _, _ = cv2.boundingRect(template)
+            region = counts[y + 4:y + 4 + minimum.shape[0], x + 3:x + 3 + minimum.shape[1]]
+            hits = self._tile_candidates(image, template, cv2.compare(region, minimum, cv2.CMP_GE), threshold)
+            if hits is None:
+                return None
+            xy, scores = hits
+            if len(scores):
+                similarity = max(similarity, float(scores.max()))
+                locations.append(xy - offset)
+        return similarity, np.concatenate(locations) if locations else np.empty((0, 2), dtype=int)
 
     def search_tile_center(self, image, threshold_good=0.9, threshold=0.8, encourage=1.0):
         """搜索空闲瓦片的中心位置。
@@ -236,14 +456,26 @@ class Homography:
         """
         threshold_good = lower_template_match_similarity(threshold_good)
         threshold = lower_template_match_similarity(threshold)
-        result = cv2.matchTemplate(image, ASSETS.tile_center_image, cv2.TM_CCOEFF_NORMED)
-        _, similarity, _, loca = cv2.minMaxLoc(result)
+        hits = None
+        if self.config.Scheduler_Command.startswith('Opsi'):
+            hits = self._os_tile_center(image, ASSETS.tile_center_image, threshold, threshold_good)
+        if hits is None:
+            result = cv2.matchTemplate(image, ASSETS.tile_center_image, cv2.TM_CCOEFF_NORMED)
+            _, similarity, _, loca = cv2.minMaxLoc(result)
+        else:
+            location, scores = hits
+            if not len(scores):
+                self._log_tile('瓦片中心', f'<{float2str(threshold)} (bad match)')
+                return False
+            best = scores.argmax()
+            similarity, loca = float(scores[best]), tuple(map(int, location[best]))
         if similarity > threshold_good:
             self.homo_loca = np.array(loca) - self.config.HOMO_CENTER_OFFSET
             self.map_inner = np.array(loca)
             message = 'good match'
         elif similarity > threshold:
-            location = np.argwhere(result > threshold)[:, ::-1]
+            if hits is None:
+                location = np.argwhere(result > threshold)[:, ::-1]
             self.homo_loca = fit_points(
                 location, mod=self.config.HOMO_TILE, encourage=encourage) - self.config.HOMO_CENTER_OFFSET
             self.map_inner = get_map_inner(location)
@@ -252,7 +484,7 @@ class Homography:
             message = 'bad match'
 
         # print(self.homo_loca % self.config.HOMO_TILE)
-        logger.attr_align('瓦片中心', f'{float2str(similarity)} ({message})')
+        self._log_tile('瓦片中心', f'{float2str(similarity)} ({message})')
         return message != 'bad match'
 
     def search_tile_corner(self, image, threshold=0.8, encourage=1.0):
@@ -269,14 +501,23 @@ class Homography:
             bool: 是否搜索成功。
         """
         threshold = lower_template_match_similarity(threshold)
-        similarity = 0
-        location = np.array([])
-        for index in range(4):
-            template = ASSETS.tile_corner_image_list[index]
-            result = cv2.matchTemplate(image, template, cv2.TM_CCOEFF_NORMED)
-            similarity = max(similarity, np.max(result))
-            loca = np.argwhere(result > threshold)[:, ::-1] - self.config.HOMO_CORNER_OFFSET_LIST[index]
-            location = np.append(location, loca, axis=0) if len(location) else loca
+        hits = None
+        if self.config.Scheduler_Command.startswith('Opsi'):
+            hits = self._os_tile_corners(image, threshold)
+        if hits is not None:
+            similarity, location = hits
+            if not len(location):
+                self._log_tile('瓦片角点', f'<{float2str(threshold)} (bad match)')
+                return False
+        else:
+            similarity = 0
+            location = np.array([])
+            for index in range(4):
+                template = ASSETS.tile_corner_image_list[index]
+                result = cv2.matchTemplate(image, template, cv2.TM_CCOEFF_NORMED)
+                similarity = max(similarity, np.max(result))
+                loca = np.argwhere(result > threshold)[:, ::-1] - self.config.HOMO_CORNER_OFFSET_LIST[index]
+                location = np.append(location, loca, axis=0) if len(location) else loca
 
         if similarity > threshold:
             self.homo_loca = fit_points(
@@ -287,7 +528,7 @@ class Homography:
             message = 'bad match'
 
         # print(self.homo_loca % self.config.HOMO_TILE)
-        logger.attr_align('瓦片角点', f'{float2str(similarity)} ({message})')
+        self._log_tile('瓦片角点', f'{float2str(similarity)} ({message})')
         return message != 'bad match'
 
     def search_tile_rectangle(self, image, threshold=10, encourage=5.1, close_kernel=(5, 10, 15, 20, 25)):
@@ -331,7 +572,7 @@ class Homography:
             message = 'bad match'
 
         # print(self.homo_loca % self.config.HOMO_TILE)
-        logger.attr_align('瓦片矩形', f'{len(location)} 个矩形 ({message})')
+        self._log_tile('瓦片矩形', f'{len(location)} 个矩形 ({message})')
         return message != 'bad match'
 
     def detect_edges(self, image, hough_th=120, theta_th=0.005, edge_th=9):
@@ -343,7 +584,23 @@ class Homography:
             theta_th (float): 线段角度阈值，单位为度。
             edge_th (int): 边缘阈值，单位为像素。
         """
-        lines = cv2.HoughLines(image, 1, np.pi / 180, hough_th)
+        if self.config.Scheduler_Command.startswith('Opsi') and 0 < theta_th < 1:
+            # 两个方向共享稀疏边缘点。保留相邻角度用于霍夫累加器的局部极大值判断。
+            points = cv2.findNonZero(image)
+            groups = []
+            if points is not None and len(points) > hough_th:
+                points = points.reshape(-1, 1, 2)
+                radius = sum(image.shape)
+                for start, stop in ((0, 2), (89, 92)):
+                    found = cv2.HoughLinesPointSet(
+                        points, 6 * radius, hough_th, -radius, radius, 1,
+                        np.deg2rad(start), np.deg2rad(stop), np.pi / 180)
+                    if found is not None:
+                        # PointSet 每项为 votes, rho, theta。
+                        groups.append(found.reshape(-1, 3)[:, 1:].astype(np.float32).reshape(-1, 1, 2))
+            lines = np.concatenate(groups) if groups else None
+        else:
+            lines = cv2.HoughLines(image, 1, np.pi / 180, hough_th)
         if lines is None:
             self.lower_edge, self.upper_edge = separate_edges([], inner=self.map_inner[1])
             self.left_edge, self.right_edge = separate_edges([], inner=self.map_inner[0])
