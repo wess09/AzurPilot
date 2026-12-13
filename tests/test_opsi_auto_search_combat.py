@@ -313,48 +313,8 @@ class TestPreparationResultHandoff(unittest.TestCase):
         self.assertEqual(combat.is_combat_executing.call_count, 2)
 
 
-class TestAutoSearchExperienceClick(unittest.TestCase):
-    """验证经验结算页的点击冷却，避免同一页面被连点或长时间休眠。"""
-
-    def setUp(self):
-        self.clock = VirtualClock()
-        time_patch = patch('module.base.timer.time', self.clock)
-        time_patch.start()
-        self.addCleanup(time_patch.stop)
-
-    def make_combat(self, image):
-        combat = Combat.__new__(Combat)
-        combat.device = Mock()
-        combat.device.image = image
-        combat.interval_timer = {}
-        combat._clear_battle_status_s_timer = Mock()
-        return combat
-
-    def test_experience_page_is_confirmed_by_click(self):
-        combat = self.make_combat(EXPERIENCE_PAGE)
-        self.assertTrue(combat.handle_auto_search_exp_info())
-        combat.device.click.assert_called_once_with(EXP_INFO_S)
-        combat._clear_battle_status_s_timer.assert_called_once_with()
-
-    def test_same_page_is_not_clicked_twice_within_cooldown(self):
-        combat = self.make_combat(EXPERIENCE_PAGE)
-        self.assertTrue(combat.handle_auto_search_exp_info())
-        self.clock.now += 0.5
-        self.assertFalse(combat.handle_auto_search_exp_info())
-        self.assertEqual(combat.device.click.call_count, 1)
-        # 冷却结束后页面仍在时允许再次确认，由下一张截图判断是否已关闭
-        self.clock.now += 2.0
-        self.assertTrue(combat.handle_auto_search_exp_info())
-        self.assertEqual(combat.device.click.call_count, 2)
-
-    def test_blank_frame_is_not_clicked(self):
-        combat = self.make_combat(BLANK_IMAGE)
-        self.assertFalse(combat.handle_auto_search_exp_info())
-        combat.device.click.assert_not_called()
-
-
 class TestAutoSearchCombatExperienceSettlement(unittest.TestCase):
-    """验证战斗结算页在关闭自动修理时仍会被确认并回到地图。"""
+    """正常自律等待游戏推进，经验结算持续超过 30 秒才点击。"""
 
     def setUp(self):
         self.clock = VirtualClock()
@@ -368,45 +328,53 @@ class TestAutoSearchCombatExperienceSettlement(unittest.TestCase):
         finish_timer_patch.start()
         self.addCleanup(finish_timer_patch.stop)
 
-    def make_combat(self, repair_threshold):
+    def make_combat(self, settlement_frames, repair_threshold=0):
         combat = Combat.__new__(Combat)
         combat.config = SimpleNamespace(
             task=SimpleNamespace(command='OpsiHazard1Leveling'),
             OpsiGeneral_RepairThreshold=repair_threshold,
             Submarine_Fleet=0,
         )
-        frames = [BLANK_IMAGE, EXPERIENCE_PAGE, BLANK_IMAGE]
+        frames = [(0, BLANK_IMAGE), *settlement_frames, (0, BLANK_IMAGE)]
         combat.device = Mock(image=BLANK_IMAGE)
 
         def screenshot():
-            combat.device.image = frames.pop(0) if frames else BLANK_IMAGE
+            elapsed, combat.device.image = frames.pop(0)
+            self.clock.now += elapsed
 
         combat.device.screenshot.side_effect = screenshot
         combat.interval_timer = {}
         combat.handle_background_coin_interrupt = Mock(return_value=False)
         combat.handle_combat_automation_confirm = Mock(return_value=False)
-        combat.handle_os_auto_search_map_option = Mock(side_effect=[True, False, False])
+        combat.handle_os_auto_search_map_option = Mock(return_value=False)
         combat.handle_submarine_call = Mock(return_value=False)
         combat.submarine_call_reset = Mock()
-        combat.is_combat_executing = Mock(return_value=False)
-        combat.is_in_map = Mock(side_effect=[False, True])
+        combat.is_combat_executing = Mock(side_effect=[True] + [False] * len(settlement_frames))
+        combat.is_in_map = Mock(side_effect=lambda: not frames)
         combat.handle_auto_search_battle_status = Mock(return_value=False)
         combat.handle_map_event = Mock(return_value=False)
         combat._clear_battle_status_s_timer = Mock()
         return combat
 
-    def test_experience_page_is_settled_when_repair_is_disabled(self):
-        for threshold in (0, -1):
+    def test_auto_advance_does_not_click_through_thirty_seconds(self):
+        combat = self.make_combat([(0, EXPERIENCE_PAGE), (30, EXPERIENCE_PAGE)])
+        self.assertIs(combat.auto_search_combat(), True)
+        combat.device.click.assert_not_called()
+        self.assertIn('_os_auto_search_battle_settle_timer', combat.__dict__)
+
+    def test_stalled_page_is_confirmed_once_regardless_of_repair_setting(self):
+        for threshold in (0, -1, 0.4):
             with self.subTest(threshold=threshold):
-                combat = self.make_combat(threshold)
+                combat = self.make_combat([
+                    (0, EXPERIENCE_PAGE), (30.1, EXPERIENCE_PAGE), (3, EXPERIENCE_PAGE),
+                ], repair_threshold=threshold)
                 self.assertIsNone(combat.auto_search_combat())
                 combat.device.click.assert_called_once_with(EXP_INFO_S)
-                self.assertIn('_os_auto_search_battle_settle_timer', combat.__dict__)
 
-    def test_experience_page_is_still_settled_when_repair_is_enabled(self):
-        combat = self.make_combat(0.4)
-        self.assertIsNone(combat.auto_search_combat())
-        combat.device.click.assert_called_once_with(EXP_INFO_S)
+    def test_leaving_experience_page_resets_wait(self):
+        combat = self.make_combat([(0, EXPERIENCE_PAGE), (29, BLANK_IMAGE), (2, EXPERIENCE_PAGE)])
+        self.assertIs(combat.auto_search_combat(), True)
+        combat.device.click.assert_not_called()
 
 
 class TestPostBattleSettleWindow(unittest.TestCase):
