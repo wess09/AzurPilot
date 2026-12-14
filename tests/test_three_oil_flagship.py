@@ -1,17 +1,17 @@
 """全坞换旗舰和清仓保护。只用模拟页面和离线图像。"""
 import unittest
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 import numpy as np
 
 from module.campaign.flagship_search import eligible, find_flagship
 from module.campaign.gems_farming import GemsFarming
 from module.exception import RequestHumanTakeover
-from module.retire.assets import DOCK_CHECK, DOCK_EMPTY, DOCK_SEARCH_ACTIVE, IN_RETIREMENT_CHECK
-from module.retire.dock import CARD_GRIDS, DOCK_FAVOURITE, DOCK_SEARCH_DISMISS, DOCK_SEARCH_INPUT
+from module.retire.assets import DOCK_CHECK, DOCK_EMPTY, DOCK_SEARCH_ACTIVE
+from module.retire.dock import DOCK_FAVOURITE, DOCK_SEARCH_DISMISS, DOCK_SEARCH_INPUT
 from module.retire.fleet_management import FleetManagement
-from module.retire.scanner import HashGenerator
+from module.retire.scanner import FleetNameScanner, HashGenerator
 from module.runtime.ship_portraits import _portrait_templates
 from module.retire.flagship_names import three_oil
 from module.retire.retirement import Retirement
@@ -63,10 +63,23 @@ class FlagshipTests(unittest.TestCase):
             scanner.return_value.scan.return_value = cards[-1:]
             self.assertEqual(1, self.main.get_common_rarity_cv()[0].level)
             dock.dock_search_name.assert_called_once_with('博格', verify_input=True)
-            dock._prepare_dock.assert_called_once_with(sort='total', index='cv', rarity='common')
+            dock.assert_has_calls([
+                call._prepare_dock(sort='level', index='cv', rarity='common'),
+                call.dock_sort_method_dsc_set(False),
+                call.dock_search_close(),
+            ])
             cards[-1].ship['busy'] = True
             self.assertEqual([], find_flagship(self.main, ['博格'], 16))
             dock.device.click.assert_not_called()
+
+            def first_page():
+                yield cards[:7], []
+                self.fail('首屏已有合格旗舰，不应再翻页')
+
+            cards[1].ship['level'] = cards[2].ship['level'] = 1
+            dock._dock_pages.return_value = first_page()
+            scanner.return_value.scan.return_value = [cards[1]]
+            self.assertEqual(1, self.main.get_common_rarity_cv()[0].level)
             dock.dock_search_name.return_value = False
             with self.assertRaises(RequestHumanTakeover):
                 self.main.get_common_rarity_cv()
@@ -82,6 +95,7 @@ class FlagshipTests(unittest.TestCase):
         self.assertNotEqual(HashGenerator().scan(image), HashGenerator().scan(overlay))
         dock.device = device = Mock(image=image)
         dock._prepare_dock = Mock()
+        dock.dock_sort_method_dsc_set = Mock()
         dock.dock_search_close = Mock(return_value=True)
         dock.handle_dock_cards_loading = Mock(return_value=HashGenerator().scan(image))
         dock.appear = lambda b, **kw: b in (DOCK_CHECK, DOCK_SEARCH_ACTIVE) or (
@@ -107,10 +121,17 @@ class FlagshipTests(unittest.TestCase):
         device.screenshot.side_effect = screenshot
         text = {'cleared': '', 'wrong': '卡辛'}.get(fault, name)
         slots = {} if fault in ('empty', 'blank') else {76: [0]}
+        # 模拟完整的 7×2 舰名网格，按扫描器实际选取的区域返回 OCR 结果。
+        areas = FleetNameScanner().ocr_model.buttons
+        labels = dict.fromkeys(areas, '')
+        labels[areas[0]] = name
+        if fault in ('wrong_slot', 'unknown_slot'):
+            slots[303] = [5]
+            labels[areas[12]] = '兰利' if fault == 'wrong_slot' else ''
         with (patch('module.base.timer.time', lambda: clock),
               patch('module.campaign.flagship_search.FleetManagement', return_value=dock),
               patch('module.campaign.flagship_search.FavouriteScanner') as scanner,
-              patch('module.retire.scanner.FleetNameScanner') as names,
+              patch.object(FleetNameScanner, 'scan', autospec=True) as names,
               patch.object(DOCK_FAVOURITE, 'get', return_value='off'),
               patch('module.runtime.mind_recognition.top_dock_slots', return_value=slots),
               patch('module.ocr.ocr.Ocr') as reader,
@@ -118,10 +139,10 @@ class FlagshipTests(unittest.TestCase):
                     return_value=(int(fault == 'selected'), 0, 1))):
             reader.return_value.cnocr.atomic_ocr_for_single_lines.return_value = [text]
             scanner.return_value.scan.return_value = [card(0, name=name, busy=fault == 'busy')]
-            names.return_value.scan.return_value = [name]
+            names.side_effect = lambda scanner, image: [labels[area] for area in scanner.ocr_model.buttons]
             if vanguard:
                 self.assertFalse(dock.dock_search_name(name))
-            elif fault == 'empty':
+            elif fault in ('empty', 'wrong_slot', 'unknown_slot'):
                 with self.assertRaises(RequestHumanTakeover):
                     self.main.get_common_rarity_cv()
                 dock._dock_pages.assert_not_called()
@@ -145,7 +166,7 @@ class FlagshipTests(unittest.TestCase):
                     self.replay(name, other if fault == 'portrait' else key, fault=fault)
 
     def test_unverified_search_and_vanguard(self):
-        for fault in ('cleared', 'selected', 'blank', 'history', 'animation'):
+        for fault in ('cleared', 'selected', 'blank', 'history', 'animation', 'wrong_slot', 'unknown_slot'):
             with self.subTest(fault=fault):
                 self.replay('博格', 10602, fault=fault)
         self.replay('格里芬', 10602, vanguard=True)

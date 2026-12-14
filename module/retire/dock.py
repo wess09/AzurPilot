@@ -146,8 +146,11 @@ class Dock(Equipment):
                     previous = None
                     continue
             else:
-                names = FleetNameScanner().scan(image)
-                if not names or any(candidate != name for candidate in names):
+                # slots 按卡片顶端的像素行定位；仅排除空位，有船但读不到舰名仍须拒绝。
+                excluded = tuple((col, row) for col, row, button in CARD_GRIDS.generate()
+                                 if col not in slots.get(button.area[1], ()))
+                names = FleetNameScanner(excluded_positions=excluded).scan(image)
+                if names != [name] * sum(len(cols) for cols in slots.values()):
                     reason = '候选舰名与当前查询不符'
                     previous = None
                     continue

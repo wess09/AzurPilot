@@ -36,7 +36,9 @@ def find_flagship(runner, names, minimum):
     """
     dock = FleetManagement(config=runner.config, device=runner.device)
     scanner = FavouriteScanner()
-    dock._prepare_dock(sort='total', index='cv', rarity='common')
+    dock._prepare_dock(sort='level', index='cv', rarity='common')
+    # 编队筛选默认降序，确认筛选后仅在这里切到等级升序。
+    dock.dock_sort_method_dsc_set(False)
     for name in names:
         logger.attr('全坞搜索旗舰', name)
         if not dock.dock_search_close() or DOCK_FAVOURITE.get(dock) != 'off':
