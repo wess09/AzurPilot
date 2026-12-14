@@ -312,7 +312,6 @@ class Updater(DeployConfig, RuntimeGitManager):
         # 避免宿主与运行时两套更新调度相互抢占。
         # The Android host orchestrates updates, so the runtime must not self-poll.
         if os.environ.get('AZURPILOT_ANDROID') == '1':
-            self.state = 0
             return
         if self.state in (0, "failed", "finish"):
             self.state = "checking"
@@ -395,7 +394,16 @@ class Updater(DeployConfig, RuntimeGitManager):
         git = f'"{self.git}" -c http.userAgent={self.git_user_agent()}'
         if not self.execute(f'{git} remote set-url origin {repo}', allow_failure=True):
             self.execute(f'{git} remote add origin {repo}', allow_failure=True)
-        self.execute(f'{git} fetch --depth 1 origin {branch}')
+        # A stalled mirror must release the update transaction for the next source.
+        try:
+            subprocess.run(
+                [self.git, '-c', f'http.userAgent={self.git_user_agent()}',
+                 '-c', 'http.lowSpeedLimit=1', '-c', 'http.lowSpeedTime=20',
+                 'fetch', '--depth', '1', 'origin', branch],
+                env={**os.environ, 'GIT_TERMINAL_PROMPT': '0'}, check=True, timeout=90,
+            )
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise ExecutionError(ErrorCodes.COMMAND_FAILED, 'Android Git fetch failed') from exc
         self.execute(f'{git} reset --hard FETCH_HEAD')
 
     def update(self):

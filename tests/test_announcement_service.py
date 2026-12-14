@@ -33,6 +33,14 @@ class AnnouncementServiceTest(unittest.TestCase):
             self.service.get(force=True)
             self.assertEqual(mock_get.call_count, 2)
 
+    def test_offline_reconnect_does_not_retry_until_cooldown(self):
+        with patch('module.base.api_client.ApiClient.get_announcement', side_effect=TimeoutError) as fetch:
+            self.assertIsNone(self.service.get())
+            self.assertIsNone(self.service.get())
+            fetch.assert_called_once()
+            self.service.get(force=True)
+            self.assertEqual(fetch.call_count, 2)
+
     def test_304_preserves_existing_cache(self):
         initial_data = {
             'announcementId': 'id-100',

@@ -30,7 +30,8 @@ class AnnouncementService:
         self._ttl = ttl
         self._lock = threading.Lock()
         self._cached: Optional[Dict[str, Any]] = None
-        self._last_fetch: float = 0.0
+        self._last_fetch: Optional[float] = None
+        self._fetching = False
 
     def get(self, force: bool = False) -> Optional[Dict[str, Any]]:
         """获取当前最新公告。
@@ -41,24 +42,27 @@ class AnnouncementService:
         Returns:
             Optional[Dict[str, Any]]: 公告数据字典，包含 announcementId, title, content, url 等；无公告时返回 None。
         """
-        now = time.time()
         with self._lock:
-            if not force and self._cached is not None and (now - self._last_fetch < self._ttl):
+            # A failed or empty response also needs a cooldown on reconnect.
+            if self._fetching or (not force and self._last_fetch is not None
+                                  and time.monotonic() - self._last_fetch < self._ttl):
                 return self._cached
-
+            self._fetching = True
             cached_id = self._cached.get('announcementId') if self._cached else None
-            try:
-                # ApiClient.get_announcement 支持传入 current_id 进行增量检查
-                data = ApiClient.get_announcement(timeout=5, current_id=cached_id)
-                self._last_fetch = now
+
+        data = None
+        try:
+            data = ApiClient.get_announcement(timeout=5, current_id=cached_id)
+        except Exception as exc:
+            logger.warning(f'[API] 拉取公告失败: {type(exc).__name__}')
+        finally:
+            with self._lock:
                 if data is not None:
                     self._cached = data or None
-                # 若返回 None 且之前有缓存，则保留已有缓存（如 304 Not Modified）
-            except Exception as e:
-                logger.warning(f'[API] 拉取公告失败: {e}')
-                self._last_fetch = now
-
-            return self._cached
+                self._last_fetch = time.monotonic()
+                self._fetching = False
+                result = self._cached
+        return result
 
 
 announcement_service = AnnouncementService()

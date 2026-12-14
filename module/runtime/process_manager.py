@@ -90,7 +90,8 @@ class ProcessManager:
             config_name: 配置实例名称。
         """
         self.config_name = config_name
-        self._renderable_queue: queue.Queue[ConsoleRenderable | TaskEvent | ExitEvent] = State.manager.Queue()
+        # The cross-process queue is created only when a run starts. Constructor runs under _managers_lock.
+        self._renderable_queue: queue.Queue[ConsoleRenderable | TaskEvent | ExitEvent] = queue.Queue()
         self._preview_queue = None
         self._program_queue = None
         self.program_state = None
@@ -700,15 +701,28 @@ class ProcessManager:
         Returns:
             int: 1=运行中, 2=停止, 3=异常, 4=更新中。
         """
+        return self._read_state(snapshot=False)
+
+    def display_state(self) -> int:
+        """UI reads never drain a Manager proxy. The log thread delivers final events."""
+        return self._read_state(snapshot=True)
+
+    def _read_state(self, *, snapshot: bool) -> int:
         override_state = self._get_state_override()
         if override_state is not None:
             return override_state
         # 整轮读取保持生命周期锁，避免把旧句柄退出码用于新轮事件。
         with self._get_lifecycle_lock(self.config_name):
             process = self._process
-            if self.alive:
+            if snapshot:
+                if self._is_process_alive(process):
+                    return 1
+                # A detached worker needs identity verification before being shown as running.
+                if process is None and State.process_registry and self.config_name in State.process_registry and self.alive:
+                    return 1
+            elif self.alive:
                 return 1
-            if self.run_id is not None:
+            if not snapshot and self.run_id is not None:
                 self._drain_worker_queue(self._renderable_queue, self.run_id)
             with self._runtime_lock:
                 if self.exit_result == WorkerResult.MANUAL_STOP:

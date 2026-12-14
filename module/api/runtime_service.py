@@ -125,6 +125,23 @@ class RuntimeService:
         self.configs.path(instance)
         return ProcessManager.get_manager(instance)
 
+    @staticmethod
+    def _display_state(name, manager):
+        """Keep read-only subscriptions responsive while start/stop holds the instance lock."""
+        if manager is None:
+            return 2
+        lock = ProcessManager._get_lifecycle_lock(name)
+        if not lock.acquire(blocking=False):
+            return getattr(manager, '_last_display_state', 2)
+        try:
+            if not isinstance(manager, ProcessManager):
+                return manager.state
+            state = manager.display_state()
+            manager._last_display_state = state
+            return state
+        finally:
+            lock.release()
+
     def instances(self) -> list[dict]:
         """获取所有配置实例的状态列表。
 
@@ -139,8 +156,9 @@ class RuntimeService:
             # ServerName 仅用于开服检测；自动包名的地区要等设备检测后才能确定。
             region = to_server(package) if package and package != 'auto' else None
             manager = ProcessManager._processes.get(name)
-            result.append({'name': name, 'status': STATES.get(manager.state, 'stopped') if manager else 'stopped',
-                           'currentTask': getattr(manager, 'current_task', None) if manager and manager.state == 1 else None,
+            state = self._display_state(name, manager)
+            result.append({'name': name, 'status': STATES.get(state, 'stopped'),
+                           'currentTask': getattr(manager, 'current_task', None) if state == 1 else None,
                            'serial': emulator.get('Serial', 'auto'), 'server': emulator.get('ServerName', 'cn'),
                            'region': region})
         return result
@@ -159,10 +177,11 @@ class RuntimeService:
         """
         data, revision = self.configs.read(instance)
         manager = ProcessManager._processes.get(instance)
+        state = self._display_state(instance, manager)
         tasks = []
         from module.config.time_source import now as current_time
         now = current_time().isoformat(sep=' ')
-        running = getattr(manager, 'current_task', None) if manager and manager.state == 1 else None
+        running = getattr(manager, 'current_task', None) if state == 1 else None
         for task, groups in data.items():
             # 根节点也包含实例身份等内部元数据，只有参数组字典才属于任务。
             if not isinstance(groups, dict):
@@ -183,7 +202,7 @@ class RuntimeService:
                      for name, values in data.get('Dashboard', {}).items() if 'Value' in values]
         resources.extend(monthly_statistics_resources(instance))
         return {'instance': instance, 'revision': revision,
-                'status': STATES.get(manager.state, 'stopped') if manager else 'stopped',
+                'status': STATES.get(state, 'stopped'),
                 'tasks': tasks, 'resources': resources,
                 'emulator': data.get('Alas', {}).get('Emulator', {})}
 

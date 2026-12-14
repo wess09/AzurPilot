@@ -36,6 +36,7 @@ class UpdateService:
         self.error = ''
         # Android 远端探测缓存：(key, 时间戳, (upstream, available))，避免宿主 5 秒轮询每次都打 Mirror 酱。
         self._probe_cache = None
+        self._probe_lock = threading.Lock()
 
     PROBE_TTL = 45.0
 
@@ -142,7 +143,7 @@ class UpdateService:
         upstream = self.git('rev-parse', '--verify', f'refs/remotes/origin/{self.updater.Branch}', optional=True)
         return local, upstream
 
-    def status(self) -> dict:
+    def status(self, *, local_only=False) -> dict:
         """查询当前更新状态元数据。
 
         Returns:
@@ -159,7 +160,7 @@ class UpdateService:
             is_mirrorchyan = bool(getattr(self.updater, 'MirrorChyan', False))
             busy = self.operation is not None or state not in (0, 1, 'failed', 'finish') \
                 or getattr(self.updater, '_force_update_checking', False)
-            base = {'localHead': local, 'branch': self.updater.Branch, 'ahead': 0, 'behind': 0,
+            base = {'supportsLocalStatus': True, 'localHead': local, 'branch': self.updater.Branch, 'ahead': 0, 'behind': 0,
                     'error': self.error, 'shaMismatch': False,
                     'mirrorChyanEnabled': is_mirrorchyan,
                     'mirrorChyanConfigured': bool(getattr(self.updater, 'MirrorChyanCdk', None)),
@@ -169,6 +170,10 @@ class UpdateService:
                 # Skip remote probes while busy so polling does not hammer the APIs.
                 return {**base, 'state': 'busy', 'upstreamHead': None, 'available': False,
                         'busy': True, 'canApply': False, 'canCancel': state in ('start', 'wait')}
+            if local_only:
+                # After restart the probe cache is empty. Never wait for WAN access here.
+                return {**base, 'state': 'idle', 'upstreamHead': None, 'available': None,
+                        'busy': False, 'canApply': False, 'canCancel': False}
             cache_key = (local, is_mirrorchyan, getattr(self.updater, 'Repository', None), self.updater.Branch)
             cached = self._probe_cache
             if cached and cached[0] == cache_key and time.monotonic() - cached[1] < self.PROBE_TTL:
@@ -178,22 +183,33 @@ class UpdateService:
                         'canApply': bool(available and State.restart_event is not None
                                          and State.dependency_sync_event is not None),
                         'canCancel': False}
-            upstream = None
-            available = False
-            if is_mirrorchyan:
-                # 优先问 Mirror 酱 Git Pack；接口不可用（或未配置 CDK）时退化为直接比对
-                # 远端头（部署配置已把 Repository 解析为真实镜像地址，而非 git://哨兵）。
-                verdict = 'failed'
-                try:
-                    client = self.updater.mirrorchyan_client
-                    try:
-                        verdict = client.get_status()
-                    finally:
-                        client.close()
-                except Exception:
+            # Do not queue API workers behind another connection's slow DNS / Git request.
+            if not self._probe_lock.acquire(blocking=False):
+                raise ApiError('UPDATE_BUSY', '正在查询远端版本，请稍后再试')
+            try:
+                upstream = None
+                available = False
+                if is_mirrorchyan:
+                    # 优先问 Mirror 酱 Git Pack；接口不可用（或未配置 CDK）时退化为直接比对
+                    # 远端头（部署配置已把 Repository 解析为真实镜像地址，而非 git://哨兵）。
                     verdict = 'failed'
-                if verdict in ('behind', 'uptodate'):
-                    available = verdict == 'behind'
+                    try:
+                        client = self.updater.mirrorchyan_client
+                        try:
+                            verdict = client.get_status()
+                        finally:
+                            client.close()
+                    except Exception:
+                        verdict = 'failed'
+                    if verdict in ('behind', 'uptodate'):
+                        available = verdict == 'behind'
+                    else:
+                        try:
+                            out = self.git('ls-remote', self.updater.Repository, self.updater.Branch, optional=True)
+                            upstream = out.split()[0] if out else None
+                        except ApiError:
+                            upstream = None
+                        available = bool(local and upstream and local != upstream)
                 else:
                     try:
                         out = self.git('ls-remote', self.updater.Repository, self.updater.Branch, optional=True)
@@ -201,19 +217,15 @@ class UpdateService:
                     except ApiError:
                         upstream = None
                     available = bool(local and upstream and local != upstream)
-            else:
-                try:
-                    out = self.git('ls-remote', self.updater.Repository, self.updater.Branch, optional=True)
-                    upstream = out.split()[0] if out else None
-                except ApiError:
-                    upstream = None
-                available = bool(local and upstream and local != upstream)
-            self._probe_cache = (cache_key, time.monotonic(), (upstream, available))
-            return {**base, 'state': 'idle', 'upstreamHead': upstream,
-                    'available': available, 'busy': False,
-                    'canApply': bool(available and State.restart_event is not None
-                                     and State.dependency_sync_event is not None),
-                    'canCancel': False}
+                self._probe_cache = (cache_key, time.monotonic(), (upstream, available))
+                return {**base, 'state': 'idle', 'upstreamHead': upstream,
+                        'available': available, 'busy': False,
+                        'canApply': bool(available and State.restart_event is not None
+                                         and State.dependency_sync_event is not None),
+                        'canCancel': False}
+            finally:
+                self._probe_lock.release()
+
         local, upstream = self.heads()
         ahead = behind = 0
         if local and upstream:
@@ -295,7 +307,9 @@ class UpdateService:
             ApiError: 更新器正忙 (UPDATE_BUSY)、
                 当前状态不可更新 (UPDATE_UNAVAILABLE) 或无法启动线程 (UPDATE_FAILED)。
         """
-        with self.lock:
+        if not self.lock.acquire(blocking=False):
+            raise ApiError('UPDATE_BUSY', '更新器正在处理其他操作')
+        try:
             status = self.status()
             if status['busy']:
                 raise ApiError('UPDATE_BUSY', '更新器正在处理其他操作')
@@ -307,6 +321,8 @@ class UpdateService:
             except RuntimeError as exc:
                 self.operation = None
                 raise ApiError('UPDATE_FAILED', '无法启动更新任务，请重试') from exc
+        finally:
+            self.lock.release()
         return {'accepted': True}
 
     def _run(self, operation: str):
