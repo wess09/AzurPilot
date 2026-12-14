@@ -311,13 +311,21 @@ class FleetSelectionMixin:
         for name in names:
             logger.info(f'Dock search ship name: {name}')
             for attempt in range(2):
-                if not self.dock_search_name(name):
+                if not self.dock_search_name(name, verify_input=True):
                     logger.warning(f'Dock search failed for {name!r}, attempt {attempt + 1}/2')
                     continue
-                found = scanner.scan(self.device.image, output=False)
+                from module.retire.dock import CARD_GRIDS
+                from module.retire.scanner import FleetNameScanner
+                name_scanner = FleetNameScanner()
+                names_by_area = {
+                    button.area: visible_name
+                    for (_, _, button), visible_name in zip(
+                        CARD_GRIDS.generate(), name_scanner.scan(self.device.image))
+                }
+                found = [ship for ship in scanner.scan(self.device.image, output=False)
+                         if names_by_area.get(ship.button.area) == name]
                 if found:
                     candidates.extend(found)
-                    break
                 break
             if candidates:
                 break

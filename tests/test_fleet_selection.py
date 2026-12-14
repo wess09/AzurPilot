@@ -9,6 +9,7 @@ from module.campaign.fleet_selection import FleetSelectionMixin
 from module.campaign.gems_farming import GemsFarming
 from module.campaign.run import CampaignRun
 from module.exception import ScriptError
+from module.retire.dock import CARD_GRIDS
 from module.retire.scanner import Ship
 
 
@@ -80,18 +81,37 @@ class CandidateSelectionTest(unittest.TestCase):
         self.assertEqual([], found)
         scanner.scan.assert_not_called()
         instance.dock_search_close.assert_called_once_with()
+        instance.dock_search_name.assert_called_with('博格', verify_input=True)
+
+    def test_name_search_continues_after_empty_candidate_list(self):
+        instance = runner(GemsFarming)
+        instance.dock_search_name = Mock(return_value=True)
+        instance.dock_search_close = Mock()
+        scanner = Mock()
+        first = Ship(button=SimpleNamespace(area=tuple(map(int, CARD_GRIDS[(0, 0)].area))))
+        second = Ship(button=SimpleNamespace(area=tuple(map(int, CARD_GRIDS[(0, 0)].area))))
+        scanner.scan.side_effect = [[], [second]]
+        with patch('module.retire.scanner.FleetNameScanner') as names:
+            names.return_value.scan.side_effect = [['博格'] * 14, ['兰利'] * 14]
+            found = instance.find_name_search_candidates(scanner, ['博格', '兰利'])
+        self.assertEqual([second], found)
+        self.assertEqual([call('博格', verify_input=True), call('兰利', verify_input=True)],
+                         instance.dock_search_name.call_args_list)
+        self.assertEqual(2, scanner.scan.call_count)
 
     def test_dd_name_search_does_not_evaluate_flagship_only_logic(self):
         instance = runner(GemsFarming, GemsFarming_CommonDD='name_search',
                           GemsFarming_CommonCV='name_search',
                           GemsFarming_VanguardShipNames='格里芬')
-        ship = object()
+        ship = Ship(button=SimpleNamespace(area=tuple(map(int, CARD_GRIDS[(0, 0)].area))))
         scanner = Mock()
         scanner.scan.return_value = [ship]
         instance.dock_search_name = Mock(return_value=True)
         instance.dock_search_close = Mock()
         # Regression guard: finding a DD must not consult CV/ThreeOil bookkeeping.
-        with patch('module.retire.flagship_names.three_oil', side_effect=AssertionError('旗舰专用逻辑被求值')):
+        with (patch('module.retire.scanner.FleetNameScanner') as names,
+              patch('module.retire.flagship_names.three_oil', side_effect=AssertionError('旗舰专用逻辑被求值'))):
+            names.return_value.scan.return_value = ['格里芬'] * 14
             self.assertEqual([ship], instance.find_name_search_candidates(scanner, ['格里芬']))
         scanner.scan.assert_called_once_with(instance.device.image, output=False)
         instance.dock_search_close.assert_not_called()

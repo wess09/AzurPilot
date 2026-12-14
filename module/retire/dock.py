@@ -109,14 +109,16 @@ class Dock(Equipment):
         text, = reader.cnocr.atomic_ocr_for_single_lines([field], None)
         return ''.join(text).strip() == name
 
-    def _wait_verified_search(self, name, scanner, background):
+    def _wait_verified_search(self, name, scanner, background, before, was_empty):
         """历史面板遮住首排卡片，收起后重新确认搜索框、选择栏和结果。"""
         import numpy as np
         from module.runtime.mind_recognition import top_dock_slots
+        from module.retire.scanner import FleetNameScanner
 
         previous = None
         stable = Timer(0.5)
         reason = '结果未稳定'
+        empty_cleared = not was_empty
         for image in self.loop(skip_first=False, timeout=Timer(5)):
             # 任何未核实的帧都会打断连续稳定计时。
             last, previous = previous, None
@@ -131,11 +133,25 @@ class Dock(Equipment):
                 reason = '未确认选择栏 0/1'
                 continue
             empty = self.appear(DOCK_EMPTY, offset=(20, 20))
+            if not empty:
+                empty_cleared = True
             slots = top_dock_slots(image, bottom=627)
             if bool(empty) == bool(slots):
                 reason = '空列表与卡位状态不明确'
                 continue
-            previous = (slots, scanner.scan(image))
+            hashes = scanner.scan(image)
+            if empty:
+                if not empty_cleared:
+                    reason = '空列表未观察到当前查询后的状态转换'
+                    previous = None
+                    continue
+            else:
+                names = FleetNameScanner().scan(image)
+                if not names or any(candidate != name for candidate in names):
+                    reason = '候选舰名与当前查询不符'
+                    previous = None
+                    continue
+            previous = (slots, hashes)
             if previous != last:
                 stable.reset()
             elif stable.reached():
@@ -159,6 +175,7 @@ class Dock(Equipment):
         before = self.handle_dock_cards_loading(skip_first_screenshot=skip_first_screenshot)
         if verify_input:
             background = self.device.image[DOCK_SEARCH_GAP].astype('int16')
+            was_empty = self.appear(DOCK_EMPTY, offset=(20, 20))
         opened = False
         for _ in self.loop(timeout=10):
             if self.appear(DOCK_SEARCH_ACTIVE):
@@ -196,7 +213,7 @@ class Dock(Equipment):
         search_result = current
         self.device.click(DOCK_SEARCH_DISMISS)
         if verify_input:
-            return self._wait_verified_search(name, scanner, background)
+            return self._wait_verified_search(name, scanner, background, before, was_empty)
         self.device.screenshot()
         current = scanner.scan(self.device.image)
         stable = Timer(0.5).start()

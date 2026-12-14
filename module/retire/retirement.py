@@ -158,13 +158,10 @@ class Retirement(Enhancement, QuickRetireSettingHandler):
             out: IN_RETIREMENT_CHECK
         """
         logger.info('[退役-确认] 退役确认')
-        if (self.config.GemsFarming_CommonCV == 'name_search'
-                and getattr(self, '_three_oil_selected_cv_name', None)):
-            from module.retire.flagship_names import three_oil
-            self._retirement_common_cv_target = (
-                self._three_oil_selected_cv_name if three_oil(self.config) else None)
-        else:
-            self._retirement_common_cv_target = None
+        from module.retire.flagship_names import three_oil
+        selected_name = getattr(self, '_three_oil_selected_cv_name', None)
+        self._retirement_common_cv_target = (
+            selected_name if selected_name and three_oil(self.config) else None)
         executed = False
         for button in [SHIP_CONFIRM, SHIP_CONFIRM_2, EQUIP_CONFIRM, EQUIP_CONFIRM_2, GET_ITEMS_1, SR_SSR_CONFIRM]:
             self.interval_clear(button)

@@ -110,6 +110,7 @@ class FlagshipTests(unittest.TestCase):
         with (patch('module.base.timer.time', lambda: clock),
               patch('module.campaign.flagship_search.FleetManagement', return_value=dock),
               patch('module.campaign.flagship_search.FavouriteScanner') as scanner,
+              patch('module.retire.scanner.FleetNameScanner') as names,
               patch.object(DOCK_FAVOURITE, 'get', return_value='off'),
               patch('module.runtime.mind_recognition.top_dock_slots', return_value=slots),
               patch('module.ocr.ocr.Ocr') as reader,
@@ -117,10 +118,12 @@ class FlagshipTests(unittest.TestCase):
                     return_value=(int(fault == 'selected'), 0, 1))):
             reader.return_value.cnocr.atomic_ocr_for_single_lines.return_value = [text]
             scanner.return_value.scan.return_value = [card(0, name=name, busy=fault == 'busy')]
+            names.return_value.scan.return_value = [name]
             if vanguard:
                 self.assertFalse(dock.dock_search_name(name))
             elif fault == 'empty':
-                self.assertEqual([], self.main.get_common_rarity_cv())
+                with self.assertRaises(RequestHumanTakeover):
+                    self.main.get_common_rarity_cv()
                 dock._dock_pages.assert_not_called()
             elif fault and fault != 'delayed':
                 with self.assertRaises(RequestHumanTakeover):
