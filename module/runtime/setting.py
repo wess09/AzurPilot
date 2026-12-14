@@ -195,12 +195,17 @@ class State:
         cls._restart_requested = False
         manager = multiprocessing.Manager()
         cls.manager = manager
-        # 浏览器会话可能在独立进程中运行，因此 worker 需要跨进程注册表而非会话局部对象。
-        cls.process_registry = manager.dict()
-        from module.runtime.worker_registry import claim_owner
+        # WebUI 已单进程化，worker 持久化登记由 worker_registry 负责；
+        # 这里使用进程内字典，避免频繁通过 SyncManager RPC 阻塞事件循环或被孤儿 Manager 锁死。
+        cls.process_registry = {}
+        from module.runtime.worker_registry import claim_owner, register_manager
 
         try:
             claim_owner(os.getpid())
+            manager_proc = getattr(manager, "_process", None)
+            manager_pid = getattr(manager_proc, "pid", None)
+            if isinstance(manager_pid, int) and not isinstance(manager_pid, bool):
+                register_manager(os.getpid(), manager_pid)
         except Exception as e:
             # 认领失败说明旧的登记残留无法在当前进程内自愈（例如旧所有者或其
             # worker 仍存活）。记录具体原因再清场，避免留下无主的 Manager

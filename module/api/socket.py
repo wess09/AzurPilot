@@ -364,17 +364,22 @@ class Session:
                     self.stock_changed.set()
                     result = {'topics': subscription.topics, 'instance': subscription.instance}
                 else:
-                    if self.channel is not None and request.method != 'system.ping':
-                        method = self.gateway.router.methods.get(request.method)
-                        if self.channel == 'data':
-                            wrong_channel = method is None or method.mutates or not method.data_channel
-                        else:
-                            wrong_channel = method is not None and method.data_channel
-                        if wrong_channel:
-                            raise ApiError('WRONG_CHANNEL', '请在对应的 WebSocket 通道调用此方法')
-                    async with self.workers:
-                        result = await asyncio.to_thread(self.gateway.router.dispatch, request.method, request.params,
-                                                         local=is_local_request(self.ws))
+                    if request.method == 'system.ping':
+                        result = self.gateway.router.dispatch(
+                            request.method, request.params, local=is_local_request(self.ws)
+                        )
+                    else:
+                        if self.channel is not None:
+                            method = self.gateway.router.methods.get(request.method)
+                            if self.channel == 'data':
+                                wrong_channel = method is None or method.mutates or not method.data_channel
+                            else:
+                                wrong_channel = method is not None and method.data_channel
+                            if wrong_channel:
+                                raise ApiError('WRONG_CHANNEL', '请在对应的 WebSocket 通道调用此方法')
+                        async with self.workers:
+                            result = await asyncio.to_thread(self.gateway.router.dispatch, request.method, request.params,
+                                                             local=is_local_request(self.ws))
                 reply = response(request_id, result)
             except ValidationError as exc:
                 # 错误详情不包含输入，避免密码或私有配置被回显。

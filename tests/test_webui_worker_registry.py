@@ -556,3 +556,31 @@ class TestStateWorkerOwnership(unittest.TestCase):
         self.assertIsNone(State.manager)
         self.assertIsNone(State.process_registry)
         self.assertFalse(State._init)
+
+    def test_register_and_reap_manager_process(self):
+        with tempfile.TemporaryDirectory() as directory:
+            registry_file = Path(directory) / "webui-workers.json"
+            with (
+                patch.object(worker_registry, "WORKER_REGISTRY_FILE", registry_file),
+                patch.object(worker_registry, "process_identity", return_value="python -m multiprocessing"),
+                patch.object(worker_registry, "_process_created_at", return_value=123.0),
+                patch.object(worker_registry, "process_matches", return_value=True),
+            ):
+                worker_registry.claim_owner(1000)
+                worker_registry.register_manager(1000, 2000)
+                record = worker_registry.get_manager(1000)
+                self.assertEqual(2000, record["pid"])
+                self.assertIsNone(worker_registry.get_manager(9999))
+
+            gui = _get_gui()
+            with (
+                patch.object(worker_registry, "WORKER_REGISTRY_FILE", registry_file),
+                patch.object(
+                    worker_registry,
+                    "process_matches",
+                    side_effect=lambda rec: True if rec.get("pid") == 2000 else None,
+                ),
+                patch.object(gui, "_stop_registered_worker", return_value=True) as stop_worker,
+            ):
+                self.assertTrue(gui._stop_registered_workers(1000, discard_reused=True))
+                stop_worker.assert_called_once_with(2000, "SyncManager", record)

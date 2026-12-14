@@ -1,7 +1,10 @@
 """大世界网格模块。定义 OSGridInfo 和 OSGrid 类，扩展基础网格以支持大世界特有的
 网格属性（敌人、资源、问号、盟友等）和雷达扫描检测。"""
 
+from functools import lru_cache
+
 from module.base.utils import *
+from module.base.utils import _ANDROID_RUNTIME
 from module.map_detection.grid import Grid, GridInfo, GridPredictor
 from module.map_detection.utils_assets import ASSETS
 from module.os.assets import *
@@ -156,6 +159,70 @@ class OSGridInfo(GridInfo):
         self.is_akashi = False
 
 
+@lru_cache(maxsize=16)
+def _grid_spectra(shape, frames, mirrored):
+    """按模板像素缓存频谱，资源或服务器变化时不会复用旧模板。"""
+    height, width = shape
+    spectra = []
+    for raw in frames:
+        frame = np.frombuffer(raw, dtype=np.uint8).reshape(shape)
+        mean, std = cv2.meanStdDev(frame)
+        if std.item() < 1:
+            return None
+        normalized = (frame - mean.item()) / (std.item() * np.sqrt(frame.size))
+        for variant in (normalized, normalized[:, ::-1]) if mirrored else (normalized,):
+            padded = np.zeros((60, 60), dtype=np.float32)
+            padded[:height, :width] = variant
+            spectra.append(cv2.dft(padded, nonzeroRows=height))
+    return tuple(spectra)
+
+
+def _grid_match(image, templates):
+    """同一格只做一次正向变换。对可能命中的模板仍用原始匹配确认。"""
+    spectrum = None
+    norms = {}
+    for name, template in templates.items():
+        threshold = 0.83 if name == 'Akashi' else 0.9
+        frames = template.image if template.is_gif else (template.image,)
+        shape = frames[0].shape
+        spectra = None
+        if (len(shape) == 2 and max(shape) <= 60
+                and all(f.shape == shape and f.dtype == np.uint8 for f in frames)):
+            spectra = _grid_spectra(shape, tuple(f.tobytes() for f in frames), template.is_gif)
+        if spectra:
+            if spectrum is None:
+                low, high, _, _ = cv2.minMaxLoc(image)
+                if low == high:
+                    continue
+                spectrum = cv2.dft(image.astype(np.float32))
+                sums, squares = cv2.integral2(image)
+            height, width = shape
+            rows, cols = 61 - height, 61 - width
+            if shape not in norms:
+                # 积分图得到各滑窗的去均值平方和。常量窗口没有可用相关性。
+                total = (sums[height:, width:] - sums[:-height, width:]
+                         - sums[height:, :-width] + sums[:-height, :-width])
+                energy = (squares[height:, width:] - squares[:-height, width:]
+                          - squares[height:, :-width] + squares[:-height, :-width])
+                energy -= np.square(total, dtype=np.float64) / (height * width)
+                norms[shape] = cv2.sqrt(np.maximum(energy, 0.5).astype(np.float32))
+            # 只取模板完整落在图内的位置，循环相关的回绕区不参与判定。
+            best = None
+            for pattern in spectra:
+                product = cv2.mulSpectrums(spectrum, pattern, 0, conjB=True)
+                corr = cv2.idft(product, flags=cv2.DFT_SCALE, nonzeroRows=rows)[:rows, :cols]
+                if best is None:
+                    best = corr
+                else:
+                    cv2.max(best, corr, dst=best)
+            # 为浮点误差保留余量，接近阈值的结果也交给原算法。
+            if cv2.minMaxLoc(best - norms[shape] * (threshold - 0.01))[1] < 0:
+                continue
+        if template.match(image, similarity=threshold, direct_match=True):
+            return name
+    return None
+
+
 class OSGridPredictor(GridPredictor):
     def predict(self):
         """预测大世界网格上的对象类型（敌人、资源、机关等）。"""
@@ -243,6 +310,12 @@ class OSGridPredictor(GridPredictor):
             str | None: 识别出的类型名称；若未识别出则返回 None。
         """
         image = rgb2gray(self.relative_crop((-0.5, -1, 0.5, 0), shape=(60, 60)))
+        if _ANDROID_RUNTIME:
+            name = _grid_match(image, self._os_template_enemy)
+            if name:
+                return name
+            upper = rgb2gray(self.relative_crop((-0.5, -2, 0.5, -1), shape=(60, 60)))
+            return _grid_match(upper, self._os_template_enemy_upper)
         for name, template in self._os_template_enemy.items():
             if template.match(image, similarity=0.83 if name == 'Akashi' else 0.9, direct_match=True):
                 return name

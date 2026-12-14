@@ -93,3 +93,34 @@ class ApiLifecycleTests(unittest.TestCase):
 
     def test_discord_startup_failure_keeps_webui_available(self):
         self.run_lifecycle(fail_discord_start=True)
+
+    def test_ping_bypasses_exhausted_worker_semaphore(self):
+        import asyncio
+        from module.api.socket import Gateway
+
+        with tempfile.TemporaryDirectory() as directory, ExitStack() as stack:
+            root = fixture(directory)
+            settings = SimpleNamespace(Run='', StartOcrServer=False, EnableRemoteAccess=False,
+                                       DiscordRichPresence=False)
+            stack.enter_context(patch.object(State, '_deploy_config_', settings, create=True))
+            stack.enter_context(patch.multiple(State, _init=False, _clearup=False, manager=None,
+                                               process_registry=None, _restart_requested=False))
+            stack.enter_context(patch('module.runtime.worker_registry.WORKER_REGISTRY_FILE', root / 'workers.json'))
+            stack.enter_context(patch('module.runtime.worker_registry.LEGACY_WORKER_REGISTRY_FILE', root / 'old.json'))
+            stack.enter_context(patch.object(lifecycle, 'task_handler', TaskHandler()))
+            stack.enter_context(patch.object(lifecycle.ProcessManager, 'restart_processes'))
+            stack.enter_context(patch.object(lifecycle.ProcessManager, 'running_instances', return_value=[]))
+            orig_init = Gateway.__init__
+
+            def init_with_exhausted_workers(gw, *args, **kwargs):
+                orig_init(gw, *args, **kwargs)
+                gw.workers = asyncio.Semaphore(0)
+
+            stack.enter_context(patch.object(Gateway, '__init__', init_with_exhausted_workers))
+            app = create_app(root=root, password='', mount_mcp=False)
+            with TestClient(app) as client:
+                with client.websocket_connect('/api/v1/ws') as socket:
+                    self.assertEqual('session', socket.receive_json()['topic'])
+                    socket.send_json({'v': 1, 'type': 'request', 'id': 'ping-free',
+                                      'method': 'system.ping', 'params': {}})
+                    self.assertEqual({'pong': True}, socket.receive_json()['result'])
