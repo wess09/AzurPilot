@@ -3,6 +3,7 @@ import json
 import os
 import subprocess
 import threading
+import time
 from pathlib import Path
 from threading import Thread
 
@@ -33,6 +34,10 @@ class UpdateService:
         self.lock = threading.Lock()
         self.operation = None
         self.error = ''
+        # Android 远端探测缓存：(key, 时间戳, (upstream, available))，避免宿主 5 秒轮询每次都打 Mirror 酱。
+        self._probe_cache = None
+
+    PROBE_TTL = 45.0
 
     @property
     def updater(self):
@@ -164,6 +169,15 @@ class UpdateService:
                 # Skip remote probes while busy so polling does not hammer the APIs.
                 return {**base, 'state': 'busy', 'upstreamHead': None, 'available': False,
                         'busy': True, 'canApply': False, 'canCancel': state in ('start', 'wait')}
+            cache_key = (local, is_mirrorchyan, getattr(self.updater, 'Repository', None), self.updater.Branch)
+            cached = self._probe_cache
+            if cached and cached[0] == cache_key and time.monotonic() - cached[1] < self.PROBE_TTL:
+                upstream, available = cached[2]
+                return {**base, 'state': 'idle', 'upstreamHead': upstream,
+                        'available': available, 'busy': False,
+                        'canApply': bool(available and State.restart_event is not None
+                                         and State.dependency_sync_event is not None),
+                        'canCancel': False}
             upstream = None
             available = False
             if is_mirrorchyan:
@@ -194,6 +208,7 @@ class UpdateService:
                 except ApiError:
                     upstream = None
                 available = bool(local and upstream and local != upstream)
+            self._probe_cache = (cache_key, time.monotonic(), (upstream, available))
             return {**base, 'state': 'idle', 'upstreamHead': upstream,
                     'available': available, 'busy': False,
                     'canApply': bool(available and State.restart_event is not None
