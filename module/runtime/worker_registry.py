@@ -333,12 +333,16 @@ def _read_registry(registry_file: Path) -> dict:
         logger.warning(f"worker 登记文件 {registry_file} 格式无效，按空登记处理: {exc}")
         return _empty_registry()
 
-    return {
+    parsed_registry = {
         "owner_created_at": owner_created_at,
         "owner_identity": owner_identity,
         "owner_pid": owner_pid,
         "workers": workers,
     }
+    manager_record = registry.get("manager")
+    if isinstance(manager_record, dict):
+        parsed_registry["manager"] = manager_record
+    return parsed_registry
 
 
 def _write_registry(registry: dict, registry_file: Path) -> None:
@@ -577,6 +581,37 @@ def unregister_worker(owner_pid: int, config_name: str) -> bool:
         registry["workers"].pop(config_name, None)
         _write_registry(registry, registry_file)
         return True
+
+
+def register_manager(owner_pid: int, pid: int) -> None:
+    """登记当前 WebUI 关联的 SyncManager 子进程，以便异常退出后由父进程回收。"""
+    try:
+        pid = int(pid)
+    except (TypeError, ValueError) as exc:
+        raise RuntimeError(f"无效的 Manager PID: {pid}") from exc
+
+    with _locked_registry() as registry_file:
+        registry = _read_registry(registry_file)
+        _require_current_owner(registry, owner_pid)
+        record = {
+            "created_at": _process_created_at(pid),
+            "pid": pid,
+        }
+        identity = process_identity(pid)
+        if identity is not None:
+            record["identity"] = identity
+        registry["manager"] = record
+        _write_registry(registry, registry_file)
+
+
+def get_manager(owner_pid: int) -> Optional[dict]:
+    """返回指定 WebUI 所登记的 SyncManager 子进程记录。"""
+    with _locked_registry() as registry_file:
+        registry = _read_registry(registry_file)
+        if registry["owner_pid"] != owner_pid:
+            return None
+        manager_record = registry.get("manager")
+        return deepcopy(manager_record) if isinstance(manager_record, dict) else None
 
 
 def get_workers(owner_pid: int) -> dict[str, dict]:

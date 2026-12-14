@@ -609,6 +609,21 @@ def _stop_registered_workers(
             continue
         stopped = _stop_registered_worker(pid, name, record) and stopped
 
+    try:
+        manager_record = worker_registry.get_manager(owner_pid)
+    except RuntimeError as exc:
+        logger.error(f"[GUI] 无法读取 WebUI SyncManager 登记: {exc}")
+        manager_record = None
+    if manager_record is not None:
+        try:
+            manager_pid = int(manager_record["pid"])
+            matches = worker_registry.process_matches(manager_record)
+        except (KeyError, TypeError, ValueError, RuntimeError) as exc:
+            logger.error(f"[GUI] SyncManager 登记无效: {exc}")
+            matches = None
+        if matches is True:
+            stopped = _stop_registered_worker(manager_pid, "SyncManager", manager_record) and stopped
+
     if stopped:
         try:
             worker_registry.clear_owner(owner_pid)
