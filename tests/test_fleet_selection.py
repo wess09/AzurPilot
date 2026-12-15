@@ -72,6 +72,27 @@ class CandidateSelectionTest(unittest.TestCase):
         instance = runner(GemsFarming, GemsFarming_VanguardShipNames=' 格里芬 \nZ28\n格里芬\n  ')
         self.assertEqual(['格里芬', 'Z28'], instance.get_name_search_ships('VanguardShipNames'))
 
+    def test_dd_name_search_deduplicates_exact_names_only(self):
+        value = ' z26 \nZ20\nZ26\nz20\nz26x\n格里芬\n'
+        instance = runner(GemsFarming, GemsFarming_VanguardShipNames=value, GemsFarming_FlagshipShipNames=value)
+        self.assertEqual(['Z26', 'Z20', 'z26x', '格里芬'], instance.get_name_search_ships('VanguardShipNames'))
+        self.assertEqual(['z26', 'Z20', 'Z26', 'z20', 'z26x', '格里芬'],
+                         instance.get_name_search_ships('FlagshipShipNames'))
+
+    def test_dd_name_search_verifies_and_selects_only_the_configured_ship(self):
+        for task, module in ((GemsFarming, gems_farming), (Ambush11, ambush_1_1)):
+            for configured in ('z26', 'Z26', 'z20', 'Z20'):
+                with self.subTest(task=task.__name__, configured=configured):
+                    instance = runner(task, GemsFarming_CommonDD='name_search', GemsFarming_VanguardShipNames=configured)
+                    instance.dock_search_name = Mock(return_value=True)
+                    ships = [ship(CARD_GRIDS[i, 0], level=85) for i in range(1, 4)]
+                    with (patch.object(module, 'ShipScanner', side_effect=lambda **kw: Scanner(ships, **kw)),
+                          patch('module.retire.scanner.FleetNameScanner') as names):
+                        names.return_value.scan.return_value = ['', 'Z21', configured.upper(), '']
+                        found = instance.get_common_rarity_dd()
+                    instance.dock_search_name.assert_called_once_with(configured.upper(), verify_input=True)
+                    self.assertEqual([ships[1]], found)
+
     def test_name_search_candidate_failure_never_scans_unfiltered_cards(self):
         instance = runner(GemsFarming)
         instance.dock_search_name = Mock(return_value=False)

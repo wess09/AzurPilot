@@ -30,6 +30,7 @@ from module.retire.assets import (
 from module.logger import logger
 from module.map.assets import FLEET_PREPARATION, MAP_PREPARATION, MAP_PREPARATION_HARD
 from module.retire.scanner import ShipScanner
+from module.retire.ship_name import ShipNameMatcher
 from module.ui.assets import BACK_ARROW
 from module.ui.page import page_fleet
 
@@ -303,7 +304,12 @@ class FleetSelectionMixin:
     def get_name_search_ships(self, argument):
         """Return configured ship names in order, removing blank and duplicate lines."""
         value = getattr(self.config, f'GemsFarming_{argument}', '') or ''
-        return list(dict.fromkeys(line.strip() for line in value.splitlines() if line.strip()))
+        names = [line.strip() for line in value.splitlines() if line.strip()]
+        if argument == 'VanguardShipNames':
+            # 搜索输入和候选复核都使用本服标准舰名；未知名保留原文。
+            matcher = ShipNameMatcher(self.config.SERVER)
+            names = [matcher.exact(name) or name for name in names]
+        return list(dict.fromkeys(names))
 
     def find_name_search_candidates(self, scanner, names):
         """Search only the configured favourite ship names; never fall back to unfiltered cards."""
