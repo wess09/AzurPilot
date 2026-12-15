@@ -338,6 +338,8 @@ class Session:
             if method == 'instances.list':
                 return await asyncio.get_running_loop().run_in_executor(
                     self.gateway.instances_executor, copy_context().run, dispatch)
+            if method == 'announcement.get':
+                return await asyncio.to_thread(dispatch)
             async with self.workers:
                 return await asyncio.to_thread(dispatch)
         finally:

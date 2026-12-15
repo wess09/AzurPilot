@@ -90,6 +90,43 @@ class CloudApiEndpointsTest(unittest.TestCase):
         self.assertIsNone(result)
         self.assertTrue(error)
 
+    def test_get_announcement_returns_none_within_hard_timeout_when_dns_stalls(self):
+        import threading
+        import time
+
+        release = threading.Event()
+
+        def stalled_get(*args, **kwargs):
+            release.wait(timeout=2.0)
+            raise RuntimeError('should not reach')
+
+        start = time.monotonic()
+        with patch('module.base.api_client.http.get', side_effect=stalled_get):
+            result = ApiClient.get_announcement(timeout=0.05)
+        elapsed = time.monotonic() - start
+        release.set()
+        self.assertIsNone(result)
+        self.assertLess(elapsed, 2.5)
+
+    def test_announcement_service_returns_fallback_when_fetch_stalls(self):
+        import threading
+        import time
+
+        release = threading.Event()
+
+        def stalled_announcement(*args, **kwargs):
+            release.wait(timeout=2.0)
+            return {'announcementId': 'late', 'title': 'late', 'content': 'body', 'url': ''}
+
+        service = AnnouncementService(fetch_wait_timeout=0.05)
+        start = time.monotonic()
+        with patch('module.api.announcement_service.ApiClient.get_announcement', side_effect=stalled_announcement):
+            result = service.get(force=True)
+        elapsed = time.monotonic() - start
+        release.set()
+        self.assertIsNone(result)
+        self.assertLess(elapsed, 0.5)
+
 
 if __name__ == '__main__':
     unittest.main()
