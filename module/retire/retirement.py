@@ -158,6 +158,10 @@ class Retirement(Enhancement, QuickRetireSettingHandler):
             out: IN_RETIREMENT_CHECK
         """
         logger.info('[退役-确认] 退役确认')
+        from module.retire.flagship_names import three_oil
+        selected_name = getattr(self, '_three_oil_selected_cv_name', None)
+        self._retirement_common_cv_target = (
+            selected_name if selected_name and three_oil(self.config) else None)
         executed = False
         for button in [SHIP_CONFIRM, SHIP_CONFIRM_2, EQUIP_CONFIRM, EQUIP_CONFIRM_2, GET_ITEMS_1, SR_SSR_CONFIRM]:
             self.interval_clear(button)
@@ -748,8 +752,18 @@ class Retirement(Enhancement, QuickRetireSettingHandler):
             Button | None: 匹配到的航母按钮，未找到返回 None。
         """
         preset = self.config.GemsFarming_CommonCV
-        if preset in ['custom', 'any', 'eagle']:
-            filter_string = self.config.GemsFarming_CommonCVFilter if preset == 'custom' else self.config.COMMON_CV_FILTER
+        if getattr(self, '_retirement_common_cv_target', None):
+            from module.retire.flagship_names import CV_NAMES
+            filter_string = next(key for key, name in CV_NAMES.items()
+                                 if name == self._retirement_common_cv_target)
+            preset = 'custom'
+        elif preset == 'name_search':
+            from module.retire.flagship_names import CV_NAMES, flagship_names
+            by_name = {name: key for key, name in CV_NAMES.items()}
+            filter_string = ' > '.join(by_name[name] for name in flagship_names(self.config))
+        if preset in ['custom', 'any', 'eagle', 'name_search']:
+            if preset != 'name_search' and not getattr(self, '_retirement_common_cv_target', None):
+                filter_string = self.config.GemsFarming_CommonCVFilter if preset == 'custom' else self.config.COMMON_CV_FILTER
             common_cv = self.get_common_ship_filter(filter_string, ship_type='cv', output=False)
             if self.config.GemsFarming_CommonCV == 'eagle' and 'hermes' in common_cv:
                 common_cv.remove('hermes')
@@ -839,6 +853,8 @@ class Retirement(Enhancement, QuickRetireSettingHandler):
         在退役确认界面中保留一艘普通航母，将其从退役列表中移除。
 
         通过滚动查找并选中一艘普通航母，避免 GemsFarming 全部退役。
+        退役页没有逐卡选中状态或稳定实例 ID；即使目标名已限定，也只保留一艘，
+        不尝试在卡位变化后推断同名卡片身份。
         """
         logger.info('保留一艘通用航母')
         button = self.retirement_get_common_rarity_cv()

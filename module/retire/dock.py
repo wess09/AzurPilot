@@ -9,7 +9,7 @@
 
 import module.config.server as server
 
-from module.base.button import ButtonGrid, get_color, color_similar
+from module.base.button import Button, ButtonGrid, get_color, color_similar
 from module.base.decorator import Config, cached_property
 from module.base.timer import Timer
 from module.combat.assets import GET_ITEMS_1
@@ -46,6 +46,11 @@ EMOTION_GREEN = (148, 232, 104)
 DOCK_SCROLL = Scroll(DOCK_SCROLL, color=(247, 211, 66), name='DOCK_SCROLL')
 
 OCR_DOCK_SELECTED = DigitCounter(DOCK_SELECTED, threshold=64, name='OCR_DOCK_SELECTED')
+DOCK_SEARCH_INPUT = Button(area=(706, 8, 971, 44), color=(), button=(706, 8, 971, 44), name='DOCK_SEARCH_INPUT')
+# 输入框下沿与首排之间的空白，用搜索前的同一区域作基准，历史面板会覆盖这里。
+DOCK_SEARCH_GAP = (slice(56, 71), slice(900, 950))
+# 搜索历史覆盖输入框下方，点容量栏下方、首排卡片上方的空白处。
+DOCK_SEARCH_DISMISS = Button(area=(520, 57, 535, 65), color=(), button=(520, 57, 535, 65), name='DOCK_SEARCH_DISMISS')
 
 
 class Dock(Equipment):
@@ -91,6 +96,161 @@ class Dock(Equipment):
                 break
             if old_result == new_result:
                 break
+        return new_result
+
+    def dock_search_matches(self, name):
+        """核对搜索框原文。只有同名船或空列表时，输入前后卡片哈希可以相同。"""
+        from module.ocr.ocr import Ocr
+
+        if not self.appear(DOCK_CHECK, offset=(20, 20)) or not self.appear(DOCK_SEARCH_ACTIVE):
+            return False
+        field = self.image_crop(DOCK_SEARCH_INPUT, copy=False)
+        reader = Ocr(DOCK_SEARCH_INPUT, lang='ppocr_v6')
+        text, = reader.cnocr.atomic_ocr_for_single_lines([field], None)
+        return ''.join(text).strip() == name
+
+    def _wait_verified_search(self, name, scanner, background, before, was_empty):
+        """历史面板遮住首排卡片，收起后重新确认搜索框、选择栏和结果。"""
+        import numpy as np
+        from module.runtime.mind_recognition import top_dock_slots
+        from module.retire.scanner import FleetNameScanner
+
+        previous = None
+        stable = Timer(0.5)
+        reason = '结果未稳定'
+        empty_cleared = not was_empty
+        for image in self.loop(skip_first=False, timeout=Timer(5)):
+            # 任何未核实的帧都会打断连续稳定计时。
+            last, previous = previous, None
+            if np.mean(np.abs(image[DOCK_SEARCH_GAP] - background)) > 2:
+                reason = '搜索历史仍遮挡'
+                continue
+            if not self.dock_search_matches(name):
+                reason = '搜索框或舰名不符'
+                continue
+            selected, _, total = OCR_DOCK_SELECTED.ocr(image)
+            if (selected, total) != (0, 1):
+                reason = '未确认选择栏 0/1'
+                continue
+            empty = self.appear(DOCK_EMPTY, offset=(20, 20))
+            if not empty:
+                empty_cleared = True
+            slots = top_dock_slots(image, bottom=627)
+            if bool(empty) == bool(slots):
+                reason = '空列表与卡位状态不明确'
+                continue
+            hashes = scanner.scan(image)
+            if empty:
+                if not empty_cleared:
+                    reason = '空列表未观察到当前查询后的状态转换'
+                    previous = None
+                    continue
+            else:
+                # slots 按卡片顶端的像素行定位；仅排除空位，有船但读不到舰名仍须拒绝。
+                excluded = tuple((col, row) for col, row, button in CARD_GRIDS.generate()
+                                 if col not in slots.get(button.area[1], ()))
+                names = FleetNameScanner(excluded_positions=excluded).scan(image)
+                if names != [name] * sum(len(cols) for cols in slots.values()):
+                    reason = '候选舰名与当前查询不符'
+                    previous = None
+                    continue
+            previous = (slots, hashes)
+            if previous != last:
+                stable.reset()
+            elif stable.reached():
+                return True
+            reason = '结果未稳定'
+        logger.warning(f'未能核实搜索结果 {name!r}：{reason}')
+        return False
+
+    def dock_search_name(self, name, skip_first_screenshot=True, *, verify_input=False):
+        """始终核对换船栏，显式核实输入文字时允许卡片不变。
+
+        Pages:
+            in: page_dock
+            out: page_dock
+        """
+        from module.retire.scanner import HashGenerator
+
+        if not name or not name.strip():
+            return False
+        scanner = HashGenerator()
+        before = self.handle_dock_cards_loading(skip_first_screenshot=skip_first_screenshot)
+        if verify_input:
+            background = self.device.image[DOCK_SEARCH_GAP].astype('int16')
+            was_empty = self.appear(DOCK_EMPTY, offset=(20, 20))
+        opened = False
+        for _ in self.loop(timeout=10):
+            if self.appear(DOCK_SEARCH_ACTIVE):
+                opened = True
+                break
+            if self.appear_then_click(DOCK_SEARCH_CLOSED, interval=2):
+                continue
+        if not opened:
+            logger.warning('Unable to open dock search input')
+            return False
+        try:
+            self.device.input_text_fastinput_ime(name.strip(), DOCK_SEARCH_INPUT)
+        except (EnvironmentError, OSError) as exc:
+            logger.warning(f'Dock search input failed: {exc}')
+            return False
+
+        changed = False
+        current = before
+        stable = Timer(0.5).start()
+        timeout = Timer(8).start()
+        while not timeout.reached():
+            self.device.screenshot()
+            updated = scanner.scan(self.device.image)
+            if updated != current:
+                current = updated
+                stable.reset()
+            elif (current != before or verify_input) and stable.reached():
+                changed = True
+                break
+        if not changed:
+            logger.warning(f'Dock search result unchanged after input: {name!r}')
+            return False
+
+        # Tap only the safe strip between the search field and first card row.
+        search_result = current
+        self.device.click(DOCK_SEARCH_DISMISS)
+        if verify_input:
+            return self._wait_verified_search(name, scanner, background, before, was_empty)
+        self.device.screenshot()
+        current = scanner.scan(self.device.image)
+        stable = Timer(0.5).start()
+        timeout = Timer(5).start()
+        while not timeout.reached():
+            self.device.screenshot()
+            updated = scanner.scan(self.device.image)
+            if updated != current:
+                current = updated
+                stable.reset()
+            elif stable.reached():
+                break
+        else:
+            return False
+        if current != search_result:
+            logger.warning('Dock search results changed while dismissing the keyboard')
+            return False
+        selected, _, total = OCR_DOCK_SELECTED.ocr(self.device.image)
+        if selected != 0 or total != 1:
+            logger.warning('Dock search dismiss did not restore the 0/1 selection bar')
+            return False
+        return True
+
+    def dock_search_close(self, selected=False):
+        """Close dock search without tapping cards and verify an existing selection survives."""
+        for _ in self.loop(timeout=10):
+            if self.appear(DOCK_SEARCH_CLOSED):
+                if selected:
+                    current, _, total = OCR_DOCK_SELECTED.ocr(self.device.image)
+                    return current == 1 and total == 1
+                return True
+            if self.appear_then_click(DOCK_SEARCH_ACTIVE, interval=2):
+                continue
+        return False
 
     def dock_favourite_set(self, enable=False, wait_loading=True):
         """设置船坞是否仅筛选喜爱舰船。

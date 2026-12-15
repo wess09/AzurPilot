@@ -2749,8 +2749,13 @@
           "langley",
           "bogue",
           "ranger",
-          "hermes"
+          "hermes",
+          "name_search"
         ]
+      },
+      "FlagshipShipNames": {
+        "type": "textarea",
+        "value": ""
       },
       "CommonCVFilter": {
         "type": "textarea",
@@ -2775,8 +2780,13 @@
           "aulick_or_foote",
           "cassin_or_downes",
           "z20_or_z21",
-          "DDG"
+          "DDG",
+          "name_search"
         ]
+      },
+      "VanguardShipNames": {
+        "type": "textarea",
+        "value": ""
       },
       "CommonDDFilter": {
         "type": "textarea",
@@ -3371,8 +3381,13 @@
           "langley",
           "bogue",
           "ranger",
-          "hermes"
+          "hermes",
+          "name_search"
         ]
+      },
+      "FlagshipShipNames": {
+        "type": "textarea",
+        "value": ""
       },
       "CommonCVFilter": {
         "type": "textarea",
@@ -3397,8 +3412,13 @@
           "aulick_or_foote",
           "cassin_or_downes",
           "z20_or_z21",
-          "DDG"
+          "DDG",
+          "name_search"
         ]
+      },
+      "VanguardShipNames": {
+        "type": "textarea",
+        "value": ""
       },
       "CommonDDFilter": {
         "type": "textarea",
@@ -3994,8 +4014,13 @@
           "langley",
           "bogue",
           "ranger",
-          "hermes"
+          "hermes",
+          "name_search"
         ]
+      },
+      "FlagshipShipNames": {
+        "type": "textarea",
+        "value": ""
       },
       "CommonCVFilter": {
         "type": "textarea",
@@ -4020,8 +4045,13 @@
           "aulick_or_foote",
           "cassin_or_downes",
           "z20_or_z21",
-          "DDG"
+          "DDG",
+          "name_search"
         ]
+      },
+      "VanguardShipNames": {
+        "type": "textarea",
+        "value": ""
       },
       "CommonDDFilter": {
         "type": "textarea",

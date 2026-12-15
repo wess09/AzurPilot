@@ -9,6 +9,7 @@ from module.campaign.fleet_selection import FleetSelectionMixin
 from module.campaign.gems_farming import GemsFarming
 from module.campaign.run import CampaignRun
 from module.exception import ScriptError
+from module.retire.dock import CARD_GRIDS
 from module.retire.scanner import Ship
 
 
@@ -67,6 +68,91 @@ def ship(name, level=1, emotion=100, fleet=0):
 
 
 class CandidateSelectionTest(unittest.TestCase):
+    def test_name_search_list_strips_lines_and_preserves_order(self):
+        instance = runner(GemsFarming, GemsFarming_VanguardShipNames=' 格里芬 \nZ28\n格里芬\n  ')
+        self.assertEqual(['格里芬', 'Z28'], instance.get_name_search_ships('VanguardShipNames'))
+
+    def test_dd_name_search_deduplicates_exact_names_only(self):
+        value = ' z26 \nZ20\nZ26\nz20\nz26x\n格里芬\n'
+        instance = runner(GemsFarming, GemsFarming_VanguardShipNames=value, GemsFarming_FlagshipShipNames=value)
+        self.assertEqual(['Z26', 'Z20', 'z26x', '格里芬'], instance.get_name_search_ships('VanguardShipNames'))
+        self.assertEqual(['z26', 'Z20', 'Z26', 'z20', 'z26x', '格里芬'],
+                         instance.get_name_search_ships('FlagshipShipNames'))
+
+    def test_dd_name_search_verifies_and_selects_only_the_configured_ship(self):
+        for task, module in ((GemsFarming, gems_farming), (Ambush11, ambush_1_1)):
+            for configured in ('z26', 'Z26', 'z20', 'Z20'):
+                with self.subTest(task=task.__name__, configured=configured):
+                    instance = runner(task, GemsFarming_CommonDD='name_search', GemsFarming_VanguardShipNames=configured)
+                    instance.dock_search_name = Mock(return_value=True)
+                    ships = [ship(CARD_GRIDS[i, 0], level=85) for i in range(1, 4)]
+                    with (patch.object(module, 'ShipScanner', side_effect=lambda **kw: Scanner(ships, **kw)),
+                          patch('module.retire.scanner.FleetNameScanner') as names):
+                        names.return_value.scan.return_value = ['', 'Z21', configured.upper(), '']
+                        found = instance.get_common_rarity_dd()
+                    instance.dock_search_name.assert_called_once_with(configured.upper(), verify_input=True)
+                    self.assertEqual([ships[1]], found)
+
+    def test_name_search_candidate_failure_never_scans_unfiltered_cards(self):
+        instance = runner(GemsFarming)
+        instance.dock_search_name = Mock(return_value=False)
+        instance.dock_search_close = Mock()
+        scanner = Mock()
+        found = instance.find_name_search_candidates(scanner, ['博格'])
+        self.assertEqual([], found)
+        scanner.scan.assert_not_called()
+        instance.dock_search_close.assert_called_once_with()
+        instance.dock_search_name.assert_called_with('博格', verify_input=True)
+
+    def test_name_search_continues_after_empty_candidate_list(self):
+        instance = runner(GemsFarming)
+        instance.dock_search_name = Mock(return_value=True)
+        instance.dock_search_close = Mock()
+        scanner = Mock()
+        first = Ship(button=SimpleNamespace(area=tuple(map(int, CARD_GRIDS[(0, 0)].area))))
+        second = Ship(button=SimpleNamespace(area=tuple(map(int, CARD_GRIDS[(0, 0)].area))))
+        scanner.scan.side_effect = [[], [second]]
+        with patch('module.retire.scanner.FleetNameScanner') as names:
+            names.return_value.scan.side_effect = [['博格'] * 14, ['兰利'] * 14]
+            found = instance.find_name_search_candidates(scanner, ['博格', '兰利'])
+        self.assertEqual([second], found)
+        self.assertEqual([call('博格', verify_input=True), call('兰利', verify_input=True)],
+                         instance.dock_search_name.call_args_list)
+        self.assertEqual(2, scanner.scan.call_count)
+
+    def test_dd_name_search_does_not_evaluate_flagship_only_logic(self):
+        instance = runner(GemsFarming, GemsFarming_CommonDD='name_search',
+                          GemsFarming_CommonCV='name_search',
+                          GemsFarming_VanguardShipNames='格里芬')
+        ship = Ship(button=SimpleNamespace(area=tuple(map(int, CARD_GRIDS[(0, 0)].area))))
+        scanner = Mock()
+        scanner.scan.return_value = [ship]
+        instance.dock_search_name = Mock(return_value=True)
+        instance.dock_search_close = Mock()
+        # Regression guard: finding a DD must not consult CV/ThreeOil bookkeeping.
+        with (patch('module.retire.scanner.FleetNameScanner') as names,
+              patch('module.retire.flagship_names.three_oil', side_effect=AssertionError('旗舰专用逻辑被求值'))):
+            names.return_value.scan.return_value = ['格里芬'] * 14
+            self.assertEqual([ship], instance.find_name_search_candidates(scanner, ['格里芬']))
+        scanner.scan.assert_called_once_with(instance.device.image, output=False)
+        instance.dock_search_close.assert_not_called()
+
+    def test_flagship_name_search_uses_favourites_and_configured_names(self):
+        instance = runner(GemsFarming, GemsFarming_CommonCV='name_search',
+                          GemsFarming_FlagshipShipNames='博格',
+                          GemsFarming_AllowHighFlagshipLevel=False)
+        ship = object()
+        with patch.object(fleet_selection, 'ShipScanner', return_value=Mock()) as scanner:
+            instance.find_name_search_candidates = Mock(return_value=[ship])
+            found = instance.get_common_rarity_cv()
+        self.assertEqual([ship], found)
+        instance.dock_favourite_set.assert_called_once_with(True, wait_loading=False)
+        self.assertEqual('cv', instance.dock_filter_set.call_args.kwargs['index'])
+        self.assertEqual('all', instance.dock_filter_set.call_args.kwargs['rarity'])
+        instance.find_name_search_candidates.assert_called_once()
+        self.assertEqual(['博格'], instance.find_name_search_candidates.call_args.args[1])
+        self.assertEqual((1, 125), scanner.call_args.kwargs['level'])
+
     def test_backline_orders_emotion_then_level_then_filter_priority(self):
         ships = [ship('unknown'), ship('bogue-low-emotion', emotion=99),
                  ship('langley', level=10), ship('bogue-high-level', level=11),
