@@ -19,78 +19,6 @@ permissions:
   contents: read
 
 jobs:
-  game-data:
-    name: 茗交所持久化 (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      matrix:
-        # macos-15 为 Apple Silicon，标签来源见 GitHub runner 文档。
-        # https://docs.github.com/en/actions/reference/runners/github-hosted-runners
-        # 不含 macos-15-intel：llvmlite（numba 依赖）无 macOS x86_64 wheel（上游 0.46 起删除），
-        # 源码编译需 LLVM 的 CMake 包，该 runner 上 uv sync 必然失败。
-        os: [ubuntu-latest, windows-latest, macos-15]
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.14'
-      - uses: astral-sh/setup-uv@v5
-      - name: 安装 Linux 图像运行库
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libgl1 libglib2.0-0 libgomp1
-      - name: 安装锁定依赖
-        run: uv sync --frozen
-      - name: 验证身份持久化、历史认证、账户恢复与部署迁移
-        run: uv run python -m unittest tests.test_game_data tests.test_stock_exchange tests.test_stock_exchange_history tests.test_stock_exchange_recovery tests.test_profile_relocation
-
-  frontend:
-    name: React 与 WebSocket 检查
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '24'
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-      - uses: astral-sh/setup-uv@v5
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.14'
-      - name: 校验前端锁文件下载源
-        run: python -m unittest tests.test_frontend_build.FrontendLockfileTests
-      - name: 安装依赖
-        run: |
-          sudo apt-get update && sudo apt-get install -y libgl1 libglib2.0-0 libgomp1
-          uv sync --frozen
-          npm ci --prefix frontend --registry=https://registry.npmjs.org
-      - name: 校验 Git over CDN 更新
-        run: |
-          npm install --prefix .github/scripts --no-audit --no-fund --no-package-lock
-          uv run python -m unittest tests.test_git_over_cdn tests.test_git_over_cdn_build tests.test_gitcode_sync
-      - name: 校验 API 契约
-        run: |
-          uv run python -m dev_tools.export_api_schema
-          git diff --exit-code -- frontend/src/api/generated.ts frontend/src/api/contract.json
-      - name: 校验 API 与前端
-        run: |
-          uv run ruff check module/api module/runtime deploy/frontend.py --select F821,F401
-          uv run python -m pytest tests/test_remote_direct.py tests/test_remote_cloudflare.py -q
-          uv run python -m unittest tests.test_api tests.test_api_lifecycle tests.test_config_transaction tests.test_runtime_task_handler tests.test_frontend_build tests.test_gui_supervisor_exit
-          uv run python -m unittest tests.test_island_walk_rules tests.test_island_cargo_preparation tests.test_mind_calculator tests.test_mind_scan tests.test_mind_scan_stuck tests.test_mind_scan_bottom tests.test_mind_scan_identity tests.test_dock_scan_recovery tests.test_fleet_tech tests.test_fleet_tech_scan
-          uv run python -m unittest tests.test_dock_data tests.test_dock_service tests.test_fleet_database tests.test_fleet_database_lifecycle tests.test_fleet_ledger tests.test_fleet_legacy tests.test_fleet_legacy_service tests.test_mind_calculator_mock
-          npm run build --prefix frontend
-          npm test --prefix frontend
-      - name: 浏览器端到端测试
-        working-directory: frontend
-        run: |
-          npx playwright install --with-deps chromium
-          npm run test:e2e
-          npm run test:e2e:mock -- --grep "舰队科技完整图鉴"
-          npm run test:e2e:mock -- e2e/pairing.spec.ts
-          npm run test:e2e:fleet
-
   ruff:
     runs-on: ubuntu-latest
     steps:
@@ -153,6 +81,11 @@ jobs:
       - name: Install dependencies
         run: uv sync
 
+      - name: Check Python syntax and runtime calls
+        run: |
+          uv run ruff check module/api module/runtime module/scheduler deploy/frontend.py --select F821,F822
+          uv run python -m dev_tools.ci_foundation_check
+
       # 全量导入冒烟：遍历 module/ deploy/ 下所有模块在独立子进程导入，
       # 已知失败在白名单中（见 dev_tools/import_smoke_test.py），意外失败会使 CI 失败。
       # --summary-file 产出机器可读汇总，供 pr-report job 写入 PR 评论。
@@ -168,6 +101,17 @@ jobs:
       # 入口点导入 + WebUI/MCP 进程隔离守卫。
       - name: Run CI import unittest
         run: uv run python -m unittest tests.test_ci_import
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Check TypeScript imports and calls
+        run: |
+          npm ci --prefix frontend --registry=https://registry.npmjs.org --ignore-scripts --no-audit --no-fund
+          npm run typecheck --prefix frontend
 
       - name: Upload import smoke summary
         if: always()

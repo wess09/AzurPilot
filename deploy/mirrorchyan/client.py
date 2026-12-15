@@ -155,7 +155,7 @@ class MirrorChyanClient:
             self.logger.warning(f'Failed to compute HEAD version name: {e}')
             return ''
 
-    def request_latest(self, current_version: str = '') -> Optional[dict[str, Any]]:
+    def request_latest(self, current_version: str = '', *, check_only: bool = False) -> Optional[dict[str, Any]]:
         """请求 Mirror 酱 /latest 接口，失败时返回 None（绝不当作已是最新）。"""
         self.last_error = ''
         url = f'{self.api_base}/resources/{self.rid}/latest'
@@ -165,7 +165,9 @@ class MirrorChyanClient:
         }
         if current_version:
             params['current_version'] = current_version
-        if self.cdk:
+        if check_only:
+            params['cdk'] = ''
+        elif self.cdk:
             params['cdk'] = self.cdk
 
         self.logger.info(
@@ -173,7 +175,11 @@ class MirrorChyanClient:
             f'current_version={current_version or "<full>"}'
         )
         try:
-            resp = self.session.get(url, params=params, timeout=15)
+            if check_only:
+                with self._create_session(max_retries=0) as session:
+                    resp = session.get(url, params=params, timeout=15, allow_redirects=False)
+            else:
+                resp = self.session.get(url, params=params, timeout=15)
         except Exception as e:
             self.last_error = f'Mirror 酱网络请求失败: {type(e).__name__}'
             self.logger.error(self.last_error)

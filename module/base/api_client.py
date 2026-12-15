@@ -3,8 +3,9 @@
 负责与 API 服务器进行 HTTP 交互，包括 CL1 数据提交和公告获取，
 默认统一使用 api.azurpilot.com，保留既有的主备端点请求流程。
 """
-from typing import Any, Dict, List, Tuple, Optional
+from typing import Any, Callable, Dict, List, Tuple, Optional
 from datetime import datetime, timezone
+import threading
 import uuid
 
 from module.base import http
@@ -93,30 +94,33 @@ class ApiClient:
         endpoints = cls._get_endpoints(path)
         last_error = None
         last_status = 0
+        hard_timeout = max(float(timeout or 0), 0.1) + 2.0
+
+        def _send(endpoint: str):
+            if method == 'GET':
+                return http.get(
+                    endpoint,
+                    params=params,
+                    timeout=timeout,
+                    headers={'User-Agent': http.USER_AGENT}
+                )
+            return http.post(
+                endpoint,
+                json=json_data,
+                timeout=timeout,
+                headers={
+                    'Content-Type': 'application/json',
+                    'User-Agent': http.USER_AGENT,
+                    'X-AzurPilot-ID': str((json_data or {}).get('device_id', '')),
+                }
+            )
         
         for i, endpoint in enumerate(endpoints):
             try:
                 domain_type = "主域名" if i == 0 else "备用域名"
                 logger.debug(f'[基础-API] 尝试使用{domain_type}: {endpoint}')
                 
-                if method == 'GET':
-                    response = http.get(
-                        endpoint,
-                        params=params,
-                        timeout=timeout,
-                        headers={'User-Agent': http.USER_AGENT}
-                    )
-                else:
-                    response = http.post(
-                        endpoint,
-                        json=json_data,
-                        timeout=timeout,
-                        headers={
-                            'Content-Type': 'application/json',
-                            'User-Agent': http.USER_AGENT,
-                            'X-AzurPilot-ID': str((json_data or {}).get('device_id', '')),
-                        }
-                    )
+                response = cls._run_with_hard_timeout(lambda ep=endpoint: _send(ep), hard_timeout)
                 
                 if response.status_code in success_codes:
                     if i > 0:
@@ -140,6 +144,27 @@ class ApiClient:
                 last_error = str(e)
         
         return False, last_status, last_error or 'Unknown error'
+
+    @staticmethod
+    def _run_with_hard_timeout(action: Callable[[], Any], hard_timeout: float) -> Any:
+        """在守护线程中执行请求并强制施加墙钟超时，避免阻塞 DNS 解析（如 glibc getaddrinfo）拖垮调用方。"""
+        done = threading.Event()
+        outcome: Dict[str, Any] = {}
+
+        def _worker() -> None:
+            try:
+                outcome['value'] = action()
+            except BaseException as exc:
+                outcome['error'] = exc
+            finally:
+                done.set()
+
+        threading.Thread(target=_worker, name='AzurPilot-API-Request', daemon=True).start()
+        if not done.wait(timeout=hard_timeout):
+            raise http.exceptions.Timeout(f'Hard timeout after {hard_timeout:.1f}s')
+        if 'error' in outcome:
+            raise outcome['error']
+        return outcome.get('value')
     
     @staticmethod
     def _submit_cl1_data(data: Dict[str, Any], timeout: int):

@@ -547,6 +547,125 @@ class SocketApiTests(unittest.TestCase):
             self.assertEqual(result['error']['code'], 'INVALID_REQUEST')
             self.assertIn('1 MiB', result['error']['message'])
 
+    def test_second_socket_during_slow_update_with_one_worker_left(self):
+        gateway = self.app.state.gateway
+        entered, release, expired = threading.Event(), threading.Event(), threading.Event()
+
+        def slow_status(**kwargs):
+            entered.set()
+            if not release.wait(4):
+                expired.set()
+            return {'busy': False}
+
+        with self.client, patch('module.api.update_service.update_service.status', side_effect=slow_status), \
+                self.client.websocket_connect('/api/v1/ws') as first, \
+                self.client.websocket_connect('/api/v1/ws') as second:
+            self.login(first)
+            self.login(second)
+            # Model seven other busy workers on the same gateway.
+            gateway.workers = asyncio.Semaphore(1)
+            first.send_json({'v': 1, 'type': 'request', 'id': 'slow', 'method': 'updater.status', 'params': {}})
+            try:
+                self.assertTrue(entered.wait(2))
+                self.assertEqual('testpilot', self.call(second, 'instances.list')['result'][0]['name'])
+                self.assertTrue(self.call(second, 'system.ping')['result']['pong'])
+                self.assertFalse(expired.is_set(), 'second socket waited for remote probe')
+            finally:
+                release.set()
+            self.assertEqual('slow', first.receive_json()['id'])
+
+    def test_instance_list_under_worker_saturation(self):
+        gateway = self.app.state.gateway
+        with self.client, self.client.websocket_connect('/api/v1/ws') as ws:
+            self.login(ws)
+            gateway.workers = asyncio.Semaphore(0)
+            # Prevent a regression from hanging the suite indefinitely.
+            async def fallback():
+                await asyncio.sleep(3)
+                gateway.workers.release()
+
+            guard = self.client.portal.start_task_soon(fallback)
+            try:
+                self.assertTrue(self.call(ws, 'instances.list')['ok'])
+                self.assertFalse(guard.done())
+            finally:
+                guard.cancel()
+
+    def test_instance_snapshot_never_drains_manager_queue(self):
+        from module.runtime.setting import State
+        from module.runtime.process_manager import ProcessManager
+        from module.runtime.worker_events import WorkerResult
+
+        with patch.object(State, 'manager', Mock()):
+            manager = ProcessManager('testpilot')
+        manager.run_id = 'finished'
+        manager.exit_result = WorkerResult.MANUAL_STOP
+        manager._renderable_queue = Mock()
+        manager._renderable_queue.get_nowait.side_effect = AssertionError('unexpected IPC')
+        with patch.dict(ProcessManager._processes, {'testpilot': manager}), \
+                patch.object(manager, '_registered_pid', return_value=(None, True)), \
+                self.client.websocket_connect('/api/v1/ws') as ws:
+            self.login(ws)
+            reply = self.call(ws, 'instances.list')
+            self.assertTrue(reply['ok'], reply)
+            self.assertEqual('stopped', reply['result'][0]['status'])
+            manager._renderable_queue.get_nowait.assert_not_called()
+
+    def test_stalled_announcement_without_updates(self):
+        from module.api.announcement_service import AnnouncementService
+
+        entered, release, expired = threading.Event(), threading.Event(), threading.Event()
+
+        def slow_notice(**kwargs):
+            entered.set()
+            if not release.wait(3):
+                expired.set()
+            return {'announcementId': '1'}
+
+        with self.client, patch('module.api.announcement_service.announcement_service', AnnouncementService()), \
+                patch('module.base.api_client.ApiClient.get_announcement', side_effect=slow_notice) as fetch, \
+                self.client.websocket_connect('/api/v1/ws') as first, \
+                self.client.websocket_connect('/api/v1/ws') as second:
+            self.login(first)
+            self.login(second)
+            first.send_json({'v': 1, 'type': 'request', 'id': 'notice', 'method': 'announcement.get', 'params': {}})
+            try:
+                self.assertTrue(entered.wait(2))
+                self.assertTrue(self.call(second, 'announcement.get')['ok'])
+                for ws in (first, second):
+                    self.assertTrue(self.call(ws, 'instances.list')['ok'])
+                    self.assertTrue(self.call(ws, 'system.ping')['result']['pong'])
+                self.assertFalse(expired.is_set())
+                fetch.assert_called_once()
+            finally:
+                release.set()
+            self.assertEqual('notice', first.receive_json()['id'])
+
+    def test_stalled_update_does_not_block_same_socket(self):
+        import threading
+        entered, release = threading.Event(), threading.Event()
+
+        def slow_status(**kwargs):
+            entered.set()
+            release.wait(4)
+            return {'busy': False}
+
+        with patch('module.api.update_service.update_service.status', side_effect=slow_status), \
+                self.client.websocket_connect('/api/v1/ws') as ws:
+            self.login(ws)
+            ws.send_json({'v': 1, 'type': 'request', 'id': 'slow', 'method': 'updater.status', 'params': {}})
+            try:
+                self.assertTrue(entered.wait(2))
+                for method in ('system.ping', 'instances.list'):
+                    ws.send_json({'v': 1, 'type': 'request', 'id': method, 'method': method, 'params': {}})
+                    reply = ws.receive_json()
+                    self.assertEqual(method, reply['id'])
+                    self.assertTrue(reply['ok'])
+                self.assertEqual('UPDATE_BUSY', self.call(ws, 'updater.status')['error']['code'])
+            finally:
+                release.set()
+            self.assertEqual('slow', ws.receive_json()['id'])
+
     def test_update_methods_require_auth_and_validate_pagination(self):
         with self.client.websocket_connect('/api/v1/ws') as ws:
             ws.receive_json()

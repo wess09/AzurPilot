@@ -31,6 +31,7 @@ from module.equipment.equipment_code import EquipmentCodeHandler
 from module.equipment.fleet_equipment import FleetEquipment, OCR_FLEET_INDEX
 from module.exception import CampaignEnd, HardNotSatisfied, ScriptEnd, ScriptError, RequestHumanTakeover
 from module.retire.retirement import Retirement
+from module.retire.flagship_names import three_oil
 from module.retire.assets import (
     DOCK_CHECK,
     DOCK_SHIP_DOWN,
@@ -423,13 +424,17 @@ class GemsFarming(FleetSelectionMixin, CampaignRun, FleetEquipment, GemsEquipmen
         self.dock_sort_method_dsc_set(wait_loading=False)
         self.dock_filter_set()
 
-    def _ship_change_confirm(self, button):
+    def _ship_change_confirm(self, button, *, flagship_search=False):
         """选择舰船并确认更换。
 
         Args:
             button (Button): 要选择的舰船按钮。
         """
         self.dock_select_one(button)
+        if flagship_search or getattr(self.config, 'GemsFarming_CommonDD', '') == 'name_search' or getattr(
+                self.config, 'GemsFarming_CommonCV', '') == 'name_search':
+            if not self.dock_search_close(selected=True):
+                raise RequestHumanTakeover('关闭舰名搜索后未能确认选择仍有效')
         self._dock_reset()
         self.dock_select_confirm(check_button=self.page_fleet_check_button)
 
@@ -450,7 +455,7 @@ class GemsFarming(FleetSelectionMixin, CampaignRun, FleetEquipment, GemsEquipmen
         """
         rarity = 'common'
         extra = 'can_limit_break'
-        if self.config.GemsFarming_CommonDD in ['any', 'custom']:
+        if self.config.GemsFarming_CommonDD in ['any', 'custom', 'name_search']:
             faction = ['eagle', 'iron']
         elif self.config.GemsFarming_CommonDD == 'favourite':
             faction = 'all'
@@ -466,10 +471,12 @@ class GemsFarming(FleetSelectionMixin, CampaignRun, FleetEquipment, GemsEquipmen
             logger.error(f'[战役-紧急委托] 无效的通用驱逐舰设置: {self.config.GemsFarming_CommonDD}')
             raise ScriptError('Invalid GemsFarming_CommonDD')
         favourite = self.config.GemsFarming_CommonDD == 'favourite'
-        self.dock_favourite_set(favourite, wait_loading=False)
+        name_search = self.config.GemsFarming_CommonDD == 'name_search'
+        self.dock_favourite_set(True if name_search else favourite, wait_loading=False)
         self.dock_sort_method_dsc_set(True, wait_loading=False)
         self.dock_filter_set(
-            index='dd', rarity=rarity, faction=faction, extra=extra)
+            index='dd', rarity='all' if name_search else rarity,
+            faction='all' if name_search else faction, extra='no_limit' if name_search else extra)
 
         logger.hr('[战役-紧急委托] 查找先锋')
 
@@ -477,7 +484,7 @@ class GemsFarming(FleetSelectionMixin, CampaignRun, FleetEquipment, GemsEquipmen
         
         # 如果新设置保持在绝对默认值 (1, 125)，回退到旧逻辑
         # 以防止破坏隐式依赖 100/70 的现有 GemsFarming 配置。
-        if min_level <= 1 and max_level >= 125:
+        if not name_search and min_level <= 1 and max_level >= 125:
             if self.config.SERVER in ['cn']:
                 max_level = 100
             else:
@@ -494,6 +501,10 @@ class GemsFarming(FleetSelectionMixin, CampaignRun, FleetEquipment, GemsEquipmen
         scanner = ShipScanner(level=(min_level, max_level), emotion=(emotion_lower_bound, 150),
                               fleet=[0, self.fleet_to_attack], status='free')
         scanner.disable('rarity')
+
+        if name_search:
+            return self.find_name_search_candidates(
+                scanner, self.get_name_search_ships('VanguardShipNames'))
 
         if self.config.GemsFarming_UseEmotionFirst:
             if self.config.GemsFarming_CommonDD == 'custom':
@@ -577,7 +588,10 @@ class GemsFarming(FleetSelectionMixin, CampaignRun, FleetEquipment, GemsEquipmen
             self.set_emotion(min(self.get_emotion(), target_ship.emotion))
         elif self.config.GemsFarming_AllowHighFlagshipLevel:
             self.set_emotion(target_ship.emotion)
-        self._ship_change_confirm(target_ship.button)
+        if three_oil(self.config) and not self.hard_mode:
+            self._ship_change_confirm(target_ship.button, flagship_search=True)
+        else:
+            self._ship_change_confirm(target_ship.button)
 
     def flagship_change_execute(self):
         """执行旗舰更换。
@@ -606,6 +620,10 @@ class GemsFarming(FleetSelectionMixin, CampaignRun, FleetEquipment, GemsEquipmen
             return True
         else:
             logger.info('[战役-紧急委托] 更换旗舰失败，没有普通稀有度航母。')
+            if self.config.GemsFarming_CommonCV == 'name_search' or (three_oil(self.config) and not self.hard_mode):
+                self._dock_reset()
+                self.ui_back(check_button=self.page_fleet_check_button)
+                return False
 
             if self.config.SERVER in ['cn']:
                 max_level = 100

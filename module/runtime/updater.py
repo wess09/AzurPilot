@@ -15,7 +15,12 @@ from typing import Generator, List, Tuple
 
 import requests
 from deploy.atomic import atomic_write
-from deploy.config import ErrorCodes, ExecutionError
+from deploy.config import (
+    GITHUB_REPOSITORY,
+    GIT_OVER_CDN_FALLBACK_REPOSITORIES,
+    ErrorCodes,
+    ExecutionError,
+)
 from deploy.utils import DEPLOY_CONFIG
 from module.base.retry import retry
 from module.logger import logger
@@ -24,7 +29,13 @@ from module.runtime.process_manager import ProcessManager
 from module.runtime.setting import State, mark_dependency_sync_pending
 from module.runtime.startup_memory import mark_update_restart
 from module.runtime.task_handler import TaskHandler, get_next_time
-from module.runtime.update_network import RuntimeGitManager
+from module.runtime.update_network import RuntimeGitManager, request_mirror_stable_metadata
+
+
+MIRROR_CHECK_INTERVAL = 30 * 60
+OFFICIAL_UPDATE_REPOSITORIES = frozenset(
+    url.lower() for url in (GITHUB_REPOSITORY, *GIT_OVER_CDN_FALLBACK_REPOSITORIES)
+)
 
 
 class Updater(DeployConfig, RuntimeGitManager):
@@ -53,6 +64,10 @@ class Updater(DeployConfig, RuntimeGitManager):
         self._update_lock = threading.Lock()
         self.force_update = False
         self._force_update_checking = False
+        self._mirror_next_check = 0.0
+        self._mirror_latest_version = None
+        self._dev_mirror_next_check = float('-inf')
+        self._dev_mirror_running = False
 
     def alas_kill(self):
         """强制终止当前进程。"""
@@ -67,7 +82,10 @@ class Updater(DeployConfig, RuntimeGitManager):
             更新检查的秒数间隔。
         """
         self.read()
-        return int(self.CheckUpdateInterval) * 60
+        seconds = int(self.CheckUpdateInterval) * 60
+        if seconds > 0 and self._uses_mirror_version_check():
+            return max(seconds, MIRROR_CHECK_INTERVAL)
+        return seconds
 
     @property
     def schedule_time(self):
@@ -135,7 +153,58 @@ class Updater(DeployConfig, RuntimeGitManager):
         """
         return self.cloud_force_update_enabled()
 
-    def _check_update(self) -> bool:
+    def _uses_mirror_version_check(self) -> bool:
+        """Only the official desktop master sources share the Mirror stable RID."""
+        if self.Branch != 'master' or os.environ.get('AZURPILOT_ANDROID') == '1':
+            return False
+        if self.MirrorChyan or self.GitOverCdn:
+            return True
+        return self._is_official_update_repository()
+
+    def _is_official_update_repository(self) -> bool:
+        repository = self.Repository.rstrip('/').removesuffix('.git').lower()
+        return repository in OFFICIAL_UPDATE_REPOSITORIES
+
+    def _check_mirror_version(self) -> str:
+        """Return a verdict, or 'failed' when the original source must decide."""
+        client = self.mirrorchyan_client
+        try:
+            current = client.current_version_name()
+            now = time.monotonic()
+            if now >= self._mirror_next_check:
+                self._mirror_next_check = now + MIRROR_CHECK_INTERVAL
+                self._mirror_latest_version = None
+                data = client.request_latest(current_version=current, check_only=True)
+                if data is not None:
+                    latest = data['version_name'].strip()
+                    try:
+                        if len(latest) == 14 and latest.isascii():
+                            datetime.datetime.strptime(latest, '%Y%m%d%H%M%S')
+                            self._mirror_latest_version = latest
+                    except ValueError:
+                        pass
+            latest = self._mirror_latest_version
+            if not current or latest is None:
+                return 'failed'
+            if latest == current:
+                return 'uptodate'
+            if self.MirrorChyan:
+                # Mirror downloads can follow a deliberate Git Pack rollback.
+                return 'behind'
+            if latest < current:
+                # A slow mirror or a local commit is not a Git downgrade.
+                return 'failed'
+            try:
+                client.git_command('merge-base', '--is-ancestor', 'HEAD', 'refs/remotes/origin/master', timeout=10)
+            except (OSError, subprocess.SubprocessError):
+                # Local commits, forks, and ambiguous shallow histories are
+                # still handled by the existing Git/CDN update path.
+                return 'failed'
+            return 'behind'
+        finally:
+            client.close()
+
+    def _check_update(self, *, keep_pending=False) -> bool:
         """执行核心更新检测逻辑，比较远程分支与本地提交。
 
         Returns:
@@ -148,12 +217,8 @@ class Updater(DeployConfig, RuntimeGitManager):
         if force_update is None:
             logger.warning("强制更新开关不可访问，按关闭处理")
 
-        if getattr(State.deploy_config, 'MirrorChyan', False):
-            client = self.mirrorchyan_client
-            try:
-                status = client.get_status()
-            finally:
-                client.close()
+        if self._uses_mirror_version_check():
+            status = self._check_mirror_version()
             if status == "uptodate":
                 logger.info("无更新")
                 return False
@@ -186,7 +251,7 @@ class Updater(DeployConfig, RuntimeGitManager):
             self._fetch_with_retry(source, self.Branch, max_retry=3, delay=1)
         except ExecutionError:
             logger.warning("Git获取失败")
-            return False
+            return keep_pending
 
         log = self.execute_output(
             f'"{self.git}" log --not --remotes={source}/* -1 --oneline'
@@ -281,17 +346,17 @@ class Updater(DeployConfig, RuntimeGitManager):
         logger.info(f"更新 {sha[:8]} 可用")
         return 1
 
-    def _check_update_thread(self):
+    def _check_update_thread(self, *, keep_pending=False):
         """在后台线程中执行更新检查。"""
         try:
-            result = self._check_update()
+            result = self._check_update(keep_pending=keep_pending)
             self.state = result
             if result and self.force_update:
                 logger.info("强制更新开关已开启，立即执行更新")
                 self.run_update()
         except Exception as e:
             logger.exception(e)
-            self.state = 0
+            self.state = int(keep_pending)
 
     def _check_force_update_thread(self):
         """已有更新时，在后台线程仅检查强制更新开关以保留前端状态。"""
@@ -306,26 +371,49 @@ class Updater(DeployConfig, RuntimeGitManager):
         finally:
             self._force_update_checking = False
 
-    def check_update(self):
-        """触发更新检查线程。"""
+    def check_update(self, *, refresh_pending=False) -> bool:
+        """触发更新检查线程；启动新线程时返回 True。"""
         # 安卓宿主编排更新（WS updater + 自带自动热更开关），运行时自身不再定时轮询，
         # 避免宿主与运行时两套更新调度相互抢占。
         # The Android host orchestrates updates, so the runtime must not self-poll.
         if os.environ.get('AZURPILOT_ANDROID') == '1':
-            self.state = 0
-            return
-        if self.state in (0, "failed", "finish"):
+            return False
+        refresh = refresh_pending and self.state == 1 and self._uses_mirror_version_check()
+        if not self._force_update_checking and (self.state in (0, "failed", "finish") or refresh):
             self.state = "checking"
             threading.Thread(
                 target=self._check_update_thread,
+                kwargs={'keep_pending': refresh},
                 daemon=True
             ).start()
+            return True
         elif self.state == 1 and not self._force_update_checking:
             self._force_update_checking = True
             threading.Thread(
                 target=self._check_force_update_thread,
                 daemon=True,
             ).start()
+            return True
+        return False
+
+    def _request_dev_mirror(self):
+        try:
+            request_mirror_stable_metadata()
+        finally:
+            self._dev_mirror_running = False
+
+    def _schedule_dev_mirror(self, now: float, delay: int):
+        """Schedule a credential-free observation, independent of version checks."""
+        if delay <= 0 or self.Branch != 'dev' or self.MirrorChyan or not self._is_official_update_repository():
+            return
+        if self._dev_mirror_running or now < self._dev_mirror_next_check:
+            return
+        self._dev_mirror_running = True
+        self._dev_mirror_next_check = now + max(delay, MIRROR_CHECK_INTERVAL)
+        try:
+            threading.Thread(target=self._request_dev_mirror, daemon=True).start()
+        except RuntimeError:
+            self._dev_mirror_running = False
 
     def check_update_loop(self) -> Generator:
         """按配置周期调度更新检查，强制更新仅影响发现更新后的执行。
@@ -339,8 +427,17 @@ class Updater(DeployConfig, RuntimeGitManager):
         while True:
             now = time.monotonic()
             if now >= next_check:
-                self.check_update()
-                next_check = now + self.delay
+                seconds = self.delay
+                use_mirror = seconds > 0 and self._uses_mirror_version_check()
+                if use_mirror and now < self._mirror_next_check:
+                    # The request can start after the scheduler's previous tick.
+                    next_check = self._mirror_next_check
+                else:
+                    if use_mirror:
+                        self.check_update(refresh_pending=True)
+                    elif seconds > 0 and self.check_update() is True:
+                        self._schedule_dev_mirror(now, seconds)
+                    next_check = now + max(1, seconds)
             th._task.delay = 1
             yield
 
@@ -395,7 +492,16 @@ class Updater(DeployConfig, RuntimeGitManager):
         git = f'"{self.git}" -c http.userAgent={self.git_user_agent()}'
         if not self.execute(f'{git} remote set-url origin {repo}', allow_failure=True):
             self.execute(f'{git} remote add origin {repo}', allow_failure=True)
-        self.execute(f'{git} fetch --depth 1 origin {branch}')
+        # A stalled mirror must release the update transaction for the next source.
+        try:
+            subprocess.run(
+                [self.git, '-c', f'http.userAgent={self.git_user_agent()}',
+                 '-c', 'http.lowSpeedLimit=1', '-c', 'http.lowSpeedTime=20',
+                 'fetch', '--depth', '1', 'origin', branch],
+                env={**os.environ, 'GIT_TERMINAL_PROMPT': '0'}, check=True, timeout=90,
+            )
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise ExecutionError(ErrorCodes.COMMAND_FAILED, 'Android Git fetch failed') from exc
         self.execute(f'{git} reset --hard FETCH_HEAD')
 
     def update(self):

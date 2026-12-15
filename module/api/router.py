@@ -132,7 +132,7 @@ class Router:
             'startup.set': Method(p.StartupParams, self.set_startup, True),
             'accounts.status': Method(p.InstanceParams, lambda x: self.accounts.status(x)),
             'accounts.manage': Method(p.AccountParams, lambda x: self.accounts.manage(x, self.access_password), True),
-            'updater.status': Method(p.Params, lambda _: self.updates.status()),
+            'updater.status': Method(p.UpdateStatusParams, lambda x: self.updates.status(local_only=x.localOnly)),
             'updater.commits': Method(p.CommitsParams, lambda x: self.updates.commits(x.offset, x.limit)),
             'updater.fetch': Method(p.Params, lambda _: self.updates.start('fetch'), True),
             'updater.apply': Method(p.Params, lambda _: self.updates.start('apply'), True),

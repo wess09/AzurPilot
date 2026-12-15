@@ -1,4 +1,5 @@
 import os
+import subprocess
 import sys
 import threading
 import types
@@ -391,6 +392,11 @@ class TestUpdaterForceUpdate(unittest.TestCase):
         updater.state = 0
         updater.force_update = False
         updater._force_update_checking = False
+        updater.Branch = 'dev'
+        updater._mirror_next_check = 0.0
+        updater._mirror_latest_version = None
+        updater._dev_mirror_next_check = float('-inf')
+        updater._dev_mirror_running = False
         return updater
 
     def test_force_control_failure_does_not_block_version_check(self):
@@ -493,6 +499,139 @@ class TestUpdaterForceUpdate(unittest.TestCase):
 
         self.assertEqual(2, updater.check_update.call_count)
         self.assertEqual(1, handler._task.delay)
+
+    def test_master_prefers_mirror_but_preserves_existing_download_settings(self):
+        updater = self._updater()
+        updater.Branch = 'master'
+        updater._check_cloud_force_update = Mock(return_value=False)
+        updater._fetch_with_retry = Mock()
+        client = Mock()
+        client.current_version_name.return_value = '20261214010000'
+        client.request_latest.return_value = {'version_name': '20261215010000'}
+        with patch.object(Updater, 'mirrorchyan_client', new=property(lambda self: client)):
+            self.assertTrue(updater._check_update())
+        client.request_latest.assert_called_once_with(current_version='20261214010000', check_only=True)
+        client.git_command.assert_called_once_with(
+            'merge-base', '--is-ancestor', 'HEAD', 'refs/remotes/origin/master', timeout=10
+        )
+        self.assertFalse(updater.MirrorChyan)
+        updater._fetch_with_retry.assert_not_called()
+
+    def test_master_old_invalid_or_unavailable_mirror_uses_original_check(self):
+        for remote in ('20261213010000', '20269999999999', None):
+            with self.subTest(remote=remote):
+                updater = self._updater()
+                updater.Branch = 'master'
+                updater._check_cloud_force_update = Mock(return_value=False)
+                updater._fetch_with_retry = Mock()
+                updater.git = 'git'
+                updater.execute_output = Mock(return_value='')
+                updater.get_commit = Mock(return_value=(None, None, None, None))
+                client = Mock()
+                client.current_version_name.return_value = '20261214010000'
+                client.request_latest.return_value = {'version_name': remote} if remote else None
+                with (
+                    patch.object(State, 'deploy_config', types.SimpleNamespace(GitOverCdn=False)),
+                    patch.object(Updater, 'mirrorchyan_client', new=property(lambda self: client)),
+                ):
+                    self.assertFalse(updater._check_update())
+                updater._fetch_with_retry.assert_called_once()
+                client.git_command.assert_not_called()
+
+    def test_master_mirror_rollback_and_unverified_fork_are_distinct(self):
+        updater = self._updater()
+        updater.Branch = 'master'
+        client = Mock()
+        client.current_version_name.return_value = '20261214010000'
+        client.request_latest.return_value = {'version_name': '20261215010000'}
+        client.git_command.side_effect = subprocess.CalledProcessError(1, 'git')
+        with patch.object(Updater, 'mirrorchyan_client', new=property(lambda self: client)):
+            self.assertEqual('failed', updater._check_mirror_version())
+            updater._mirror_next_check = 0
+            updater.MirrorChyan = True
+            client.request_latest.return_value = {'version_name': '20261213010000'}
+            self.assertEqual('behind', updater._check_mirror_version())
+        updater.MirrorChyan = False
+        updater.Repository = 'https://github.com/example/custom-fork'
+        self.assertFalse(updater._uses_mirror_version_check())
+
+    def test_master_rechecks_pending_update_after_half_hour_not_before(self):
+        updater = self._updater()
+        updater.Branch = 'master'
+        updater.read = Mock()
+        updater._check_cloud_force_update = Mock(return_value=False)
+        client = Mock()
+        client.current_version_name.return_value = '20261214010000'
+        client.request_latest.side_effect = [
+            {'version_name': '20261215010000'},
+            {'version_name': '20261214010000'},
+        ]
+        actor = types.SimpleNamespace(_task=types.SimpleNamespace(delay=None))
+        loop = updater.check_update_loop()
+        self.addCleanup(loop.close)
+        next(loop)
+
+        def inline_thread(*, target, kwargs, daemon):
+            return types.SimpleNamespace(start=lambda: target(**kwargs))
+
+        with (
+            patch.object(Updater, 'mirrorchyan_client', new=property(lambda self: client)),
+            patch('module.runtime.updater.threading.Thread', side_effect=inline_thread),
+            patch('module.runtime.updater.time.monotonic', side_effect=[0, 2, 1800, 1802, 1802]),
+        ):
+            loop.send(actor)
+            self.assertEqual(1, updater.state)
+            next(loop)
+            client.request_latest.assert_called_once()
+            next(loop)
+        self.assertEqual(2, client.request_latest.call_count)
+        self.assertEqual(0, updater.state)
+
+    def test_master_default_floor_preserves_longer_interval_and_zero(self):
+        updater = self._updater()
+        updater.Branch = 'master'
+        updater.read = Mock()
+        for minutes, expected in ((0, 0), (5, 1800), (60, 3600)):
+            updater.CheckUpdateInterval = minutes
+            self.assertEqual(expected, updater.delay)
+
+    def test_dev_only_probes_after_dispatched_periodic_checks(self):
+        updater = self._updater()
+        updater.CheckUpdateInterval = 5
+        updater.read = Mock()
+        updater.check_update = Mock(side_effect=[True, True, False, True])
+        updater._request_dev_mirror = Mock(side_effect=lambda: setattr(updater, '_dev_mirror_running', False))
+        actor = types.SimpleNamespace(_task=types.SimpleNamespace(delay=None))
+        loop = updater.check_update_loop()
+        self.addCleanup(loop.close)
+        next(loop)
+
+        def inline_thread(*, target, daemon):
+            return types.SimpleNamespace(start=target)
+
+        with (
+            patch('module.runtime.updater.threading.Thread', side_effect=inline_thread),
+            patch('module.runtime.updater.time.monotonic', side_effect=[0, 300, 1800, 2100]),
+        ):
+            loop.send(actor)
+            next(loop)
+            next(loop)
+            updater._request_dev_mirror.assert_called_once_with()
+            next(loop)
+        self.assertEqual(4, updater.check_update.call_count)
+        self.assertEqual(2, updater._request_dev_mirror.call_count)
+        self.assertEqual(0, updater.state)
+
+    def test_dev_does_not_probe_if_mirror_selected_or_when_disabled(self):
+        updater = self._updater()
+        with patch('module.runtime.updater.threading.Thread') as thread:
+            updater._schedule_dev_mirror(0, 0)
+            updater.MirrorChyan = True
+            updater._schedule_dev_mirror(0, 300)
+            updater.MirrorChyan = False
+            updater.Branch = 'master'
+            updater._schedule_dev_mirror(0, 300)
+            thread.assert_not_called()
 
     def test_android_runtime_skips_git_update_check(self):
         updater = self._updater()

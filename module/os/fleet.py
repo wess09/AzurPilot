@@ -746,12 +746,6 @@ class OSFleet(AbyssalResumeMixin, OSCamera, Combat, Fleet, OSAsh):
                 index += 1
 
         return fleets
-        for fleet in fleets:
-            if isinstance(fleet, BossFleet) and index < len(standby_list):
-                fleet.standby_loca = standby_list[index]
-                index += 1
-
-        return fleets
 
     def relative_goto(self, has_fleet_step=False, near_by=False, relative_position=(0, 0), index=0, **kwargs):
         """根据雷达选择的相对位置导航舰队。
