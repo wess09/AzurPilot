@@ -211,8 +211,6 @@ class Switch:
                 click_timer.reset()
                 unknown_timer.reset()
 
-        return changed
-
     def wait(self, main, skip_first_screenshot=True):
         """等待直到任意已知状态被激活。
 
@@ -223,27 +221,6 @@ class Switch:
         Returns:
             bool: 是否成功检测到状态。
         """
-        timeout = self.wait_timeout.reset()
-        while 1:
-            if skip_first_screenshot:
-                skip_first_screenshot = False
-            else:
-                main.device.screenshot()
-
-            # 检测当前状态
-            current = self.get(main=main)
-            logger.attr(self.name, current)
-
-            # 检测到已知状态则退出
-            if current != 'unknown':
-                return True
-            if timeout.reached():
-                logger.warning(f'{self.name} wait activated timeout')
-                return False
-
-            # 处理额外弹窗
-            if self.handle_additional(main=main):
-                continue
         timeout = self.wait_timeout.reset()
         while 1:
             if skip_first_screenshot:

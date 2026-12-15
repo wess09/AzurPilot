@@ -959,14 +959,6 @@ class IslandPearlSell(Island):
         self.back_to_pearl_shop_or_map()
         logger.info("[岛屿-珍珠采购] 价格刷新完成")
         return True
-        logger.hr("珍珠价格刷新", level=2)
-        if not self._enter_home_pearl_shop("assembly"):
-            logger.warning("[岛屿-珍珠采购] 价格刷新：进入珍珠商店失败")
-            return False
-        logger.info("[岛屿-珍珠采购] 价格刷新：已进入珍珠商店")
-        self.back_to_pearl_shop_or_map()
-        logger.info("[岛屿-珍珠采购] 价格刷新完成")
-        return True
 
     # ==================== 时间与延时 ====================
 

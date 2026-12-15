@@ -1,34 +1,7 @@
-import logging
-
 from deploy.config import DeployConfig
 from deploy.emulator import EmulatorConnect
 from deploy.logger import logger
 from deploy.utils import *
-
-IGNORE_SERIAL = [
-    # 水冷显示屏，参见 https://github.com/LmeSzinc/AzurLaneAutoScript/issues/3412
-    'HRBDFUN',
-    # USB 网卡
-    '1234567890ABCDEF',
-]
-
-
-def show_fix_tip(module):
-    """显示依赖缺失时的修复提示。
-
-    Args:
-        module (str): 缺失的模块名称。
-    """
-    from deploy.uv import venv_uv
-
-    uv = venv_uv()
-    logger.info(f"""
-    To fix this:
-    1. Re-run the launcher so uv can refresh the local .venv
-    2. If the problem persists, run:
-        "{uv}" sync --frozen --no-dev --no-install-project --reinstall-package {module}
-    3. Re-open AzurPilot
-    """)
 
 
 class AdbManager(DeployConfig):
@@ -59,47 +32,3 @@ class AdbManager(DeployConfig):
         elif self.AutoConnect:
             logger.hr('ADB Connect', 1)
             emulator.brute_force_connect()
-
-        if False:
-            logger.hr('Uiautomator2 Init', 1)
-            try:
-                import adbutils
-                from uiautomator2 import init
-            except ModuleNotFoundError as e:
-                message = str(e)
-                for module in ['apkutils2', 'progress']:
-                    # 常见的模块缺失错误
-                    if module in message:
-                        show_fix_tip(module)
-                        exit(1)
-                raise
-
-            # 移除全局代理设置，否则 uiautomator2 会走代理
-            for k in list(os.environ.keys()):
-                if k.lower().endswith('_proxy'):
-                    del os.environ[k]
-
-            for device in adbutils.adb.iter_device():
-                if device.serial in IGNORE_SERIAL:
-                    continue
-                logger.info(f'Init device {device}')
-                initer = init.Initer(device, loglevel=logging.DEBUG)
-                # MuMu X 没有 ro.product.cpu.abi，从 ro.product.cpu.abilist 中取第一个
-                if initer.abi not in ['x86_64', 'x86', 'arm64-v8a', 'armeabi-v7a', 'armeabi']:
-                    initer.abi = initer.abis[0]
-                # getprop 命令不存在时跳过
-                if 'getprop' in initer.abi:
-                    logger.warning(f'Cannot getprop from device {device}, result: {initer.abi}')
-                    continue
-                initer.set_atx_agent_addr('127.0.0.1:7912')
-
-                try:
-                    initer.install()
-                except AssertionError:
-                    logger.info(f'AssertionError when installing uiautomator2 on device {device.serial}')
-                    logger.info('If you are using BlueStacks or LD player or WSA, '
-                                'please enable ADB in the settings of your emulator')
-                    exit(1)
-
-                initer._device.shell(["rm", "/data/local/tmp/minicap"])
-                initer._device.shell(["rm", "/data/local/tmp/minicap.so"])

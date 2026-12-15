@@ -616,6 +616,3 @@ class GuildOperations(GuildBase):
 
         logger.info(f'[大舰队-作战] 大舰队作战运行成功: {result}')
         return result
-
-        logger.info(f'[大舰队-作战] 大舰队作战运行成功: {result}')
-        return result

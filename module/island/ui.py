@@ -34,14 +34,6 @@ class IslandUI(UI):
     Attributes:
         继承自 UI 的所有属性（config、device、image 等）。
     """
-    def ui_additional(self, get_ship=True):
-        """
-        处理岛屿页面的额外弹窗，覆盖父类方法禁用舰船获取处理。
-
-        Args:
-            get_ship (bool): 是否处理舰船获取弹窗（在岛屿中固定为 False）。
-        """
-        return super().ui_additional(get_ship=False)
 
     def island_in_management(self, interval=0):
         """
