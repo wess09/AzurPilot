@@ -122,8 +122,6 @@ class AzurLaneDaemon(DaemonBase, CampaignBase):
 
             # 结束条件：无自动结束条件，需手动停止
 
-        return True
-
 
 if __name__ == '__main__':
     b = AzurLaneDaemon('alas', task='Daemon')

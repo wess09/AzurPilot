@@ -91,8 +91,6 @@ class AzurLaneDaemon(DaemonBase, OSFleet, PortHandler):
 
             # 无终止条件，需手动停止
 
-        return True
-
 
 if __name__ == '__main__':
     b = AzurLaneDaemon('alas', task='OpsiDaemon')

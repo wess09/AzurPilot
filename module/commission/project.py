@@ -605,16 +605,6 @@ class Commission:
         else:
             result = [int(s) for s in result.groups()]
             return timedelta(hours=result[0], minutes=result[1], seconds=result[2])
-        # OCR 常将 0 识别为 D，此处修正
-        string = string.replace('D', '0')
-        result = re.search('(\d+):(\d+):(\d+)', string)
-        if not result:
-            logger.warning(f'无效的时间字符串: {string}')
-            self.valid = False
-            return None
-        else:
-            result = [int(s) for s in result.groups()]
-            return timedelta(hours=result[0], minutes=result[1], seconds=result[2])
 
     @Config.when(SERVER='en')
     def commission_name_parse(self, string):

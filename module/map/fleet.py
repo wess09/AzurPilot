@@ -590,44 +590,6 @@ class Fleet(SubmarineAdvanced, Camera, AmbushHandler):
 
         在舰队移动或进入地图后调用。
         """
-        location = location_ensure(location)
-        if step_optimize is None:
-            step_optimize = self.config.MAP_HAS_FLEET_STEP
-            if self.config.MAP_HAS_PORTAL or self.config.MAP_HAS_MAZE:
-                step_optimize = True
-        if turning_optimize is None:
-            turning_optimize = self.config.MAP_HAS_AMBUSH
-
-        # self.device.sleep(1000)
-        if step_optimize or turning_optimize:
-            step = self.fleet_step if step_optimize else 0
-            nodes = self.map.find_path(location, step=step, turning_optimize=turning_optimize)
-            for node in nodes:
-                if self.maze_active_on(node):
-                    logger.info(f'[地图-机关] 迷宫激活于 {location2node(node)}，弹跳等待')
-                    for _ in range(10):
-                        grids = self.map[node].maze_nearby.delete(self.map.select(is_fleet=True))
-                        if grids.select(is_enemy=False):
-                            grids = grids.select(is_enemy=False)
-                        grids = grids.sort('cost')
-                        self._goto(grids[0], expected='')
-                try:
-                    self._goto(node, expected=expected if node == nodes[-1] else '')
-                except MapWalkError:
-                    logger.warning('[地图-移动] 地图移动错误')
-                    self.predict()
-                    self.ensure_edge_insight()
-                    nodes_ = self.map.find_path(node, step=1, turning_optimize=False)
-                    for node_ in nodes_:
-                        self._goto(node_, expected=expected if node == nodes[-1] else '')
-        else:
-            self._goto(location, expected=expected)
-
-    def find_path_initial(self):
-        """初始化多舰队寻路图与通行代价。
-
-        在舰队移动或进入地图后调用。
-        """
         if self.fleet_1_location:
             self.map[self.fleet_1_location].is_fleet = True
         if self.fleet_2_location:
@@ -1358,47 +1320,6 @@ class Fleet(SubmarineAdvanced, Camera, AmbushHandler):
         Returns:
             bool: 潜艇是否移动了。
         """
-        if not (self.is_call_submarine_at_boss and self.map.select(is_submarine_spawn_point=True)):
-            return False
-        if self.config.Submarine_DistanceToBoss == 'use_open_ocean_support':
-            logger.info('[地图-潜艇] 将使用远洋支援，跳过移动潜艇')
-            return False
-
-        boss = location_ensure(boss)
-        logger.info(f'[地图-潜艇] 移动潜艇到 {location2node(boss)} 附近')
-
-        self.map.find_path_initial(self.fleet_submarine_location, has_ambush=False, has_enemy=False)
-        self.map.show_cost()
-
-        def get_location(distance=2):
-            grids = self.map.select(is_land=False).filter(
-                lambda grid: np.sum(np.abs(np.subtract(grid.location, boss))) <= distance)
-            if grids:
-                return grids.sort('cost')[0].location
-            elif distance > 0:
-                logger.info(f'[地图-潜艇] 无法在距离 {distance} 内找到Boss附近格子，回退到 {distance - 1}')
-                return get_location(distance - 1)
-            else:
-                logger.warning(f'[地图-潜艇] 无法在距离 {distance} 内找到Boss附近格子，返回Boss位置')
-                return boss
-
-        distance_dict = {
-            'to_boss_position': 0,
-            '1_grid_to_boss': 1,
-            '2_grid_to_boss': 2
-        }
-        distance_to_boss = distance_dict.get(self.config.Submarine_DistanceToBoss, 0)
-        logger.attr('距Boss距离', distance_to_boss)
-
-        if np.sum(np.abs(np.subtract(self.fleet_submarine_location, boss))) <= distance_to_boss:
-            logger.info('[地图-潜艇] Boss已在狩猎范围内')
-            self.find_path_initial()
-            return False
-        else:
-            near = get_location(distance_to_boss)
-            self.find_path_initial()
-            logger.info(f'[地图-潜艇] 移动潜艇到 {location2node(near)}')
-            return self.submarine_goto(near)
         if not (self.is_call_submarine_at_boss and self.map.select(is_submarine_spawn_point=True)):
             return False
         if self.config.Submarine_DistanceToBoss == 'use_open_ocean_support':
