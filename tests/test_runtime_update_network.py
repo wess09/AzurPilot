@@ -13,7 +13,8 @@ import requests
 
 from deploy.git_over_cdn.client import GitOverCdnClient
 from module.base import http
-from module.runtime.update_network import RuntimeGitManager, RuntimeGitOverCdnClient
+from deploy.mirrorchyan.client import MirrorChyanClient
+from module.runtime.update_network import RuntimeGitManager, RuntimeGitOverCdnClient, request_mirror_stable_metadata
 
 
 def test_runtime_cdn_uses_browser_headers_without_changing_deploy():
@@ -145,3 +146,36 @@ def test_fetch_downloads_objects_and_updates_remote_ref_without_reset(tmp_path):
     finally:
         client.close()
     session.close.assert_called_once_with()
+
+def test_dev_mirror_probe_never_reads_metadata_and_swallows_http_failure():
+    session = MagicMock()
+    response = session.get.return_value
+    with patch.object(http, 'Session', return_value=session) as factory:
+        session.__enter__.return_value = session
+        assert request_mirror_stable_metadata() is None
+        session.get.side_effect = http.exceptions.Timeout()
+        assert request_mirror_stable_metadata() is None
+    assert factory.call_count == 2
+    factory.assert_called_with(retries=0)
+    session.get.assert_called_with(
+        'https://mirrorchyan.com/api/resources/AzurPilot/latest',
+        params={'channel': 'stable', 'user_agent': 'AzurPilot', 'cdk': ''},
+        timeout=5,
+        stream=True,
+        allow_redirects=False,
+    )
+    response.json.assert_not_called()
+    response.__exit__.assert_called_once()
+
+
+def test_master_metadata_check_does_not_send_configured_cdk():
+    client = MirrorChyanClient(folder='.', cdk='test-only')
+    session = MagicMock()
+    session.__enter__.return_value = session
+    session.get.return_value.status_code = 200
+    session.get.return_value.json.return_value = {'code': 0, 'data': {'version_name': '20261215010000'}}
+    with patch.object(client, '_create_session', return_value=session) as create:
+        assert client.request_latest('20261214010000', check_only=True)['version_name'] == '20261215010000'
+    create.assert_called_once_with(max_retries=0)
+    assert session.get.call_args.kwargs['params']['cdk'] == ''
+    assert session.get.call_args.kwargs['allow_redirects'] is False

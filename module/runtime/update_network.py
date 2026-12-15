@@ -16,9 +16,33 @@ from deploy.git_over_cdn.client import (
     _read_device_id,
 )
 from deploy.git_over_cdn.endpoints import CLOUDFLARE_UPDATE_URLS, FALLBACK_UPDATE_URLS
-from deploy.mirrorchyan.client import MirrorChyanClient
+from deploy.mirrorchyan.client import (
+    MIRRORCHYAN_API_BASE,
+    MIRRORCHYAN_CHANNEL,
+    MIRRORCHYAN_RID,
+    MIRRORCHYAN_USER_AGENT,
+    MirrorChyanClient,
+)
 from module.base import http
 from module.logger import logger
+
+
+def request_mirror_stable_metadata():
+    # Do not use the response for version decisions.
+    try:
+        with http.Session(retries=0) as session:
+            session.trust_env = False
+            with session.get(
+                f'{MIRRORCHYAN_API_BASE}/resources/{MIRRORCHYAN_RID}/latest',
+                params={'channel': MIRRORCHYAN_CHANNEL, 'user_agent': MIRRORCHYAN_USER_AGENT, 'cdk': ''},
+                timeout=5,
+                stream=True,
+                allow_redirects=False,
+            ):
+                pass
+    except http.RequestException:
+        # Observation is independent of all version and update decisions.
+        pass
 
 
 class RuntimeGitOverCdnClient(GitOverCdnClient):
