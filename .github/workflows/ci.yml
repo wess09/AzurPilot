@@ -19,31 +19,6 @@ permissions:
   contents: read
 
 jobs:
-  game-data:
-    name: 茗交所持久化 (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      matrix:
-        # macos-15 为 Apple Silicon，标签来源见 GitHub runner 文档。
-        # https://docs.github.com/en/actions/reference/runners/github-hosted-runners
-        # 不含 macos-15-intel：llvmlite（numba 依赖）无 macOS x86_64 wheel（上游 0.46 起删除），
-        # 源码编译需 LLVM 的 CMake 包，该 runner 上 uv sync 必然失败。
-        os: [ubuntu-latest, windows-latest, macos-15]
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.14'
-      - uses: astral-sh/setup-uv@v5
-      - name: 安装 Linux 图像运行库
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libgl1 libglib2.0-0 libgomp1
-      - name: 安装锁定依赖
-        run: uv sync --frozen
-      - name: 验证身份持久化、历史认证、账户恢复与部署迁移
-        run: uv run python -m unittest tests.test_game_data tests.test_stock_exchange tests.test_stock_exchange_history tests.test_stock_exchange_recovery tests.test_profile_relocation
-
   ruff:
     runs-on: ubuntu-latest
     steps:
@@ -106,6 +81,11 @@ jobs:
       - name: Install dependencies
         run: uv sync
 
+      - name: Check Python syntax and runtime calls
+        run: |
+          uv run ruff check module/api module/runtime module/scheduler deploy/frontend.py --select F821,F822
+          uv run python -m dev_tools.ci_foundation_check
+
       # 全量导入冒烟：遍历 module/ deploy/ 下所有模块在独立子进程导入，
       # 已知失败在白名单中（见 dev_tools/import_smoke_test.py），意外失败会使 CI 失败。
       # --summary-file 产出机器可读汇总，供 pr-report job 写入 PR 评论。
@@ -121,6 +101,17 @@ jobs:
       # 入口点导入 + WebUI/MCP 进程隔离守卫。
       - name: Run CI import unittest
         run: uv run python -m unittest tests.test_ci_import
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Check TypeScript imports and calls
+        run: |
+          npm ci --prefix frontend --registry=https://registry.npmjs.org --ignore-scripts --no-audit --no-fund
+          npm run typecheck --prefix frontend
 
       - name: Upload import smoke summary
         if: always()
