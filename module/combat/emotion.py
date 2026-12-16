@@ -337,8 +337,15 @@ class Emotion:
         """
         return 'ignore' in self.config.Emotion_Mode
 
+    @property
+    def ignores_morale(self):
+        """仅忽略出击警告，不启用心情账本；计算并忽略是另一模式。"""
+        return self.config.Emotion_Mode == 'ignore'
+
     def update(self):
         """更新情绪值。应在执行任何操作之前调用。"""
+        if self.ignores_morale:
+            return
         now = current_time()
         if self.using_public:
             self.public_fleet.update(now, require_calibration=False)
@@ -349,6 +356,8 @@ class Emotion:
 
     def record(self):
         """原子保存同一计算时刻的数值、完整时间和相位；保存耗时留待下次推进。"""
+        if self.ignores_morale:
+            return
         fleets = [self.public_fleet] if self.using_public else self.fleets
         with self.config.multi_set():
             for fleet in fleets:
@@ -367,6 +376,8 @@ class Emotion:
 
     def show(self):
         """显示中间值与可能范围，未校准状态不显示为准确心情。"""
+        if self.ignores_morale:
+            return
         fleets = [self.public_fleet] if self.using_public else self.fleets
         for fleet in fleets:
             label = '情绪共用舰队' if self.using_public else f'情绪舰队_{fleet.fleet}'
@@ -532,6 +543,8 @@ class Emotion:
         Args:
             fleet_index (int): 舰队编号（1 或 2）。
         """
+        if self.ignores_morale:
+            return
         self.update()
         self.record()
         self.show()
@@ -600,6 +613,8 @@ class Emotion:
         0 是保守起点，不代表每艘船的实测心情；在恢复条件正确且无额外消耗时，
         下限恢复到出击要求后即可自动继续，无需人工校准或重启模拟器。
         """
+        if self.ignores_morale:
+            return
         if self.using_public:
             fleets = [self.public_fleet]
         else:

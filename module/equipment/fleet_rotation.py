@@ -24,6 +24,21 @@ class FleetRotationEquipment(FleetShipDetail):
         if not self.equipment_code_supported():
             raise FleetManagementError('当前控制方式不支持装备码自动输入')
 
+    @staticmethod
+    def pending(config):
+        """在任何设备操作前拒绝无法确认舰队/舰位的装备恢复记录。"""
+        pending = config.cross_get(EQUIPMENT_PATH + '.State', {})
+        if not isinstance(pending, dict):
+            raise FleetManagementError('待恢复装备记录格式无效，保留原记录，不执行装卸')
+        for key, job in pending.items():
+            if not isinstance(job, dict):
+                raise FleetManagementError('待恢复装备记录格式无效，保留原记录，不执行装卸')
+            fleet, slot = job.get('fleet'), job.get('slot')
+            if (type(fleet) is not int or not 1 <= fleet <= 6
+                    or type(slot) is not int or not 1 <= slot <= 6 or key != f'{fleet}:{slot}'):
+                raise FleetManagementError('待恢复装备记录的舰队或舰位无效，保留原记录，不执行装卸')
+        return pending
+
     @notify_failure('装备更换失败', '未能退出上次中断的装备页面，保留原有恢复处理。')
     def recover_page(self):
         """中断停在已知装备页时先返回母港，交给原有完整舰队扫描。
@@ -50,7 +65,9 @@ class FleetRotationEquipment(FleetShipDetail):
             in: prepare_rotation完成的选船页
             out: 原目标舰队编队页
         """
-        pending = dict(self.config.cross_get(EQUIPMENT_PATH + '.State', {}))
+        if not self.codes:
+            return
+        pending = dict(self.pending(self.config))
         pending.update({f'{fleet}:{slot}': {'fleet': fleet, 'slot': slot} for slot in slots})
         self.config.cross_set(EQUIPMENT_PATH + '.State', pending)
         self._details(fleet)
@@ -71,7 +88,7 @@ class FleetRotationEquipment(FleetShipDetail):
             in: Any；换船完成或中断后重扫
             out: 最后处理舰队的编队页
         """
-        pending = dict(self.config.cross_get(EQUIPMENT_PATH + '.State', {}))
+        pending = dict(self.pending(self.config))
         for fleet in sorted({job['fleet'] for job in pending.values()}):
             self._details(fleet)
             slots = {slot for job in pending.values() if job['fleet'] == fleet
@@ -102,9 +119,8 @@ class FleetRotationEquipment(FleetShipDetail):
                         self.config.cross_set(EQUIPMENT_PATH + '.State', pending)
                     if job is not None and code:
                         logger.attr('换入舰船装备方案', f'{fleet}-{slot} {SHIP_TYPES[kind]} 第{index + 1}套')
-                        self._code_enter()
-                        if not self._code_apply(code=None):
-                            raise FleetManagementError('换入舰船清空装备失败，保留待完成换装记录')
+                        # _code_apply 会先清空预览并加载新码，预览成功才提交。
+                        # 不再先提交一次空装备，避免新装备码失败时目标舰船被卸空。
                         self._code_enter()
                         if not self._code_apply(code=code):
                             raise FleetManagementError('换入舰船装备码应用失败，保留待完成换装记录')
