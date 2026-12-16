@@ -614,6 +614,8 @@ class ConfigGenerator:
                    args.json -----+-----> args.json
         """
         for server in ARCHIVES_PREFIX.keys():
+            # 普通活动按开服日期倒序保留最近两期，同日自选复刻算一期。
+            recent_event_dates = set()
             for event in self.event:
                 name = event.__getattribute__(server)
 
@@ -640,9 +642,9 @@ class ConfigGenerator:
                             for task in COALITIONS:
                                 insert(task)
                     else:
-                        if not hasattr(self, f'_{server}_latest_event_date'):
-                            setattr(self, f'_{server}_latest_event_date', int(event.date))
-                        if int(event.date) == getattr(self, f'_{server}_latest_event_date'):
+                        if len(recent_event_dates) < 2:
+                            recent_event_dates.add(event.date)
+                        if event.date in recent_event_dates:
                             for task in EVENTS + MIXED_CAMPAIGNS:
                                 insert(task)
                             unified_opts = deep_get(
