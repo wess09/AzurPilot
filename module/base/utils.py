@@ -1031,11 +1031,13 @@ def color_similarity_2d(image, color):
     Returns:
         np.ndarray: 差异度数组，uint8 类型。
     """
-    # r, g, b = cv2.split(cv2.subtract(image, (*color, 0)))
-    # positive = cv2.max(cv2.max(r, g), b)
-    # r, g, b = cv2.split(cv2.subtract((*color, 0), image))
-    # negative = cv2.max(cv2.max(r, g), b)
-    # return cv2.subtract(255, cv2.add(positive, negative))
+    # 对白色目标，正差恒为零，最大负差为 255 - min(R, G, B)。
+    if isinstance(color, tuple) and color == (255, 255, 255) and image.dtype == np.uint8:
+        r, g, b = cv2.split(image)
+        cv2.min(r, g, dst=r)
+        cv2.min(r, b, dst=r)
+        return r
+
     h, w = image.shape[:2]
     if h * w < 30000:
         # 3 通道路径在极小图上更快（单次调用开销占主导）
