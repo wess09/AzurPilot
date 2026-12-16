@@ -28,8 +28,9 @@ class RotationEmotion(Emotion):
 
     @property
     def rotation_enabled(self):
-        return bool(self.selected) and (self.config.cross_get(ROTATION_PATH + '.Enabled', False) is True
-                                        or bool(goals(self.config)))
+        return (not self.ignores_morale and bool(self.selected)
+                and (self.config.cross_get(ROTATION_PATH + '.Enabled', False) is True
+                     or bool(goals(self.config))))
 
     @property
     def selected_only(self):
@@ -38,7 +39,7 @@ class RotationEmotion(Emotion):
 
     @property
     def is_calculate(self):
-        # 新开关显式要求培养心情计算，不能被任务的 ignore 模式绕过。
+        # 只有允许管理心情的任务才会启用培养舰位账本。
         return self.rotation_enabled or super().is_calculate
 
     @property
@@ -50,6 +51,8 @@ class RotationEmotion(Emotion):
         return self.public_fleet if self.using_public else self.fleets[role - 1]
 
     def calibrate_selected(self, readings):
+        if self.ignores_morale:
+            return
         states = self.context.setdefault('training', {})
         for role, actual in self.selected.items():
             if actual not in readings:
@@ -96,6 +99,8 @@ class RotationEmotion(Emotion):
         return recovered
 
     def reduce(self, fleet_index, shipwreck=False):
+        if self.ignores_morale:
+            return
         calculate = self.is_calculate
         self.update()
         # 忽略固定角色时，固定角色未知不能阻止培养计算；整队未知账本仍保持未知。
@@ -132,6 +137,8 @@ class RotationEmotion(Emotion):
         self.config.task_delay(target=recovered)
 
     def emergency_reset(self):
+        if self.ignores_morale:
+            return
         super().emergency_reset()
         self.context['scanned'] = False
         self.context.pop('training', None)

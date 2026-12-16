@@ -196,6 +196,10 @@ class FleetManagementError(RequestHumanTakeover):
     """编队页面、卡面或操作结果未确认；不靠OCR判断，也不通过重启重复换船。"""
 
 
+class FleetRotationBlocked(FleetManagementError):
+    """出击前换船或恢复未完成，需要检查，但不应触发调度重启。"""
+
+
 class AutoSearchSetError(Exception):
     """自动搜索设置失败。
 

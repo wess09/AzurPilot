@@ -430,6 +430,11 @@ class MapOperation(MultipleSorties, MysteryHandler, FleetPreparation, Retirement
 
                 # 退役
                 if self.handle_retirement():
+                    # The dock can return to a different campaign mode (and button colour).
+                    refresh = getattr(self, "refresh_entrance_after_retirement", None)
+                    if refresh is not None:
+                        button = refresh(button)
+                        self.stage_entrance = button
                     continue
 
                 # 使用数据密钥

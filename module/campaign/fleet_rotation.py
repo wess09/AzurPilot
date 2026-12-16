@@ -11,7 +11,8 @@ from module.exception import FleetManagementError, GameStuckError, GameTooManyCl
 from module.logger import logger
 from module.retire.fleet_management import FleetManagement
 from module.runtime.fleet_rotation import (ROTATION_PATH, active_fleets, begin_round, calibration_changes,
-                                         minimum_morale, parse_rules, rank_sources, recorded_morale, supported, has_candidates)
+                                         minimum_morale, parse_rules, rank_sources, recorded_morale,
+                                         rotation_allowed, has_candidates)
 from module.runtime.fleet_equipment import EQUIPMENT_PATH
 from module.runtime.fleet_training import (due, goals, mark_checked,
                                            persist_context, restore_context)
@@ -70,10 +71,9 @@ def preflight_rotation(runner, battle, mode):
     """
     campaign = runner.campaign
     config = campaign.config
-    mood_enabled = config.cross_get(ROTATION_PATH + '.Enabled', False) is True
-    if ((not mood_enabled and not goals(config))
-            or not supported(config.task.command, mode, runner.folder, runner.stage)
-            or campaign.config.Campaign_Mode != 'normal'):
+    allowed = rotation_allowed(campaign, mode, runner.folder, runner.stage)
+    mood_enabled = allowed and config.cross_get(ROTATION_PATH + '.Enabled', False) is True
+    if not allowed or (not mood_enabled and not goals(config)):
         if isinstance(campaign.emotion, RotationEmotion):
             book = campaign.emotion.map_is_2x_book
             campaign.emotion = Emotion(config)
@@ -89,16 +89,20 @@ def preflight_rotation(runner, battle, mode):
     active = active_fleets(config)
     states = deepcopy(config.cross_get(ROTATION_PATH + '.State', {}))
     if not isinstance(states, dict):
-        states = {}
+        raise FleetManagementError('待恢复换船记录格式无效，保留原记录，不操作舰队')
     recovering, recovery_fleets = set(), set()
     for target, progress in states.items():
         if isinstance(progress, dict) and (progress.get('pending') or progress.get('rescan') or
                 (progress.get('source') and (not progress.get('paused') or
                  progress.get('rule') != rules.get(target) or progress.get('policy') != 'same_slot_morale_v1'))):
+            source = progress.get('source')
+            if str(target) not in ('1', '2', '3', '4', '5', '6') or (
+                    source is not None and (type(source) is not int or not 0 <= source <= 6)):
+                raise FleetManagementError('待恢复换船记录的舰队编号无效，保留原记录，不操作舰队')
             recovering.add(int(target))
             recovery_fleets.add(int(target))
-            if progress.get('source'):
-                recovery_fleets.add(progress['source'])
+            if source:
+                recovery_fleets.add(source)
             states[target] = {'rescan': True}
     selected = {role: actual for role, actual in active.items()
                 if rules.get(str(actual), {}).get('slots')
@@ -130,11 +134,6 @@ def preflight_rotation(runner, battle, mode):
     emotion = RotationEmotion(config, context, rules, selected)
     emotion.map_is_2x_book = book
     campaign.emotion = emotion
-    if recovering:
-        logger.info('自动清理上轮未完成记录，按实际编队重新扫描，不重复已恢复心情的舰位')
-        config.cross_set(ROTATION_PATH + '.State', states)
-        context['scanned'] = False
-        context.pop('portraits', None)
     scan_fleets = set(selected.values()) | recovery_fleets
     from module.runtime.fleet_training import state
     pending = state(config)['pending']
@@ -145,15 +144,25 @@ def preflight_rotation(runner, battle, mode):
     checked_this_round = fresh
     current_fleet = None
     equipment_enabled = config.cross_get(EQUIPMENT_PATH + '.Enabled', False) is True
+    equipment_pending = FleetRotationEquipment.pending(config) if equipment_enabled else {}
+    equipment_recovery = None
+    if equipment_enabled and (equipment_pending or fresh):
+        # 先校验装备码和待恢复记录，再修改状态或进入任何编队页面。
+        manager = FleetManagement(config=config, device=runner.device)
+        equipment_recovery = FleetRotationEquipment(manager)
+    if recovering:
+        logger.info('自动清理上轮未完成记录，按实际编队重新扫描，不重复已恢复心情的舰位')
+        config.cross_set(ROTATION_PATH + '.State', states)
+        context['scanned'] = False
+        context.pop('portraits', None)
     equipment_used = False
     replaced_fleets = set()
     full_scanned = False
     changes = []
     try:
         fresh_readings = {}
-        if equipment_enabled and config.cross_get(EQUIPMENT_PATH + '.State', {}):
-            manager = FleetManagement(config=config, device=runner.device)
-            FleetRotationEquipment(manager).recover_page()
+        if equipment_pending:
+            equipment_recovery.recover_page()
         if fresh:
             if manager is None:
                 manager = FleetManagement(config=config, device=runner.device)
@@ -179,11 +188,9 @@ def preflight_rotation(runner, battle, mode):
             for fleet in recovering:
                 states.pop(str(fleet), None)
             config.cross_set(ROTATION_PATH + '.State', states)
-        if equipment_enabled and config.cross_get(EQUIPMENT_PATH + '.State', {}):
-            if manager is None:
-                manager = FleetManagement(config=config, device=runner.device)
+        if equipment_pending:
             visited = True
-            FleetRotationEquipment(manager).apply_pending()
+            equipment_recovery.apply_pending()
             equipment_used = True
         training = None
         if goals(config):

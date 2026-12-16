@@ -4,6 +4,7 @@ from copy import deepcopy
 import json
 import re
 
+from module.campaign.stage_name import normalize_event_stage, normalize_post_loop_stage
 from module.combat.emotion_state import EmotionRecoveryState
 
 
@@ -99,13 +100,36 @@ def validate_fixed_candidates(rules, result):
 
 
 def hard_event_stage(name):
-    """活动C/D、HT与EX不使用港区普通编队，不能按文件中的normal默认值推断。"""
-    return bool(re.match(r'^(?:[cd]\d|ht\d|ex(?:_ex)?$)', str(name).strip().lower()))
+    """活动 C/D、HT/TH 与 EX 不使用港区普通编队。"""
+    return bool(re.match(r'^(?:[cd]\d|(?:ht|th)\d|ex(?:_ex)?$)', str(name).strip().lower()))
+
+
+def _event_stage_without_rotation(name, folder):
+    name = str(name).strip().lower()
+    normalized = normalize_post_loop_stage(normalize_event_stage(name, folder), folder)
+    # 裸 SP 是特别关；SP1 等普通活动关不在此列。
+    return any(stage in ('sp', 'ex_sp', 'extra') or hard_event_stage(stage) for stage in (name, normalized))
 
 
 def supported(task, mode, folder, stage=''):
     return (task in SUPPORTED_TASKS and mode == 'normal'
-            and (folder == 'campaign_main' or (str(folder).startswith('event_') and not hard_event_stage(stage))))
+            and (folder == 'campaign_main'
+                 or (str(folder).startswith('event_') and not _event_stage_without_rotation(stage, folder))))
+
+
+def rotation_allowed(campaign, mode, folder, stage):
+    """只操作允许脚本选择、且会实际出击的港区舰队。"""
+    config = campaign.config
+    if (config.Emotion_Mode == 'ignore' or config.Fleet_SkipPreparation
+            or config.Campaign_Mode != 'normal' or campaign.map_is_hard_mode
+            or not supported(config.task.command, mode, folder, stage)):
+        return False
+    roles = ACTIVE_ROLES.get(config.Fleet_FleetOrder, ())
+    if not roles or set(active_fleets(config)) != set(roles):
+        return False
+    # 活动入口的章节分类与地图导航一致；裸 SP 与普通 SP1/SP2 不同。
+    chapter, _ = campaign._campaign_separate_name(stage)
+    return chapter not in ('ex_sp', 'ex_ex') and not campaign._campaign_name_is_hard(stage)
 
 
 def active_fleets(config):
@@ -172,11 +196,14 @@ def calibration_changes(data, readings, stamp):
     """将实际舰队最低心情联动到普通主线/活动任务，重建数值、时间与相位。"""
     changes = {}
     for task, values in data.items():
-        if task not in SUPPORTED_TASKS or values.get('Campaign', {}).get('Mode') != 'normal':
-            continue
-        if task.startswith('Event') and hard_event_stage(values.get('Campaign', {}).get('Name', '')):
-            continue
+        campaign = values.get('Campaign', {})
         fields = values.get('Emotion', {})
+        if (task not in SUPPORTED_TASKS or campaign.get('Mode') != 'normal' or fields.get('Mode') == 'ignore'
+                or values.get('Fleet', {}).get('SkipPreparation') is True):
+            continue
+        if task.startswith('Event') and _event_stage_without_rotation(
+                campaign.get('Name', ''), campaign.get('Event')):
+            continue
         for role in (1, 2):
             actual = values.get('Fleet', {}).get(f'Fleet{role}')
             if type(actual) is not int or actual not in readings:
@@ -204,8 +231,13 @@ def calibration_changes(data, readings, stamp):
         for task in tasks:
             values = data.get(task, {})
             roles = ACTIVE_ROLES.get(values.get('Fleet', {}).get('FleetOrder'), ())
-            if (task not in SUPPORTED_TASKS or values.get('Campaign', {}).get('Mode') != 'normal' or len(roles) != 1
-                    or (task.startswith('Event') and hard_event_stage(values.get('Campaign', {}).get('Name', '')))):
+            campaign = values.get('Campaign', {})
+            if (values.get('Emotion', {}).get('Mode') == 'ignore'
+                    or values.get('Fleet', {}).get('SkipPreparation') is True):
+                continue
+            if (task not in SUPPORTED_TASKS or campaign.get('Mode') != 'normal' or len(roles) != 1
+                    or (task.startswith('Event') and _event_stage_without_rotation(
+                        campaign.get('Name', ''), campaign.get('Event')))):
                 actuals.add(None)
             else:
                 actuals.add(values['Fleet'].get(f'Fleet{roles[0]}'))

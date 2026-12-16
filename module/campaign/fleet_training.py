@@ -12,7 +12,7 @@ from module.retire.fleet_management import FleetManagement
 from module.retire.fleet_training import FleetTrainingReader
 from module.runtime.fleet_equipment import EQUIPMENT_PATH
 from module.runtime.fleet_rotation import (ROTATION_PATH, active_fleets, calibration_changes, parse_rules,
-                                           rank_sources, recorded_morale, supported, has_candidates)
+                                           rank_sources, recorded_morale, rotation_allowed, has_candidates)
 from module.runtime.fleet_training import (TRAINING_PATH, completed, due, excluded, goals, identity,
                                            interval, mark_checked, observe, restore_context, ships, state)
 
@@ -413,10 +413,16 @@ def recover_reading(runner, mode):
         out: 已知读取页面返回编队；其他页面不操作
     """
     config = runner.campaign.config
+    if not rotation_allowed(runner.campaign, mode, runner.folder, runner.stage):
+        return
+    if config.cross_get(ROTATION_PATH + '.Enabled', False) is not True and not goals(config):
+        return
     saved = config.cross_get(TRAINING_PATH, {})
-    if (isinstance(saved, dict) and saved.get('reading')
-            and supported(config.task.command, mode, runner.folder, runner.stage)):
+    if isinstance(saved, dict) and saved.get('reading'):
         manager = FleetManagement(config=config, device=runner.device)
+        if (config.cross_get(EQUIPMENT_PATH + '.Enabled', False) is True
+                and FleetRotationEquipment.pending(config)):
+            FleetRotationEquipment(manager)
         FleetTrainingReader(manager).recover_page()
 
 
@@ -431,6 +437,8 @@ def training_only(runner, battle, mode):
     from module.campaign.fleet_rotation import _required, mark_morale_checked
     from module.campaign.fleet_rotation_emotion import RotationEmotion
     config = runner.campaign.config
+    if not rotation_allowed(runner.campaign, mode, runner.folder, runner.stage):
+        return False
     context = runner.__dict__.setdefault('_fleet_rotation_context', {})
     if context.get('task') != config.task.command:
         context.clear()
@@ -450,14 +458,14 @@ def training_only(runner, battle, mode):
     runner.campaign.emotion = RotationEmotion(config, context, rules, selected)
     runner.campaign.emotion.map_is_2x_book = book
     check_due = due(config, context)
-    equipment_pending = (config.cross_get(EQUIPMENT_PATH + '.Enabled', False)
-                         and config.cross_get(EQUIPMENT_PATH + '.State', {}))
+    equipment_enabled = config.cross_get(EQUIPMENT_PATH + '.Enabled', False) is True
+    equipment_pending = FleetRotationEquipment.pending(config) if equipment_enabled else {}
     if not check_due and not state(config)['pending'] and not equipment_pending:
         return False
     manager = FleetManagement(config=config, device=runner.device)
+    equipment = FleetRotationEquipment(manager) if equipment_enabled else None
     session = TrainingSession(runner, manager, context, rules, selected)
-    if config.cross_get(EQUIPMENT_PATH + '.Enabled', False) and config.cross_get(EQUIPMENT_PATH + '.State', {}):
-        equipment = FleetRotationEquipment(manager)
+    if equipment_pending:
         equipment.recover_page()
     if session.saved.get('reading'):
         session.reader.recover_page()
@@ -474,11 +482,11 @@ def training_only(runner, battle, mode):
         context['scanned'] = True
         context['training_selected_only'] = selected_only
         if equipment_pending:
-            FleetRotationEquipment(manager).apply_pending()
+            equipment.apply_pending()
         session.process(fresh=True, force=True)
         mark_morale_checked(config, runner.campaign.emotion, selected, battle, context)
     elif equipment_pending:
-        FleetRotationEquipment(manager).apply_pending()
+        equipment.apply_pending()
     manager.finish_rotation()
     manager._commit_formation()
     from module.dorm.fleet_rotation import rest_after_rotation
@@ -495,8 +503,7 @@ def training_only(runner, battle, mode):
 def after_battle_due(runner, mode):
     from module.campaign.fleet_rotation import _required, morale_due
     config = runner.campaign.config
-    if (not supported(config.task.command, mode, runner.folder, runner.stage)
-            or config.Campaign_Mode != 'normal'
+    if (not rotation_allowed(runner.campaign, mode, runner.folder, runner.stage)
             or (not goals(config) and config.cross_get(ROTATION_PATH + '.Enabled', False) is not True)):
         return False
     rules = parse_rules(config.cross_get(ROTATION_PATH + '.Rules', '{}'))

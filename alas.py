@@ -1413,6 +1413,7 @@ class AzurLaneAutoScript:
                 'recoverable' — 可恢复的失败，不计入连续失败限制。
                 'scheduled_restart' — 定时重启模拟器引起的计划中断，不算成功也不计入故障。
                 'logged_in_elsewhere' — 检测到别处登录弹窗，已关闭模拟器等待冷却后重启。
+                'fleet_rotation_blocked' — 换船失败，保留记录与游戏现场，不自动重试。
         """
         from module.runtime.preview import set_task
         command = inflection.underscore(command)
@@ -1464,6 +1465,9 @@ class AzurLaneAutoScript:
             self._os_zone_locked_failed = True
             self.config.task_delay(server_update=True)
             return False
+        except FleetRotationBlocked as e:
+            logger.error(f'[智能换船] 本次未完成：{e}。保留现有编队和待恢复记录，不重试或重启游戏；请检查后再运行。')
+            return 'fleet_rotation_blocked'
         except (MindCalculatorScanError, FleetManagementError) as e:
             logger.error_context(
                 title=('舰队管理未完成' if isinstance(e, FleetManagementError) else
@@ -3027,6 +3031,11 @@ class AzurLaneAutoScript:
                             )
                     except Exception:
                         logger.warning('[AzurPilot] 每任务推送通知异常，已跳过')
+
+                if success == 'fleet_rotation_blocked':
+                    # 不写 NextRun 或开关，不进入失败重试和空队列回港逻辑。
+                    self._stop_daily_summary_scheduler()
+                    return False
 
                 # 仓库识别不确定已由任务设置失败间隔；重启无法修复模板或数字。
                 if success is False and getattr(self, '_storage_statistics_failed', False):
