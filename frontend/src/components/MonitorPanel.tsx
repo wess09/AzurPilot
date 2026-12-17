@@ -168,7 +168,7 @@ export const MonitorPanel = memo(function MonitorPanel({instance}: {instance: st
     <div className="monitor-view" hidden={view !== 'logs'}><LogPanel key={instance} active={view === 'logs'} onEntries={view === 'preview' ? setEntries : undefined}/></div>
     <div className="monitor-view" hidden={view !== 'preview'}>
       {view === 'preview' && <RecentLogs entries={entries}/>}
-      <div className="preview-stage"><div className="preview-screen">{view === 'preview' && image ? <img src={image} alt={ui('monitor.screenshotAlt')}/> : <Empty icon={<Image size={42}/>} title={ui('monitor.waitingScreenshot')}>{ui('monitor.screenshotHint')}</Empty>}</div></div>
+      <div className="preview-stage"><div className="preview-screen">{view === 'preview' && image ? <img src={image} alt={ui('monitor.screenshotAlt')} data-image-loading="skip"/> : <Empty icon={<Image size={42}/>} title={ui('monitor.waitingScreenshot')}>{ui('monitor.screenshotHint')}</Empty>}</div></div>
     </div>
   </Panel>
 })
