@@ -6,7 +6,6 @@ scrcpy、nemu_ipc、ldopengl、modavd），提供截图、分辨率校验、黑�
 """
 import os
 import time
-from collections import deque
 from PIL import Image
 from module.runtime.preview import publish
 
@@ -26,6 +25,7 @@ from module.device.method.modavd import ModAVD
 from module.device.method.nemu_ipc import NemuIpc
 from module.device.method.scrcpy import Scrcpy
 from module.device.method.wsa import WSA
+from module.device.screenshot_history import ScreenshotHistory
 from module.exception import RequestHumanTakeover, ScriptError
 from module.logger import logger
 
@@ -190,7 +190,7 @@ class Screenshot(AzurPilotAndroid, Adb, WSA, DroidCast, AScreenCap, Scrcpy, Nemu
         队列长度由配置 Error_ScreenshotLength 控制，限制在 1~400 范围内。
 
         Returns:
-            deque: 存储 {'time': datetime, 'image': np.ndarray} 字典的队列。
+            ScreenshotHistory: 按原始像素提供历史截图，较旧的帧以无损格式保存。
         """
         try:
             length = int(self.config.Error_ScreenshotLength)
@@ -199,7 +199,7 @@ class Screenshot(AzurPilotAndroid, Adb, WSA, DroidCast, AScreenCap, Scrcpy, Nemu
             raise RequestHumanTakeover
         # 限制在 1~400 范围内
         length = max(1, min(length, 400))
-        return deque(maxlen=length)
+        return ScreenshotHistory(maxlen=length)
 
     def save_screenshot(self, genre='items', interval=None, to_base_folder=False):
         """保存截图。使用毫秒时间戳作为文件名。
