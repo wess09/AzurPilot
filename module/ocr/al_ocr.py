@@ -34,7 +34,7 @@ from module.exception import RequestHumanTakeover
 from module.logger import logger
 from module.config.config import AzurLaneConfig, resolve_ocr_device
 from module.config.utils import DEFAULT_CONFIG_NAME
-from module.ocr.windows_ml import DML_EP, create_onnx_session
+from module.ocr.windows_ml import DML_EP, create_onnx_session, dml_low_memory_enabled
 
 
 def handle_ocr_error(e):
@@ -418,6 +418,7 @@ def _create_windows_ocr_session(ort, model_path, engine_config, session_options_
         info.st_mtime_ns,
         ocr_device,
         allow_vendor_execution_providers,
+        dml_low_memory_enabled(),
         engine_config.enable_cpu_mem_arena,
         engine_config.get('intra_op_num_threads', -1),
         engine_config.get('inter_op_num_threads', -1),

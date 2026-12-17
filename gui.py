@@ -426,10 +426,16 @@ def func(
         type=str,
         help="启动时运行指定配置的AzurPilot",
     )
-    parser.add_argument(
+    memory_options = parser.add_mutually_exclusive_group()
+    memory_options.add_argument(
         "--low-memory",
         action="store_true",
         help="降低任务进程内存：本地 OCR 使用 CPU，保留模型、实例设置和独立 OCR 服务。",
+    )
+    memory_options.add_argument(
+        "--low-memory-gpu-ocr",
+        action="store_true",
+        help="让 NVIDIA Windows DirectML OCR 使用低内存内核（可能较慢），保留 GPU 和 OCR 服务。",
     )
     # -r/--reload 是父启动器参数；这里保持 parse_known_args 忽略它，
     # 不声明同名选项，避免 --r 缩写与 --run 产生歧义。
@@ -443,6 +449,9 @@ def func(
     ssl = ssl_key is not None and ssl_cert is not None
     State.electron = args.electron
     State.low_memory = args.low_memory
+    if args.low_memory_gpu_ocr:
+        from module.ocr.windows_ml import DML_LOW_MEMORY_ENV
+        os.environ[DML_LOW_MEMORY_ENV] = "1"
     State.webui_host = host
 
     # 记录启动器配置
