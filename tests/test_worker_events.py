@@ -9,7 +9,7 @@ from unittest.mock import Mock, patch
 
 from rich.text import Text
 
-from module.runtime.process_manager import ProcessManager
+from module.runtime.process_manager import ProcessManager, _WorkerMessageQueue
 from module.runtime.setting import State
 from module.runtime.worker_events import ExitEvent, TaskEvent, WorkerResult
 
@@ -113,10 +113,22 @@ class TestWorkerEvents(unittest.TestCase):
         self.assertEqual(self.manager.state, 4)
         self.assertIsNone(self.manager.current_task)
 
+    def test_manager_only_receives_bytes_for_logs_and_events(self):
+        proxy = queue.Queue()
+        output = _WorkerMessageQueue(proxy)
+        for value in (Text("日志", style="red"), TaskEvent("run", "Main"), ExitEvent("run", WorkerResult.UPDATE)):
+            output.put(value)
+            payload = proxy.get_nowait()
+            self.assertIsInstance(payload, bytes)
+            proxy.put(payload)
+            self.assertEqual(output.get_nowait(), value)
+        with self.assertRaises(queue.Empty):
+            output.get(timeout=0)
+
     def test_reader_drains_messages_from_already_exited_process(self):
         context = multiprocessing.get_context("spawn")
         with context.Manager() as shared:
-            output = shared.Queue()
+            output = _WorkerMessageQueue(shared.Queue())
             process = context.Process(target=emit_final_messages, args=(output,))
             process.start()
             process.join(timeout=10)
@@ -231,6 +243,28 @@ class TestWorkerEvents(unittest.TestCase):
                             ProcessManager.run_process("test", "alas", output, event, run_id="run")
                 self.assertEqual(output.get_nowait(), ExitEvent("run", expected))
                 self.assertTrue(output.empty())
+
+    def test_low_memory_overrides_only_the_current_workers_local_ocr_device(self):
+        from module.config.config import AzurLaneConfig
+        from module.ocr.al_ocr import OcrSettings
+
+        config = AzurLaneConfig.__new__(AzurLaneConfig)
+        config.Optimization_OcrDevice = "gpu"
+        config.Optimization_OcrModelVersionChinese = "pro"
+        output = queue.Queue()
+
+        def run(*_):
+            settings = OcrSettings.from_config(config, "cn")
+            self.assertEqual((settings.device, settings.model_version), ("cpu", "pro"))
+            self.assertEqual(config.Optimization_OcrDevice, "gpu")
+            return WorkerResult.FINISHED
+
+        with patch.object(State, "low_memory", True):
+            self.assertEqual(config.ocr_device, "gpu")
+            with patch.object(ProcessManager, "_run_process", side_effect=run):
+                ProcessManager.run_process("test", "Main", output, run_id="run", low_memory=True)
+        self.assertEqual(output.get_nowait(), ExitEvent("run", WorkerResult.FINISHED))
+        self.assertEqual(config.ocr_device, "gpu")
 
     def test_task_events_work_without_preview_channel(self):
         from module.runtime.preview import set_task

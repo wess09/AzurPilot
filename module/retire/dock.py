@@ -109,7 +109,7 @@ class Dock(Equipment):
         text, = reader.cnocr.atomic_ocr_for_single_lines([field], None)
         return ''.join(text).strip() == name
 
-    def _wait_verified_search(self, name, scanner, background, before, was_empty):
+    def _wait_verified_search(self, name, scanner, background, was_empty, verify_results=None):
         """历史面板遮住首排卡片，收起后重新确认搜索框、选择栏和结果。"""
         import numpy as np
         from module.runtime.mind_recognition import top_dock_slots
@@ -118,6 +118,7 @@ class Dock(Equipment):
         previous = None
         stable = Timer(0.5)
         reason = '结果未稳定'
+        name_matcher = None
         empty_cleared = not was_empty
         for image in self.loop(skip_first=False, timeout=Timer(5)):
             # 任何未核实的帧都会打断连续稳定计时。
@@ -150,7 +151,22 @@ class Dock(Equipment):
                 excluded = tuple((col, row) for col, row, button in CARD_GRIDS.generate()
                                  if col not in slots.get(button.area[1], ()))
                 names = FleetNameScanner(excluded_positions=excluded).scan(image)
-                if names != [name] * sum(len(cols) for cols in slots.values()):
+                positions = [button.area[:2] for col, row, button in CARD_GRIDS.generate()
+                             if col in slots.get(button.area[1], ())]
+                verified = len(names) == len(positions)
+                if verified and verify_results is not None:
+                    verified = verify_results(image, positions, names)
+                elif verified:
+                    # 通用按名选船只会点同名卡；在同一页有确切命中时，允许
+                    # 跳过未知别名，但已知不同舰名和空白卡仍说明列表不可信。
+                    verified = name in names
+                    if verified and any(caption != name for caption in names):
+                        if name_matcher is None:
+                            from module.retire.ship_name import ShipNameMatcher
+                            name_matcher = ShipNameMatcher(server.server)
+                        verified = all(caption == name or name_matcher.resolve(caption)[1] == 'unconfirmed'
+                                       for caption in names)
+                if not verified:
                     reason = '候选舰名与当前查询不符'
                     previous = None
                     continue
@@ -163,7 +179,7 @@ class Dock(Equipment):
         logger.warning(f'未能核实搜索结果 {name!r}：{reason}')
         return False
 
-    def dock_search_name(self, name, skip_first_screenshot=True, *, verify_input=False):
+    def dock_search_name(self, name, skip_first_screenshot=True, *, verify_input=False, verify_results=None):
         """始终核对换船栏，显式核实输入文字时允许卡片不变。
 
         Pages:
@@ -216,7 +232,7 @@ class Dock(Equipment):
         search_result = current
         self.device.click(DOCK_SEARCH_DISMISS)
         if verify_input:
-            return self._wait_verified_search(name, scanner, background, before, was_empty)
+            return self._wait_verified_search(name, scanner, background, was_empty, verify_results)
         self.device.screenshot()
         current = scanner.scan(self.device.image)
         stable = Timer(0.5).start()

@@ -20,10 +20,6 @@ from module.daemon.daemon_base import DaemonBase
 from module.exception import RequestHumanTakeover
 from module.logger import logger
 
-# 框架入口先加载 Device 并注册 pkg_resources 兼容层，随后才能加载 u2/adbutils。
-import uiautomator2 as u2
-
-
 def float2str(n, decimal=3):
     """将数值转换为带 's' 后缀的时间字符串。
 
@@ -48,9 +44,10 @@ class Benchmark(DaemonBase, CampaignUI):
     @cached_property
     def _u2_benchmark_client(self):
         """测速不经过设备 u2 属性的 keepalive 初始化，避免触发 agent 安装恢复。"""
+        from module.device.method.uiautomator_patches import PrivateAdbDevice, u2
+
         serial = self.device.serial
         if getattr(self.device, 'modavd_instance', None):
-            from module.device.connection_attr import PrivateAdbDevice
             return PrivateAdbDevice(self.device.adb_client, serial)
         if serial.startswith(('emulator-', '127.0.0.1:')):
             return u2.connect_usb(serial)

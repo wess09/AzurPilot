@@ -16,10 +16,9 @@
     调整信息栏文字图像的对比度，用于模板匹配识别信息栏内容。
 """
 
-from scipy import signal
-
 from module.base.base import ModuleBase
 from module.base.button import Button
+from module.base.color_profile import color_profile_peaks
 from module.base.timer import Timer
 from module.base.utils import *
 from module.combat.assets import BATTLE_PREPARATION
@@ -80,7 +79,7 @@ class InfoHandler(ModuleBase):
             # 蓝色线条间距约为 56 像素
             'distance': 50,
         }
-        peaks, _ = signal.find_peaks(line, **parameters)
+        peaks = color_profile_peaks(line, **parameters)
         return len(peaks)
 
     def wait_until_info_bar_disappear(self):
@@ -594,6 +593,8 @@ class InfoHandler(ModuleBase):
             'rel_height': 5,
         }
         y_count = np.sum(image, axis=1)
+        from scipy import signal
+
         peaks, properties = signal.find_peaks(y_count, **parameters)
         buttons = []
         total = len(peaks)
@@ -634,6 +635,8 @@ class InfoHandler(ModuleBase):
             # rel_height 约为 240 / 48
             'rel_height': 4,
         }
+        from scipy import signal
+
         peaks, properties = signal.find_peaks(line, **parameters)
         buttons = []
         total = len(peaks)
@@ -675,6 +678,8 @@ class InfoHandler(ModuleBase):
             'distance': 60,
         }
         y_count = np.convolve(np.sum(image, axis=1), np.ones(15), mode='same')
+        from scipy import signal
+
         peaks, properties = signal.find_peaks(y_count, **parameters)
         buttons = []
         total = len(peaks)

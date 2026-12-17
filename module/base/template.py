@@ -6,8 +6,6 @@
 
 import os
 
-import imageio
-
 from module.base.button import Button
 from module.base.decorator import cached_property
 from module.base.resource import Resource
@@ -65,6 +63,8 @@ class Template(Resource):
         """获取已加载的模板图像数组（或 GIF 帧列表）。"""
         if self._image is None:
             if self.is_gif:
+                import imageio
+
                 self._image = []
                 channel = 0
                 for image in imageio.mimread(self.file):
@@ -304,6 +304,15 @@ class Template(Resource):
         button = self._point_to_button(point, image=image, name=name)
         return sim, button
 
+    @staticmethod
+    def _match_points(scores, similarity):
+        """按原有行优先顺序返回 (x, y)，仅对超过阈值的少量命中点计算坐标。"""
+        indices = np.flatnonzero(scores > similarity)
+        if not indices.size:
+            return indices.reshape(0, 2)
+        y, x = np.divmod(indices, scores.shape[1])
+        return np.column_stack((x, y))
+
     def match_multi(self, image, scaling=1.0, similarity=0.85, threshold=3, name=None):
         """模板匹配多个位置，返回所有匹配结果的 Button 列表。
 
@@ -324,16 +333,18 @@ class Template(Resource):
 
         raw = image
         if self.is_gif:
-            result = []
+            matches = []
             for template in self.image:
                 res = cv2.matchTemplate(image, template, cv2.TM_CCOEFF_NORMED)
-                result += np.array(np.where(res > similarity)).T[:, ::-1].tolist()
+                matches.append(self._match_points(res, similarity))
                 res = cv2.matchTemplate(image, cv2.flip(template, 1), cv2.TM_CCOEFF_NORMED)
-                result += np.array(np.where(res > similarity)).T[:, ::-1].tolist()
-            result = np.array(result)
+                matches.append(self._match_points(res, similarity))
+            if not matches:
+                return []
+            result = np.concatenate(matches)
         else:
-            result = cv2.matchTemplate(image, self.image, cv2.TM_CCOEFF_NORMED)
-            result = np.array(np.where(result > similarity)).T[:, ::-1]
+            res = cv2.matchTemplate(image, self.image, cv2.TM_CCOEFF_NORMED)
+            result = self._match_points(res, similarity)
 
         # result: np.array([[x0, y0], [x1, y1], ...])  匹配位置坐标数组
         if scaling != 1.0:

@@ -64,7 +64,10 @@ class TestUpdaterReload(unittest.TestCase):
     def test_update_cleans_before_triggering_webui_reload(self):
         order = []
         app_module = types.ModuleType("module.api.lifecycle")
-        app_module.clearup = lambda: order.append("clearup")
+        def clearup(*, running_before_update):
+            self.assertEqual(["alas"], list(running_before_update))
+            order.append("clearup")
+        app_module.clearup = clearup
         updater = self._updater()
         updater._trigger_reload = Mock(side_effect=lambda: order.append("trigger"))
 
@@ -85,7 +88,7 @@ class TestUpdaterReload(unittest.TestCase):
         order = []
         app_module = types.ModuleType("module.api.lifecycle")
 
-        def clearup():
+        def clearup(**kwargs):
             order.append("clearup")
             raise RuntimeError("cleanup failed")
 
@@ -277,7 +280,7 @@ class TestUpdaterReload(unittest.TestCase):
     def test_update_marks_pending_sync_before_notifying_parent(self):
         order = []
         app_module = types.ModuleType("module.api.lifecycle")
-        app_module.clearup = lambda: order.append("clearup")
+        app_module.clearup = lambda **kwargs: order.append("clearup")
         updater = self._updater()
         updater.update.side_effect = lambda: order.append("git") or True
         updater._trigger_reload = Mock(side_effect=lambda: order.append("reload"))

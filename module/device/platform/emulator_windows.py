@@ -99,6 +99,7 @@ class EmulatorInstance(EmulatorInstanceBase):
 @dataclass(eq=False, kw_only=True)
 class ModAVDInstance(EmulatorInstance):
     console_serial: str
+    title: str = ''
     adb_exe: str
     server_port: int
     running: bool
@@ -106,7 +107,7 @@ class ModAVDInstance(EmulatorInstance):
 
 def modavd_manager(path):
     """安装目录、管理器和 tools 下的 CLI 统一存为管理器路径。"""
-    root = Path(path)
+    root = Path(os.fspath(path).strip().strip('"'))
     if root.suffix.lower() == '.exe':
         root = root.parent
         if root.name.lower() == 'tools':
@@ -136,7 +137,7 @@ def modavd_instances(manager):
     return [
         ModAVDInstance(
             serial=item['adb_address'], console_serial=item['serial'], path=manager,
-            name=item['name'], index=item['index'], running=item['running'],
+            name=item['name'], title=item.get('title', ''), index=item['index'], running=item['running'],
             adb_exe=data['adb_exe'], server_port=data['script_adb_server_port'],
         )
         for item in data['instances']
@@ -746,10 +747,14 @@ class EmulatorManager(EmulatorManagerBase):
             instances = [i for em in self.all_emulators if em == Emulator.ModAVD for i in em.iter_instances()]
         if serial == 'auto':
             if name:
-                instances = [i for i in instances if name in (i.name, str(i.index))]
+                # 优先匹配稳定的内部名称或编号，其次才是管理器显示的自定义名称。
+                exact = [i for i in instances if name in (i.name, str(i.index))]
+                instances = exact or [i for i in instances if i.title == name]
             elif len(instances) > 1:
                 instances = [i for i in instances if i.running]
         else:
+            if serial.lower().startswith('localhost:'):
+                serial = '127.0.0.1:' + serial.split(':', 1)[1]
             instances = [i for i in instances if serial in (i.serial, i.console_serial)]
         if len(instances) > 1:
             raise RuntimeError('匹配到多个 ModAVD 实例，请指定安装路径和 ADB 地址')

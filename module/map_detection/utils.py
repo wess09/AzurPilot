@@ -9,7 +9,6 @@
 """
 
 import numpy as np
-from scipy import optimize
 
 from module.base.utils import area_pad
 
@@ -545,6 +544,9 @@ def fit_points(points, mod, encourage=1):
     # 快速局部最小化器
     # result = optimize.minimize(cal_distance, np.mean(points, axis=0), method='SLSQP')
     # return result['x'] % mod
+
+    # 只有真正拟合几何点时才加载优化器；普通图像模板也会使用本模块。
+    from scipy import optimize
 
     # 暴力全局最小化器
     area = np.append(-mod - 10, mod + 10)

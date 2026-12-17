@@ -3,6 +3,7 @@
 import cv2
 import numpy as np
 
+from module.device.scroll_band import ScrollBand
 from module.device.scroll_capture import capture_scroll
 from module.logger import logger
 from module.storage.statistics_recognition import GRID_AREA, StorageCard, StorageRecognitionError, detect_rows
@@ -59,7 +60,7 @@ class MaterialPanorama:
                 if i < len(self.bands) and not last:
                     continue
                 raise StorageRecognitionError('材料行太靠近屏幕边缘，无法截取完整图标')
-            band = image[start:stop, left:right].copy()
+            band = ScrollBand(image[start:stop, left:right])
             boxes = [(card.area[0] - left, card.area[1] - start, card.present) for card in row]
             if i == len(self.bands):
                 self.bands.append(band)
@@ -71,10 +72,16 @@ class MaterialPanorama:
         return aligned
 
     def finish(self):
-        image = np.concatenate([self.header, *self.bands])
-        rows = []
+        """Build the final image, releasing each captured band as it is copied."""
+        bands, self.bands = self.bands, []
         top = len(self.header)
-        for band, boxes in zip(self.bands, self.boxes):
+        image = np.empty((top + sum(map(len, bands)), *self.header.shape[1:]), dtype=self.header.dtype)
+        image[:top] = self.header
+        rows = []
+        bands.reverse()
+        for boxes in self.boxes:
+            band = bands.pop()
+            image[top:top + len(band)] = band.pixels()
             row = []
             for x, y, present in boxes:
                 y += top
@@ -115,7 +122,7 @@ def capture_materials(first, rows, read_frame, touch, check_stop, *, speed=DRAG_
             y = _row_y(row)
             sample = frame[y + 12:y + 108, GRID_AREA[0]:GRID_AREA[2]:6]
             for index in range(max(0, len(panorama.bands) - 4), len(panorama.bands)):
-                band = panorama.bands[index][STITCH_MARGIN + 8:STITCH_MARGIN + 112, ::6]
+                band = panorama.bands[index].pixels()[STITCH_MARGIN + 8:STITCH_MARGIN + 112, ::6]
                 score = cv2.matchTemplate(band, sample, cv2.TM_CCOEFF_NORMED).max()
                 if score > max(.85, best):
                     best = score

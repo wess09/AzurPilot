@@ -5,6 +5,7 @@ import subprocess
 import sys
 import threading
 import unittest
+import weakref
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import FrozenInstanceError, replace
 from pathlib import Path
@@ -205,16 +206,43 @@ class TestOcrSettingsCache(unittest.TestCase):
         other = AlOcr(name='jp', config=make_config())
         for ocr in (first, second, other):
             ocr.init()
-        old_first = first.model
+        old_first, old_second = first.model, second.model
 
         self.assertEqual(al_ocr.release_ocr_models(names=['cn']), 2)
         self.assertTrue(old_first.closed)
-        self.assertTrue(second.model.closed)
+        self.assertTrue(old_second.closed)
+        self.assertIsNone(second.model)
         self.assertFalse(other.model.closed)
         self.assertEqual(first.ocr(None), '测试文本')
         self.assertIsNot(first.model, old_first)
         self.assertEqual(other.ocr(None), '测试文本')
         self.assertEqual(self.factory.call_count, 4)
+
+    def test_idle_releases_all_models_even_if_adapters_survive(self):
+        from module.base.resource import _release_ocr_resources
+
+        settings = OcrSettings('onnxruntime', 'cpu', False, 'standard')
+        adapters = [AlOcr(name=name, settings=settings) for name in ('azur_lane_jp', 'ppocr_v6')]
+        for adapter in adapters:
+            adapter.det(None)
+        refs = [weakref.ref(model) for adapter in adapters
+                for model in (adapter.model, adapter._det_model)]
+        self.assertEqual(_release_ocr_resources(''), 4)
+        self.assertTrue(all(ref() is None for ref in refs))
+        for adapter in adapters:
+            self.assertIsNone(adapter.model)
+            self.assertIsNone(adapter._det_model)
+            self.assertEqual(adapter.ocr(None), '测试文本')
+
+    def test_worker_does_not_keep_last_input_between_jobs(self):
+        class Frame:
+            pass
+        frame = Frame()
+        ref = weakref.ref(frame)
+        al_ocr._run_ocr_queued(lambda image: None, frame)
+        al_ocr._ocr_queue.join()
+        del frame
+        self.assertIsNone(ref())
 
     def test_concurrent_init_and_inference_share_one_model_on_worker_thread(self):
         settings = OcrSettings('onnxruntime', 'cpu', False, 'standard')
@@ -288,6 +316,19 @@ class TestOcrSettingsCache(unittest.TestCase):
 
 
 class TestOcrModelFactories(unittest.TestCase):
+    def test_low_memory_does_not_benchmark_or_replace_the_saved_device(self):
+        from module.device.device import Device
+        from module.runtime.setting import State
+
+        config = SimpleNamespace(Optimization_OcrDevice='auto')
+        with (
+            patch.object(State, 'worker_cpu_ocr', True),
+            patch('module.daemon.ocr_benchmark.OcrBenchmark') as benchmark,
+        ):
+            Device.run_simple_ocr_benchmark(SimpleNamespace(config=config))
+        benchmark.assert_not_called()
+        self.assertEqual(config.Optimization_OcrDevice, 'auto')
+
     def test_device_overrides_keep_platform_auto_selection(self):
         for platform_name, expected in [('darwin', 'ane'), ('win32', 'auto'), ('linux', 'gpu')]:
             with (

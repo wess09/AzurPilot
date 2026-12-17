@@ -103,6 +103,10 @@ class StorageStatisticsError(Exception):
     """仓库识别或提交失败；保留旧数据，不重启模拟器掩盖识别问题。"""
 
 
+class WarArchivesEntranceNotFoundError(Exception):
+    """作战档案列表中未能定位所选活动，延后本任务而不重启游戏。"""
+
+
 class ScriptError(Exception):
     """脚本逻辑错误。
 

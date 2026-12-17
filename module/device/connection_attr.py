@@ -18,7 +18,6 @@ import zipfile
 from pathlib import Path
 
 import adbutils
-import uiautomator2 as u2
 from adbutils import AdbClient, AdbDevice
 
 from module.base.decorator import cached_property
@@ -43,25 +42,6 @@ def platform_tools_url():
     if sys.platform.startswith('linux'):
         return 'https://dl.google.com/android/repository/platform-tools-latest-linux.zip'
     return None
-
-
-class PrivateAdbDevice(u2.Device):
-    """让 uiautomator2 的端口转发和 agent 初始化使用本设备的 ADB 客户端。"""
-
-    def __init__(self, client, serial):
-        super().__init__(serial)
-        self.client = client
-
-    @property
-    def _adb_device(self):
-        return self.client.device(self._serial)
-
-    def _wait_for_device(self, timeout=None):
-        try:
-            self.client.wait_for(self._serial, timeout=timeout or 3)
-        except adbutils.AdbTimeout:
-            return None
-        return self._adb_device
 
 
 class ConnectionAttr:
@@ -193,25 +173,39 @@ class ConnectionAttr:
         return '' if value in ('None', 'False', 'True') else value
 
     def _bind_modavd(self, serial, *, detected=False):
-        from module.device.platform.emulator_windows import EmulatorManager
+        from module.device.platform.emulator_windows import Emulator, EmulatorManager
 
         kind = getattr(self.config, 'EmulatorInfo_Emulator', 'auto')
-        explicit = kind == 'ModAVD'
-        if kind not in ('auto', 'ModAVD'):
+        native = getattr(self.config, 'Emulator_ScreenshotMethod', '') == 'modavd'
+        # 已选择专用截图时先定位 ModAVD，避免默认 ADB 上的其他设备干扰 auto。
+        local = serial.lower().startswith(('127.0.0.1:', 'localhost:', 'emulator-'))
+        if kind not in ('auto', 'ModAVD') and not (native and local and kind != 'SSH'):
             return False
-        if not explicit and not serial.startswith(('127.0.0.1:', 'emulator-')) and not (detected and serial == 'auto'):
+        explicit = kind == 'ModAVD' or native
+        if not explicit and not local and not (detected and serial == 'auto'):
             return False
 
-        path = self._emulator_field('path') if explicit else ''
+        path = self._emulator_field('path').strip('"') if explicit else ''
         name = self._emulator_field('name') if explicit else ''
+        # 切换类型后 WebUI 可能保留上一次自动写回的其他模拟器路径。
+        previous = Emulator.path_to_type(path)
+        if previous and previous != Emulator.ModAVD:
+            logger.warning(f'[设备-ModAVD] 忽略旧的 {previous} 安装路径，重新查找 ModAVD')
+            path = ''
+            if name.startswith(('MuMuPlayer-', 'MuMuPlayerGlobal-', 'YXArkNights-')):
+                name = ''
         try:
             instance = EmulatorManager().find_modavd(serial, path, name)
         except (OSError, subprocess.TimeoutExpired, RuntimeError, KeyError) as exc:
-            raise RequestHumanTakeover(f'ModAVD 实例查询失败: {exc}') from exc
+            raise RequestHumanTakeover(f'ModAVD 实例查询失败 ({path or "自动检测"}): {exc}') from exc
         if explicit and not instance:
-            raise RequestHumanTakeover('未找到匹配的 ModAVD 实例，请检查安装路径和 ADB 地址')
+            raise RequestHumanTakeover(
+                f'未找到 ModAVD 实例 (Serial={serial}, 名称={name or "自动"}, 路径={path or "自动"})。'
+                '请填写 ModAVD 安装目录和管理器中目标实例的 ADB 地址。'
+            )
         if not instance or (detected and not instance.running):
             return False
+        logger.info(f'[设备-ModAVD] {instance.name} → {instance.serial}，脚本 ADB 端口 {instance.server_port}')
         self.modavd_instance = instance
         self.serial = instance.serial
         if detected:
@@ -545,7 +539,7 @@ class ConnectionAttr:
         return AdbDevice(self.adb_client, self.serial)
 
     @cached_property
-    def u2(self) -> u2.Device:
+    def u2(self) -> 'u2.Device':
         """获取 uiautomator2 设备实例。
 
         根据连接类型选择不同的连接方式：
@@ -558,6 +552,8 @@ class ConnectionAttr:
         Returns:
             u2.Device: uiautomator2 设备对象。
         """
+        from module.device.method.uiautomator_patches import PrivateAdbDevice, u2
+
         if self.modavd_instance:
             device = PrivateAdbDevice(self.adb_client, self.serial)
         elif self.is_over_http:

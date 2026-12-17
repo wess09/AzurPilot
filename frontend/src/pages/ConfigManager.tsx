@@ -5,15 +5,16 @@
 import {LoadBoundary} from '../components/ui/load-boundary'
 
 
-import { useState } from 'react'
+import { useState, type ChangeEvent, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowRight, Download, FileJson, MonitorSmartphone, Play, Plus, Trash2 } from 'lucide-react'
 import { api } from '../api/client'
 import { useApp, useConnection } from '../app/context'
 import { CreateInstance } from '../app/App'
 import { taskLabel } from '../components/taskNavItems'
-import { ActionGroup, Empty, ErrorBox, PageTitle, Panel, StatusBadge } from '../components/ui'
+import { ActionGroup, Empty, ErrorBox, Modal, PageTitle, Panel, StatusBadge } from '../components/ui'
 import {FleetCardGrid} from './FleetVirtualViews'
+import {Select} from '../components/FormControls'
 
 /** 把配置写成 json 文件下载。内容即配置本体（含 Alas 段），与导入接口期望的格式一致。 */
 function downloadJson(filename: string, data: unknown) {
@@ -33,9 +34,69 @@ function downloadJson(filename: string, data: unknown) {
  *
  * 删除要带 revision（磁盘 JSON 的 SHA-256），所以先取一次配置再删。
  */
+function ReplaceConfig({onClose}: {onClose: () => void}) {
+  const {instances, refresh, notify, ui} = useApp()
+  const connection = useConnection()
+  const stopped = instances.filter(item => item.status === 'stopped')
+  const [target, setTarget] = useState('')
+  const [selection, setSelection] = useState<{name: string; content: string; revision: string} | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const canReplace = connection === 'ready' && stopped.some(item => item.name === target)
+
+  async function chooseFile(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.currentTarget.files?.[0]
+    setSelection(null); setError('')
+    if (!file || !canReplace) return
+    setBusy(true)
+    try {
+      const [content, config] = await Promise.all([file.text(), api.request('config.get', {instance: target})])
+      setSelection({name: file.name, content, revision: config.revision})
+    } catch (err) { setError((err as Error).message) }
+    finally { setBusy(false) }
+  }
+
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    if (!selection || !canReplace || busy) return
+    setBusy(true); setError('')
+    try {
+      const {backup} = await api.request('config.replace', {
+        instance: target, revision: selection.revision, content: selection.content,
+      })
+      onClose()
+      notify(ui('config.replaced', {name: target, backup}))
+      await refresh()
+    } catch (err) { setError((err as Error).message) }
+    finally { setBusy(false) }
+  }
+
+  return <Modal title={ui('config.replace')} onClose={() => {if (!busy) onClose()}}>
+    <form className="form-stack" onSubmit={submit}>
+      {stopped.length === 0 ? <p>{ui('config.replaceEmpty')}</p> : <label>
+        {ui('config.replaceTarget')}
+        <Select required value={target} disabled={busy} onChange={event => {
+          setTarget(event.target.value); setSelection(null); setError('')
+        }}>
+          <option value="">{ui('config.replaceTarget')}</option>
+          {stopped.map(item => <option key={item.name} value={item.name}>{item.name}</option>)}
+        </Select>
+      </label>}
+      {target && <p>{ui('config.replaceHint', {name: target})}</p>}
+      <label className="button secondary file-button">
+        {selection?.name ?? ui('instance.importPick')}
+        <input key={target} type="file" accept="application/json,.json" disabled={busy || !canReplace} onChange={chooseFile}/>
+      </label>
+      {error && <ErrorBox message={error}/>}
+      <button className="button danger" disabled={busy || !selection || !canReplace}>{ui('config.replaceConfirm')}</button>
+    </form>
+  </Modal>
+}
+
 export function ConfigManager() {
   const {instances, instancesLoaded, t, ui, notify, refresh} = useApp()
   const connection = useConnection()
+  const [replacing, setReplacing] = useState(false)
   const [creating, setCreating] = useState<null | 'new' | 'import'>(null)
   const [busy, setBusy] = useState('')
   const [confirming, setConfirming] = useState('')
@@ -44,6 +105,7 @@ export function ConfigManager() {
   const notReady = connection !== 'ready'
   const actions = <>
     <button className="button secondary" disabled={notReady} onClick={() => setCreating('import')}><FileJson size={15}/>{ui('config.import')}</button>
+    {instances.length > 0 && <button className="button secondary" disabled={notReady} onClick={() => setReplacing(true)}>{ui('config.replace')}</button>}
     <button className="button primary" disabled={notReady} onClick={() => setCreating('new')}><Plus size={16}/>{ui('config.create')}</button>
   </>
 
@@ -97,6 +159,7 @@ export function ConfigManager() {
         <Empty icon={<FileJson size={30}/>} title={ui('config.empty')}>{ui('config.emptyHint')}</Empty>
         <ActionGroup className="config-empty-actions">{actions}</ActionGroup>
       </div>}</LoadBoundary>
+    {replacing && <ReplaceConfig onClose={() => setReplacing(false)}/>}
     {creating && <CreateInstance onClose={() => setCreating(null)} startWithImport={creating === 'import'}/>}
   </div>
 }

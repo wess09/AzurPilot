@@ -11,7 +11,6 @@ import subprocess
 import time
 from functools import wraps
 
-import uiautomator2 as u2
 from adbutils import AdbClient, AdbDevice, AdbTimeout, ForwardItem, ReverseItem
 from adbutils.errors import AdbError
 
@@ -1007,6 +1006,8 @@ class Connection(ConnectionAttr):
 
     def install_uiautomator2(self):
         """初始化 uiautomator2 并移除 minicap。"""
+        from module.device.method.uiautomator_patches import u2
+
         logger.info('[设备-连接] 安装uiautomator2')
         init = u2.init.Initer(self.adb, loglevel=logging.DEBUG)
         # MuMu X 没有 ro.product.cpu.abi，从 ro.product.cpu.abilist 中选取 abi

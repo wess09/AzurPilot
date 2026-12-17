@@ -61,6 +61,28 @@ afterEach(() => {
   request.mockReset()
 })
 
+it('only replaces a stopped instance after choosing a file and confirming', async () => {
+  request.mockImplementation((method: string) => method === 'config.get'
+    ? {revision: 'original-revision'} : {backup: 'backup/original.json'})
+  renderPage()
+  fireEvent.click(screen.getByRole('button', {name: translateUi('zh-CN', 'config.replace')}))
+  const dialog = screen.getByRole('dialog')
+  const select = dialog.querySelector('select')
+  if (!select) throw new Error('Missing stopped-instance selector')
+  expect([...select.options].slice(1).map(option => option.value)).toEqual(['asu-backup'])
+  fireEvent.change(select, {target: {value: 'asu-backup'}})
+  const input = dialog.querySelector('input[type=file]')
+  if (!input) throw new Error('Missing config file field')
+  const content = '{"Alas":{"Emulator":{}}}'
+  fireEvent.change(input, {target: {files: [{name: 'other-pc.json', text: async () => content}]}})
+  await waitFor(() => expect(dialog.textContent).toContain('other-pc.json'))
+  expect(request).toHaveBeenCalledExactlyOnceWith('config.get', {instance: 'asu-backup'})
+  fireEvent.click(screen.getByRole('button', {name: translateUi('zh-CN', 'config.replaceConfirm')}))
+  await waitFor(() => expect(request).toHaveBeenCalledWith('config.replace', {
+    instance: 'asu-backup', revision: 'original-revision', content,
+  }))
+})
+
 describe('配置管理页', () => {
   it('实例未加载完成时显示加载占位，不闪空态、不显示计数', () => {
     const {container} = renderPage({instancesLoaded: false, instances: []})

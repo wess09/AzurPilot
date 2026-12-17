@@ -6,7 +6,7 @@ import sys
 import typing as t
 import subprocess
 
-from pydantic import BaseModel
+from dataclasses import dataclass
 
 from module.base.decorator import cached_property, del_cached_property
 from module.base.ssh import clear_ssh_host_key
@@ -17,15 +17,17 @@ from module.logger import logger
 from module.map.map_grids import SelectedGrids
 
 
-class EmulatorInfo(BaseModel):
+@dataclass(slots=True, kw_only=True)
+class EmulatorInfo:
     """模拟器信息配置模型。"""
     emulator: str = ''
     name: str = ''
     path: str = ''
 
-    # 用于 chinac.com 云手机平台的 API
-    # access_key: SecretStr = ''
-    # secret: SecretStr = ''
+    def __post_init__(self):
+        for field in ('emulator', 'name', 'path'):
+            if not isinstance(getattr(self, field), str):
+                raise ValueError(f'EmulatorInfo.{field} must be a string')
 
 
 def serial_to_id(serial: str):
@@ -96,6 +98,7 @@ class PlatformBase(Connection, EmulatorManagerBase):
             )
         else:
             logger.info(f'[设备-平台] 当前平台 {sys.platform} 不支持启动模拟器 ({emulator})，跳过')
+            return False
 
     def emulator_stop(self):
         """
@@ -108,6 +111,7 @@ class PlatformBase(Connection, EmulatorManagerBase):
             )
         else:
             logger.info(f'[设备-平台] 当前平台 {sys.platform} 不支持停止模拟器 ({emulator})，跳过')
+            return False
 
     def run_remote_ssh_command(self, command=None):
         """

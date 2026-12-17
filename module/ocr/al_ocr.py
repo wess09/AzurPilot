@@ -24,6 +24,7 @@ import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
+from weakref import WeakValueDictionary
 
 import numpy as np
 import cv2
@@ -33,7 +34,7 @@ from module.exception import RequestHumanTakeover
 from module.logger import logger
 from module.config.config import AzurLaneConfig, resolve_ocr_device
 from module.config.utils import DEFAULT_CONFIG_NAME
-from module.ocr.windows_ml import create_onnx_session
+from module.ocr.windows_ml import DML_EP, create_onnx_session, dml_low_memory_enabled
 
 
 def handle_ocr_error(e):
@@ -253,6 +254,7 @@ def _ocr_worker_loop():
         try:
             job.run()
         finally:
+            del job  # Do not retain the last request image while the worker is idle.
             _ocr_queue.task_done()
 
 
@@ -383,6 +385,56 @@ def _get_onnx_model_params(name, settings):
     return ONNX_MODEL_PARAMS[name][settings.model_version]
 
 
+# The OCR worker serializes inference. Keep dictionaries and preprocessing on
+# each RapidOCR wrapper; share only the DML session and let its owners free it.
+_dml_sessions = WeakValueDictionary()
+_dml_sessions_lock = threading.Lock()
+
+
+def _create_windows_ocr_session(ort, model_path, engine_config, session_options_factory,
+                                ocr_device, allow_vendor_execution_providers):
+    def create():
+        return create_onnx_session(
+            ort,
+            model_path,
+            session_options_factory=session_options_factory,
+            allow_acceleration=ocr_device != 'cpu',
+            allow_vendor_execution_providers=allow_vendor_execution_providers,
+            device_preference=ocr_device,
+        )
+
+    if ocr_device not in ('auto', 'gpu'):
+        return create()[0]
+
+    path = Path(model_path).resolve()
+    try:
+        info = path.stat()
+    except OSError:
+        return create()[0]
+
+    key = (
+        os.path.normcase(str(path)),
+        info.st_size,
+        info.st_mtime_ns,
+        ocr_device,
+        allow_vendor_execution_providers,
+        dml_low_memory_enabled(),
+        engine_config.enable_cpu_mem_arena,
+        engine_config.get('intra_op_num_threads', -1),
+        engine_config.get('inter_op_num_threads', -1),
+    )
+    with _dml_sessions_lock:
+        session = _dml_sessions.get(key)
+        if session is not None and DML_EP in session.get_providers():
+            return session
+        session, provider = create()
+        # ORT can fall back during construction. Never retain that fallback
+        # for the next wrapper that requests acceleration.
+        if provider == DML_EP and DML_EP in session.get_providers():
+            _dml_sessions[key] = session
+        return session
+
+
 def _configure_windows_ml_sessions(
     ocr,
     model_paths,
@@ -413,13 +465,9 @@ def _configure_windows_ml_sessions(
         ort_session = component.session
         engine_config = getattr(ocr.cfg, config_name).engine_cfg
         session_options_factory = lambda: ort_session._init_sess_opts(engine_config)
-        ort_session.session, _ = create_onnx_session(
-            ort,
-            model_path,
-            session_options_factory=session_options_factory,
-            allow_acceleration=ocr_device != 'cpu',
-            allow_vendor_execution_providers=allow_vendor_execution_providers,
-            device_preference=ocr_device,
+        ort_session.session = _create_windows_ocr_session(
+            ort, model_path, engine_config, session_options_factory,
+            ocr_device, allow_vendor_execution_providers,
         )
 
     return ocr
@@ -629,6 +677,12 @@ def _create_det_ocr_for_ncnn():
     return DetOnlyOCR(params=params)
 
 
+def _det_cache_key(name, settings):
+    if settings.backend == 'ncnn':
+        return ('det', settings.backend, settings.device, settings.allow_vendor_execution_providers)
+    return _model_cache_key(name, settings)
+
+
 def _get_det_model(name, settings):
     """获取检测模型实例。
 
@@ -639,18 +693,13 @@ def _get_det_model(name, settings):
     Returns:
         RapidOCR | DetOnlyOCR: 检测模型实例。
     """
-    backend = settings.backend
-    if backend == 'ncnn':
-        # NCNN 混合模式的检测端仍为固定的 ONNX CPU 模型，与识别版本无关。
-        key = ('det', settings.backend, settings.device, settings.allow_vendor_execution_providers)
-        if key not in _det_model_cache:
+    key = _det_cache_key(name, settings)
+    if key not in _det_model_cache:
+        if settings.backend == 'ncnn':
             _det_model_cache[key] = _create_det_ocr_for_ncnn()
-        return _det_model_cache[key]
-    else:
-        key = _model_cache_key(name, settings)
-        if key not in _det_model_cache:
+        else:
             _det_model_cache[key] = _create_det_ocr_for_onnx(name, settings)
-        return _det_model_cache[key]
+    return _det_model_cache[key]
 
 
 def release_ocr_models(names=None):
@@ -739,13 +788,21 @@ class AlOcr:
         self._config = config
         self._settings = settings
         self.save_debug_images = save_debug_images
-        self.model = None
+        self._rec_key = None
         self.name = kwargs.get("name", "en")
         self.params = {}
-        self._det_model = None
+        self._det_key = None
         logger.info(
             f"Created AlOcr instance: name='{self.name}', kwargs={kwargs}, PID={os.getpid()}"
         )
+
+    @property
+    def model(self):
+        return _model_cache.get(self._rec_key)
+
+    @property
+    def _det_model(self):
+        return _det_model_cache.get(self._det_key)
 
     def init(self):
         """在后台线程中预加载 OCR 模型。"""
@@ -770,7 +827,8 @@ class AlOcr:
         """
         settings = self._get_settings() if settings is None else settings
         # 获取、使用和释放都在同一工作线程，重置后不能继续使用实例上的旧引用。
-        self.model = _get_model(self.name, settings)
+        _get_model(self.name, settings)
+        self._rec_key = _model_cache_key(self.name, settings)
 
     def _ensure_det_loaded(self, settings=None):
         """确保检测模型已完成加载。
@@ -779,7 +837,8 @@ class AlOcr:
             settings (OcrSettings | None): 可选的设置快照。
         """
         settings = self._get_settings() if settings is None else settings
-        self._det_model = _get_det_model(self.name, settings)
+        _get_det_model(self.name, settings)
+        self._det_key = _det_cache_key(self.name, settings)
 
     def _save_debug_image(self, img, result):
         """保存单行 OCR 调试图像。

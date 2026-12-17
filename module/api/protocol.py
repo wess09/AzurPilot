@@ -332,6 +332,12 @@ class RevisionParams(InstanceParams):
     revision: StrictStr
 
 
+class ConfigReplaceParams(RevisionParams):
+    """Explicitly replace an existing instance's JSON configuration."""
+
+    content: StrictStr = Field(min_length=2, max_length=2_000_000)
+
+
 class SubscribeParams(Params):
     """WebSocket 主题订阅请求参数模型。"""
     instance: StrictStr | None = None

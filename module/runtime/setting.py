@@ -4,13 +4,13 @@
 
 # 此文件专门用于管理 Web 界面自身的偏好设置及持久化状态类文件。
 # 包括界面主题、常用项展开折叠状态以及各类预览占位图、图标资源的路径定义与缓存管理机制。
-import multiprocessing
 import os
 import threading
 from multiprocessing.managers import SyncManager
 from typing import TYPE_CHECKING, Callable, Generic, TypeVar
 
 from deploy.atomic import atomic_remove, atomic_write
+from module.runtime.ipc_manager import RuntimeIPC, create_runtime_ipc
 
 if TYPE_CHECKING:
     from module.config.config_updater import ConfigUpdater
@@ -102,7 +102,7 @@ class State:
         _restart_requested: 是否已发出重启请求。
         restart_event: 通知父进程重启 WebUI 的线程事件。
         dependency_sync_event: 通知依赖同步服务开始同步的线程事件。
-        manager: 用于跨进程共享数据的 SyncManager 实例。
+        manager: 跨进程队列和更新事件工厂；Windows 托管在当前进程。
         process_registry: 跨进程共享的 worker 进程登记字典。
         electron: 是否运行在 Electron 宿主环境中。
         webui_host: WebUI 绑定的主机地址。
@@ -120,11 +120,13 @@ class State:
 
     restart_event: threading.Event = None
     dependency_sync_event: threading.Event = None
-    manager: SyncManager = None
+    manager: RuntimeIPC | SyncManager | None = None
     process_registry = None
     electron: bool = False
     webui_host: str = None
     frontend_dev: bool = False
+    low_memory: bool = False      # 仅 WebUI 命令行设置，并传给新任务进程
+    worker_cpu_ocr: bool = False  # 仅任务进程生效，不写回用户配置
     theme: str = "default"
     placeholder_images: list = [
         "screen1.jpg",
@@ -186,14 +188,14 @@ class State:
     
     @classmethod
     def init(cls):
-        """初始化全局跨进程管理器并认领 worker 所有权。
+        """初始化进程间通信并认领 worker 所有权。
 
         Raises:
-            Exception: 当无法认领 worker 登记所有权或 Manager 初始化失败时抛出。
+            Exception: 当无法认领 worker 登记所有权或进程间通信初始化失败时抛出。
         """
         cls._clearup = False
         cls._restart_requested = False
-        manager = multiprocessing.Manager()
+        manager = create_runtime_ipc()
         cls.manager = manager
         # WebUI 已单进程化，worker 持久化登记由 worker_registry 负责；
         # 这里使用进程内字典，避免频繁通过 SyncManager RPC 阻塞事件循环或被孤儿 Manager 锁死。
@@ -208,8 +210,7 @@ class State:
                 register_manager(os.getpid(), manager_pid)
         except Exception as e:
             # 认领失败说明旧的登记残留无法在当前进程内自愈（例如旧所有者或其
-            # worker 仍存活）。记录具体原因再清场，避免留下无主的 Manager
-            # 子进程，随后向上抛出由启动方处理。
+            # worker 仍存活）。释放当前进程刚建立的 IPC，随后向上抛出，由启动方处理。
             from module.logger import logger
 
             logger.exception(

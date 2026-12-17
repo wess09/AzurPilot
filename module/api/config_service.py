@@ -7,6 +7,7 @@ import copy
 import hashlib
 import json
 import math
+import os
 import re
 import threading
 from datetime import datetime
@@ -381,6 +382,46 @@ class ConfigService:
         if store.exists(name):
             data['_schedulerProgram'] = store.export(name)
         return data
+
+    def replace(self, name, revision, content):
+        """Back up and atomically replace only the existing instance's JSON."""
+        try:
+            data = json.loads(content)
+        except ValueError as exc:
+            raise ApiError('INVALID_PARAMS', '不是合法的 JSON 配置文件') from exc
+        if (not isinstance(data, dict) or not isinstance(data.get('Alas'), dict)
+                or not isinstance(data['Alas'].get('Emulator'), dict)):
+            raise ApiError('INVALID_PARAMS', '配置文件缺少 Alas.Emulator')
+        from module.runtime.game_data import INSTANCE_FIELD
+
+        # The scheduler program is separate persisted state, not part of this replacement.
+        data.pop('_schedulerProgram', None)
+        data.pop(INSTANCE_FIELD, None)
+        with self.lock, config_transaction(self.path(name)):
+            path = self.path(name)
+            raw = path.read_bytes()
+            if hashlib.sha256(raw).hexdigest() != revision:
+                raise ApiError('CONFLICT', '配置已变化，请重新打开更新对话框')
+            current = json.loads(raw)
+            if INSTANCE_FIELD in current:
+                data[INSTANCE_FIELD] = current[INSTANCE_FIELD]
+            try:
+                serialized = json.dumps(data, ensure_ascii=False, indent=2, allow_nan=False)
+                serialized.encode('utf-8')
+            except (ValueError, UnicodeError) as exc:
+                raise ApiError('INVALID_PARAMS', '配置文件包含无效数据') from exc
+
+            backup = self.directory / 'backup'
+            backup.mkdir(exist_ok=True)
+            if backup.is_symlink() or backup.resolve() != self.directory.resolve() / backup.name:
+                raise ApiError('INVALID_PARAMS', '备份路径无效')
+            target = backup / f'{path.stem}-before-replace-{datetime.now():%Y%m%d-%H%M%S-%f}.json'
+            with target.open('xb') as file:
+                file.write(raw)
+                file.flush()
+                os.fsync(file.fileno())
+            atomic_write(str(path), serialized)
+            return {'backup': f'backup/{target.name}'}
 
     def create(self, name, source=None, import_file=None, *, emulator=None):
         """创建新的实例配置文件。

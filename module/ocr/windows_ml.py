@@ -32,6 +32,7 @@ from module.logger import logger
 QNN_EP = "QNNExecutionProvider"
 OPENVINO_EP = "OpenVINOExecutionProvider"
 DML_EP = "DmlExecutionProvider"
+DML_LOW_MEMORY_ENV = "AZURPILOT_DML_LOW_MEMORY"
 
 QNN_NPU_DEVICE = "qnn_npu"
 OPENVINO_NPU_DEVICE = "openvino_npu"
@@ -68,6 +69,19 @@ _AMD_INTEGRATED_RDNA_MODELS = {
 
 _provider_lock = threading.Lock()
 _prepared_execution_providers = set()
+
+
+def dml_low_memory_enabled():
+    """Process-scoped opt-in; child OCR workers inherit the launcher setting."""
+    return os.environ.get(DML_LOW_MEMORY_ENV) == "1"
+
+
+def _dml_provider_variants(device):
+    # Disabling vendor kernels benefits measured NVIDIA GPUs, not all DML adapters.
+    if (device.ep_name == DML_EP and dml_low_memory_enabled()
+            and "nvidia" in str(device.device.vendor).casefold()):
+        yield {"disable_metacommands": "true"}
+    yield {}
 
 
 def create_onnx_session(
@@ -114,24 +128,31 @@ def create_onnx_session(
         device_preference=device_preference,
         allow_vendor_execution_providers=allow_vendor_execution_providers,
     ):
-        options = create_options()
-        # OrtEpDevice 已包含目标硬件的标识；重复传入 ep_options 会导致
-        # ONNX Runtime 重复设置 DirectML 的 device_id 并输出无意义警告。
-        options.add_provider_for_devices([device], {})
-        if device.ep_name == DML_EP:
-            options.enable_mem_pattern = False
-            options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
+        for provider_options in _dml_provider_variants(device):
+            options = create_options()
+            if device.ep_name == DML_EP:
+                options.enable_mem_pattern = False
+                options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
 
-        try:
-            session = ort.InferenceSession(str(model_path), sess_options=options)
-        except Exception as exc:
-            logger.warning(
-                f"[OCR] Windows ML 无法使用 {device.ep_name}，尝试下一个设备: {exc}"
-            )
-            continue
+            try:
+                # OrtEpDevice already identifies the selected adapter.
+                options.add_provider_for_devices([device], provider_options)
+                session = ort.InferenceSession(str(model_path), sess_options=options)
+                if provider_options:
+                    if DML_EP not in session.get_providers():
+                        raise RuntimeError("DirectML was not registered")
+                    session.disable_fallback()
+            except Exception as exc:
+                if provider_options:
+                    logger.warning(f"[OCR] DirectML 低内存模式不可用，使用同一 GPU 的常规模式: {exc}")
+                else:
+                    logger.warning(f"[OCR] Windows ML 无法使用 {device.ep_name}，尝试下一个设备: {exc}")
+                continue
 
-        logger.info(f"[OCR] Windows ML 选择 {_describe_device(device)}")
-        return session, device.ep_name
+            if provider_options:
+                logger.info("[OCR] NVIDIA DirectML 低内存模式已开启")
+            logger.info(f"[OCR] Windows ML 选择 {_describe_device(device)}")
+            return session, device.ep_name
 
     logger.info("[OCR] 未找到符合条件的 Windows ML 加速设备，使用 CPU")
     return (

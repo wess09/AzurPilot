@@ -76,6 +76,7 @@ class Router:
             'instances.delete': Method(p.RevisionParams, self.delete, True),
             'config.get': Method(p.InstanceParams, lambda x: configs.get(x.instance), data_channel=True),
             'config.export': Method(p.InstanceParams, lambda x: configs.export(x.instance), data_channel=True),
+            'config.replace': Method(p.ConfigReplaceParams, self.replace_config, True),
             'config.patch': Method(p.PatchParams, lambda x: configs.patch(x.instance, x.revision, x.changes), True),
             'fleetTraining.reset': Method(p.RevisionParams, self.reset_fleet_training, True),
             'overview.get': Method(p.InstanceParams, lambda x: runtime.overview(x.instance)),
@@ -343,6 +344,14 @@ class Router:
             if self.runtime.manager(params.instance).alive:
                 raise p.ApiError('INSTANCE_RUNNING', '请先停止实例，再刷新换船状态')
             return self.configs.reset_fleet_training(params.instance, params.revision)
+
+    def replace_config(self, params: p.ConfigReplaceParams):
+        with ProcessManager._get_lifecycle_lock(params.instance):
+            if self.runtime.manager(params.instance).alive:
+                raise p.ApiError('INSTANCE_RUNNING', '请先停止实例，再更新配置')
+            if self._opsi_simulator is not None and self._opsi_simulator.manager.status(params.instance)['running']:
+                raise p.ApiError('SIMULATOR_RUNNING', '请先停止大世界模拟器，再更新配置')
+            return self.configs.replace(params.instance, params.revision, params.content)
 
     def delete(self, params: p.RevisionParams):
         """删除指定实例及其关联的数据和进程。

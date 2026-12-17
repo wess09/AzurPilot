@@ -98,6 +98,26 @@ class TestSupervisorExitCode(unittest.TestCase):
         ):
             self.assertEqual(run_webui_supervisor(), 0)
 
+    def test_low_memory_is_an_explicit_webui_launch_option(self):
+        import gui
+
+        for argv, enabled in [([], False), (["--low-memory"], True)]:
+            state = SimpleNamespace(deploy_config=SimpleNamespace(
+                WebuiHost="127.0.0.1", WebuiPort=25548, WebuiSSLKey=None, WebuiSSLCert=None,
+            ))
+            with (
+                self.subTest(enabled=enabled),
+                patch.object(gui, "State", state),
+                patch.object(sys, "argv", ["gui.py", *argv]),
+                patch("deploy.frontend.ensure_frontend"),
+                patch("module.logger.set_file_logger"),
+                patch("module.logger.set_console_logger"),
+                patch("gui._run_uvicorn_server"),
+            ):
+                func(None)
+            self.assertIs(state.low_memory, enabled)
+            self.assertFalse(hasattr(state, "worker_cpu_ocr"))
+
     def test_service_log_path_is_visible_before_console_logging_is_disabled(self):
         from module.logger import logger
         logfile = 'fixture/2026-10-09_webui.txt'

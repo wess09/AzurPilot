@@ -6,6 +6,7 @@
 import argparse
 import asyncio
 import secrets
+import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -23,8 +24,53 @@ from module.api.runtime_service import RuntimeService
 from module.api.socket import Gateway
 from module.api.static import FrontendAssetFiles, FrontendFiles, ItemTemplateFiles
 from module.logger import logger
+from module.runtime import mcp_auth
 from module.runtime.password_utils import ensure_password_for_host, is_demo_mode
 from module.runtime.setting import State
+
+
+class _LazyMcpMount:
+    """首次访问 /mcp 才装载 SDK，普通 WebUI 保持轻量。"""
+
+    def __init__(self, configs, runtime, password):
+        self._configs = configs
+        self._runtime = runtime
+        self._app = None
+        self._closed = False
+        self._lock = threading.Lock()
+        # 即使 SDK 尚未加载，也要先配置现有鉴权及日志脱敏。
+        mcp_auth.install_access_log_filter()
+        mcp_auth.configure(password, public_bind=bool(password))
+
+    def _load(self):
+        with self._lock:
+            if self._closed:
+                return None
+            if self._app is None:
+                from module.mcp.server_sse import create_app as create_mcp_app
+                self._app = create_mcp_app(self._configs, self._runtime, manage_runtime=False)
+            return self._app
+
+    async def __call__(self, scope, receive, send):
+        app = self._app
+        if app is None and not self._closed:
+            # 首次导入不能阻塞 WebUI 的事件循环。
+            app = await asyncio.to_thread(self._load)
+        if app is None:
+            await PlainTextResponse('MCP service is shutting down', status_code=503)(scope, receive, send)
+            return
+        await app(scope, receive, send)
+
+    def _take_for_close(self):
+        with self._lock:
+            self._closed = True
+            app, self._app = self._app, None
+            return app
+
+    async def close(self):
+        app = await asyncio.to_thread(self._take_for_close)
+        if app is not None:
+            await app.state.tools.close()
 
 
 def create_app(*, root: Path = ROOT, password=None, manage_runtime=True, mount_mcp=True):
@@ -88,7 +134,7 @@ def create_app(*, root: Path = ROOT, password=None, manage_runtime=True, mount_m
             try:
                 # 先禁止 MCP 新操作并等待在途操作结束，再回收共享运行时。
                 if mcp_app is not None:
-                    await mcp_app.state.tools.close()
+                    await mcp_app.close()
             finally:
                 try:
                     try:
@@ -294,10 +340,7 @@ def create_app(*, root: Path = ROOT, password=None, manage_runtime=True, mount_m
     if storage_items.is_dir():
         routes.append(Mount('/storage-items', StaticFiles(directory=storage_items)))
     if mount_mcp:
-        from module.mcp.server_sse import configure_auth
-        from module.mcp.server_sse import create_app as create_mcp_app
-        configure_auth(password, public_bind=bool(password))
-        mcp_app = create_mcp_app(configs, runtime, manage_runtime=False)
+        mcp_app = _LazyMcpMount(configs, runtime, password)
         routes.append(Mount('/mcp', mcp_app))
     if State.frontend_dev:
         from module.api.frontend_dev import FrontendDevProxy

@@ -138,7 +138,7 @@ class TestWebUIState(unittest.TestCase):
         State._clearup = True
 
         with (
-            patch("module.runtime.setting.multiprocessing.Manager", return_value=manager),
+            patch("module.runtime.setting.create_runtime_ipc", return_value=manager),
             patch("module.runtime.worker_registry.claim_owner"),
         ):
             State.init()

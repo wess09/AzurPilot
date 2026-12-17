@@ -4,6 +4,8 @@ export function installImageLoading(root: HTMLElement) {
   const reveals = new WeakMap<HTMLImageElement, Animation>()
   const animations = new Set<Animation>()
   const motion = matchMedia('(prefers-reduced-motion: reduce)')
+  // 实时截图由自己逐帧换源，跳过全局的加载隐藏与淡入，避免每帧先透明再出现。
+  const skipsLoading = (image: HTMLImageElement) => image.dataset.imageLoading === 'skip'
 
   const prepare = (image: HTMLImageElement) => {
     const source = [image.getAttribute('src'), image.srcset, image.currentSrc].join('|')
@@ -14,6 +16,7 @@ export function installImageLoading(root: HTMLElement) {
     reveals.get(image)?.cancel()
   }
   const reveal = (image: HTMLImageElement) => {
+    if (skipsLoading(image)) return
     prepare(image)
     if (image.dataset.imageState === 'loaded') return
     image.dataset.imageState = 'loaded'
@@ -29,6 +32,7 @@ export function installImageLoading(root: HTMLElement) {
     animation.onfinish = animation.oncancel = () => {animations.delete(animation)}
   }
   const watch = (image: HTMLImageElement) => {
+    if (skipsLoading(image)) return
     prepare(image)
     // Cached images may finish before insertion, so they need no subsequent load event.
     if (image.complete && image.naturalWidth > 0) reveal(image)
@@ -42,6 +46,7 @@ export function installImageLoading(root: HTMLElement) {
   }
   const onError = (event: Event) => {
     if (event.target instanceof HTMLImageElement) {
+      if (skipsLoading(event.target)) return
       prepare(event.target)
       event.target.dataset.imageState = 'error'
     }

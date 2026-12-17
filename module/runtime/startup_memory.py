@@ -97,7 +97,19 @@ def startup_runs(configured: Iterable[str], update_restart: bool = False) -> lis
     if not update_restart:
         return list(dict.fromkeys([*configured, *remembered_runs()]))
     kept = [name for name in configured if name not in data['remember']]
-    remembered = [name for name in data['last'] if name in data['remember']]
+    running_before_update = data['last']
+    # The previous WebUI may be an older version that overwrote the memory
+    # after stopping its workers. Its separately persisted restart plan still
+    # holds the original running set. An empty plan also takes precedence.
+    plan = memory_path().with_name('reloadalas')
+    try:
+        running_before_update = [name.strip() for name in plan.read_text(encoding='utf-8').splitlines()
+                                 if name.strip()]
+    except FileNotFoundError:
+        pass
+    except (OSError, UnicodeError):
+        logger.exception('无法读取更新前的实例恢复名单，继续使用运行记忆')
+    remembered = [name for name in running_before_update if name in data['remember']]
     return list(dict.fromkeys([*kept, *remembered]))
 
 

@@ -35,7 +35,7 @@ class TestLoggedInElsewhereDetection(unittest.TestCase):
     def test_disabled_skips_detection_and_ocr(self):
         dev = self._make_device(enabled=False)
         dev._ocr_logged_in_elsewhere_text = MagicMock(return_value='您在别处登录')
-        with patch('module.device.device.GET_MISSION.match', return_value=True) as mock_match:
+        with patch('module.handler.assets.GET_MISSION.match', return_value=True) as mock_match:
             self.assertFalse(dev.handle_logged_in_elsewhere())
             mock_match.assert_not_called()
             dev._ocr_logged_in_elsewhere_text.assert_not_called()
@@ -43,32 +43,32 @@ class TestLoggedInElsewhereDetection(unittest.TestCase):
     def test_no_get_mission_skips_ocr(self):
         dev = self._make_device(enabled=True)
         dev._ocr_logged_in_elsewhere_text = MagicMock(return_value='您在别处登录')
-        with patch('module.device.device.GET_MISSION.match', return_value=False):
+        with patch('module.handler.assets.GET_MISSION.match', return_value=False):
             self.assertFalse(dev.handle_logged_in_elsewhere())
             dev._ocr_logged_in_elsewhere_text.assert_not_called()
 
     def test_popup_with_logged_in_elsewhere_raises(self):
         dev = self._make_device(enabled=True)
         dev._ocr_logged_in_elsewhere_text = MagicMock(return_value='您在别处登录')
-        with patch('module.device.device.GET_MISSION.match', return_value=True):
+        with patch('module.handler.assets.GET_MISSION.match', return_value=True):
             with self.assertRaises(GameLoggedInElsewhereError):
                 dev.handle_logged_in_elsewhere()
 
     def test_unrelated_popup_does_not_raise_and_throttles(self):
         dev = self._make_device(enabled=True)
         dev._ocr_logged_in_elsewhere_text = MagicMock(return_value='发现紧急委托')
-        with patch('module.device.device.GET_MISSION.match', return_value=True):
+        with patch('module.handler.assets.GET_MISSION.match', return_value=True):
             self.assertFalse(dev.handle_logged_in_elsewhere())
             # 1 秒内同一非目标弹窗不重复 OCR
             self.assertFalse(dev.handle_logged_in_elsewhere())
             self.assertEqual(dev._ocr_logged_in_elsewhere_text.call_count, 1)
 
         # 弹窗消失后清空节流计时器，下次出现立即检测
-        with patch('module.device.device.GET_MISSION.match', return_value=False):
+        with patch('module.handler.assets.GET_MISSION.match', return_value=False):
             self.assertFalse(dev.handle_logged_in_elsewhere())
 
         dev._ocr_logged_in_elsewhere_text.return_value = '您在别处登录'
-        with patch('module.device.device.GET_MISSION.match', return_value=True):
+        with patch('module.handler.assets.GET_MISSION.match', return_value=True):
             with self.assertRaises(GameLoggedInElsewhereError):
                 dev.handle_logged_in_elsewhere()
             self.assertEqual(dev._ocr_logged_in_elsewhere_text.call_count, 2)

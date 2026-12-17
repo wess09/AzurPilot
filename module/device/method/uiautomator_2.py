@@ -13,7 +13,6 @@ from json.decoder import JSONDecodeError
 from subprocess import list2cmdline
 
 import requests
-import uiautomator2 as u2
 from adbutils.errors import AdbError
 from lxml import etree
 
@@ -310,6 +309,8 @@ class Uiautomator2(Connection):
         if not package_name:
             package_name = self.package
         if not activity_name:
+            from module.device.method.uiautomator_patches import u2
+
             try:
                 info = self.u2.app_info(package_name)
             except u2.BaseError as e:
