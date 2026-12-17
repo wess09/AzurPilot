@@ -81,6 +81,16 @@ AzurPilot/
 
 ## 4. 核心入口
 
+### WebUI 低内存模式
+
+```bash
+uv run python gui.py --low-memory
+```
+
+本次启动的任务进程使用 CPU 运行本地 OCR，不改识别模型、后端或已保存的实例设置，也不再自动跑 OCR 设备基准。WebUI 正常使用，OCR 吞吐量可能与加速设备不同。去掉参数后重启即可恢复原有设备选择。
+
+独立 OCR 服务以及远程 OCR 客户端继续按原部署设置运行。确认本机和外部客户端均不依赖本机 OCR 服务时，可在部署设置里关闭「启动 GUI 时启动 OCR 服务器」（`StartOcrServer`）并重启，避免闲置服务进程常驻。不要关闭仍在为其他客户端提供识别的服务。
+
 | 入口 | 用途 |
 | --- | --- |
 | `uv run python gui.py`（`__main__` → `main()`） | 主入口：绑定 GUI 日志并初始化存储；有 `--tui` 时进入终端界面，否则强制 `spawn` 启动方式，按 `-r` 与 `EnableReload` 分流 |

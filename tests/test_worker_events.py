@@ -244,6 +244,28 @@ class TestWorkerEvents(unittest.TestCase):
                 self.assertEqual(output.get_nowait(), ExitEvent("run", expected))
                 self.assertTrue(output.empty())
 
+    def test_low_memory_overrides_only_the_current_workers_local_ocr_device(self):
+        from module.config.config import AzurLaneConfig
+        from module.ocr.al_ocr import OcrSettings
+
+        config = AzurLaneConfig.__new__(AzurLaneConfig)
+        config.Optimization_OcrDevice = "gpu"
+        config.Optimization_OcrModelVersionChinese = "pro"
+        output = queue.Queue()
+
+        def run(*_):
+            settings = OcrSettings.from_config(config, "cn")
+            self.assertEqual((settings.device, settings.model_version), ("cpu", "pro"))
+            self.assertEqual(config.Optimization_OcrDevice, "gpu")
+            return WorkerResult.FINISHED
+
+        with patch.object(State, "low_memory", True):
+            self.assertEqual(config.ocr_device, "gpu")
+            with patch.object(ProcessManager, "_run_process", side_effect=run):
+                ProcessManager.run_process("test", "Main", output, run_id="run", low_memory=True)
+        self.assertEqual(output.get_nowait(), ExitEvent("run", WorkerResult.FINISHED))
+        self.assertEqual(config.ocr_device, "gpu")
+
     def test_task_events_work_without_preview_channel(self):
         from module.runtime.preview import set_task
 

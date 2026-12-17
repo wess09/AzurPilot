@@ -242,6 +242,11 @@ class Device(Screenshot, Control, AppControl, Input):
 
         准确率 100% 则选择 'gpu'，否则回退到 'cpu'。
         """
+        from module.runtime.setting import State
+
+        if State.worker_cpu_ocr:
+            # 低内存模式仅覆盖本轮 OCR 设备，不启动额外推理器或写回配置。
+            return
         logger.info('[设备-基准测试] 运行OCR设备基准测试')
         from module.daemon.ocr_benchmark import OcrBenchmark
         bench = OcrBenchmark(config=self.config, device=self)

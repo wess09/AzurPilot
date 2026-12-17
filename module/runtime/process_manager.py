@@ -255,6 +255,7 @@ class ProcessManager:
                     process = Process(
                         target=ProcessManager.run_process,
                         args=args,
+                        kwargs={"low_memory": State.low_memory},
                     )
                     self._process = process
                     try:
@@ -813,6 +814,8 @@ class ProcessManager:
         account_key=None,
         program_queue=None,
         business_directory=None,
+        *,
+        low_memory: bool = False,
     ) -> None:
         """工作子进程的主入口点函数。
 
@@ -827,6 +830,7 @@ class ProcessManager:
             run_id: 运行轮次 ID。
             account_key: 解密注入的账号密钥。
             business_directory: 父进程实际使用的普通总库目录。
+            low_memory: 本轮本地 OCR 使用 CPU，不写回用户的设备设置。
         """
         from module.runtime.worker_events import initialize
 
@@ -837,6 +841,8 @@ class ProcessManager:
             from module.runtime.account_vault import vault
             vault.keys[config_name] = account_key
         result = WorkerResult.ERROR
+        previous_cpu_ocr = State.worker_cpu_ocr
+        State.worker_cpu_ocr = low_memory
         try:
             if business_directory is not None:
                 prepare_statistics(business_directory)
@@ -848,6 +854,7 @@ class ProcessManager:
         except Exception as exc:
             logger.exception(exc)
         finally:
+            State.worker_cpu_ocr = previous_cpu_ocr
             q.put(ExitEvent(run_id, result))
 
     @staticmethod

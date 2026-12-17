@@ -125,6 +125,8 @@ class State:
     electron: bool = False
     webui_host: str = None
     frontend_dev: bool = False
+    low_memory: bool = False      # 仅 WebUI 命令行设置，并传给新任务进程
+    worker_cpu_ocr: bool = False  # 仅任务进程生效，不写回用户配置
     theme: str = "default"
     placeholder_images: list = [
         "screen1.jpg",

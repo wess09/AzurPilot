@@ -316,6 +316,19 @@ class TestOcrSettingsCache(unittest.TestCase):
 
 
 class TestOcrModelFactories(unittest.TestCase):
+    def test_low_memory_does_not_benchmark_or_replace_the_saved_device(self):
+        from module.device.device import Device
+        from module.runtime.setting import State
+
+        config = SimpleNamespace(Optimization_OcrDevice='auto')
+        with (
+            patch.object(State, 'worker_cpu_ocr', True),
+            patch('module.daemon.ocr_benchmark.OcrBenchmark') as benchmark,
+        ):
+            Device.run_simple_ocr_benchmark(SimpleNamespace(config=config))
+        benchmark.assert_not_called()
+        self.assertEqual(config.Optimization_OcrDevice, 'auto')
+
     def test_device_overrides_keep_platform_auto_selection(self):
         for platform_name, expected in [('darwin', 'ane'), ('win32', 'auto'), ('linux', 'gpu')]:
             with (
