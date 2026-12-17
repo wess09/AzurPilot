@@ -6,13 +6,12 @@
 
 import argparse
 import multiprocessing
+import os
 import pickle
 import signal
+import sys
 import threading
 import time
-
-from module.logger import logger
-from module.runtime.setting import State
 
 process: multiprocessing.Process = None
 
@@ -42,6 +41,7 @@ class ModelProxy:
             try:
                 client.close()
             except Exception:
+                from module.logger import logger
                 logger.warning("关闭OCR服务器连接失败，已弃用该连接")
 
     @classmethod
@@ -57,6 +57,8 @@ class ModelProxy:
         Returns:
             bool: 连接成功返回 True，失败或跳过返回 False。
         """
+        from module.logger import logger
+
         if not cls._connection_lock.acquire(blocking=False):
             return False
         try:
@@ -98,6 +100,8 @@ class ModelProxy:
             return True
         if time.monotonic() < cls._retry_at:
             return False
+        from module.runtime.setting import State
+
         address = cls._address or State.deploy_config.OcrClientAddress
         return cls.init(address=address)
 
@@ -145,6 +149,8 @@ class ModelProxy:
                     try:
                         return cls.client(method, self.lang, *remote_args)
                     except Exception:
+                        from module.logger import logger
+
                         cls._disconnect()
                         cls._retry_at = time.monotonic() + cls._retry_interval
                         logger.warning("OCR远程调用失败，冷却后重试，暂时使用本地模型")
@@ -291,6 +297,27 @@ def start_ocr_server(port=22268):
     """
     import zerorpc
     import zmq
+
+    managed_child = multiprocessing.parent_process() is not None
+    if (
+        sys.platform == "win32"
+        and managed_child
+        and os.path.splitext(os.path.basename(sys.argv[0]))[0] == "gui"
+        and multiprocessing.current_process().name.startswith("Process-")
+    ):
+        # GUI 派生的 Windows Process-* 进程原本就只写控制台，不创建日志文件。
+        # 用轻量日志输出保留启动消息；真正识别时仍由模型加载完整项目日志。
+        # 独立入口和其他平台保留原有项目日志与文件处理器。
+        from logging import INFO, Formatter, Logger, StreamHandler
+
+        logger = Logger("azurpilot.ocr_sidecar", level=INFO)
+        console = StreamHandler(sys.stdout)
+        console.setFormatter(Formatter(
+            "%(asctime)s.%(msecs)03d │ %(message)s", datefmt="%Y-%m-%d %H:%M:%S"))
+        logger.addHandler(console)
+    else:
+        from module.logger import logger
+
     class OCRServer:
         """Keep the RPC process light until an actual OCR request arrives."""
 
@@ -427,7 +454,7 @@ def start_ocr_server(port=22268):
             cnocr = self._model(lang)
             return cnocr.debug(img_list)
 
-    if multiprocessing.parent_process() is not None:
+    if managed_child:
         # Windows 控制台 Ctrl+C 会同时发给子进程；由父进程负责回收，避免 gevent 打印冗余堆栈。
         signal.signal(signal.SIGINT, signal.SIG_IGN)
 
@@ -486,5 +513,9 @@ if __name__ == "__main__":
         help="Port to listen. Default to OcrServerPort in deploy setting",
     )
     args, _ = parser.parse_known_args()
-    port = args.port or State.deploy_config.OcrServerPort
-    start_ocr_server(port=port)
+    if args.port:
+        start_ocr_server(port=args.port)
+    else:
+        from module.runtime.setting import State
+
+        start_ocr_server(port=State.deploy_config.OcrServerPort)
