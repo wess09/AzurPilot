@@ -2,14 +2,24 @@
  * @fileoverview 支持数学公式与代码高亮的 Markdown 渲染组件。
  */
 
-import { useMemo, type MouseEvent } from 'react'
+import { use, useMemo, type MouseEvent } from 'react'
 import { Marked, type Token } from 'marked'
-import katex from 'katex'
-import hljs from 'highlight.js'
 import DOMPurify, { type Config } from 'dompurify'
-import 'katex/dist/katex.min.css'
-import 'highlight.js/styles/atom-one-dark.css'
 import './MarkdownView.css'
+
+// 普通公告和报告不需要整套数学排版与代码语法库。按 lexer 真正产生的 token 加载，
+// 围栏代码、缩进代码、引用中的公式也不会被简单字符串判断误判。
+let math: typeof import('./markdown-math').default | undefined
+let code: typeof import('./markdown-code').default | undefined
+let mathLoad: Promise<void> | undefined
+let codeLoad: Promise<void> | undefined
+
+function loadMath() {
+  return mathLoad ??= import('./markdown-math').then(module => {math = module.default})
+}
+function loadCode() {
+  return codeLoad ??= import('./markdown-code').then(module => {code = module.default})
+}
 
 interface MarkdownViewProps {
   /** Markdown 源文本。 */
@@ -47,7 +57,7 @@ markedInstance.use({
       renderer(token: { text?: string } & Token) {
         const formula = token.text || ''
         try {
-          const rendered = katex.renderToString(formula, {
+          const rendered = math!.renderToString(formula, {
             displayMode: true,
             throwOnError: false,
           })
@@ -77,7 +87,7 @@ markedInstance.use({
       renderer(token: { text?: string } & Token) {
         const formula = token.text || ''
         try {
-          const rendered = katex.renderToString(formula, {
+          const rendered = math!.renderToString(formula, {
             displayMode: false,
             throwOnError: false,
           })
@@ -96,15 +106,15 @@ markedInstance.use({
     code({ text, lang }: { text: string; lang?: string }) {
       const language = (lang || '').trim().toLowerCase()
       let highlighted = ''
-      if (language && hljs.getLanguage(language)) {
+      if (language && code!.getLanguage(language)) {
         try {
-          highlighted = hljs.highlight(text, { language, ignoreIllegals: true }).value
+          highlighted = code!.highlight(text, { language, ignoreIllegals: true }).value
         } catch {
-          highlighted = hljs.highlightAuto(text).value
+          highlighted = code!.highlightAuto(text).value
         }
       } else {
         try {
-          highlighted = hljs.highlightAuto(text).value
+          highlighted = code!.highlightAuto(text).value
         } catch {
           highlighted = text
         }
@@ -382,15 +392,34 @@ function sanitizeHtml(html: string): string {
  * 底层基于 Marked + Highlight.js + KaTeX + DOMPurify，全面支持 CommonMark、GFM、代码语法高亮与数学公式。
  */
 export function MarkdownView({ content, className = '' }: MarkdownViewProps) {
-  const html = useMemo(() => {
-    if (!content) return ''
+  const parsed = useMemo(() => {
+    if (!content) return undefined
     try {
-      const parsed = markedInstance.parse(content) as string
-      return sanitizeHtml(parsed)
+      const tokens = markedInstance.lexer(content)
+      let hasMath = false
+      let hasCode = false
+      markedInstance.walkTokens(tokens, token => {
+        hasMath ||= token.type === 'mathInline' || token.type === 'mathBlock'
+        hasCode ||= token.type === 'code'
+      })
+      return {tokens, hasMath, hasCode}
+    } catch {
+      return undefined
+    }
+  }, [content])
+  // 同时启动依赖加载；首次显示由 LazyMarkdown 的 Suspense 承接。
+  const pendingMath = parsed?.hasMath && !math ? loadMath() : undefined
+  const pendingCode = parsed?.hasCode && !code ? loadCode() : undefined
+  if (pendingMath) use(pendingMath)
+  if (pendingCode) use(pendingCode)
+
+  const html = useMemo(() => {
+    try {
+      return sanitizeHtml(parsed ? markedInstance.parser(parsed.tokens) : content)
     } catch {
       return sanitizeHtml(content)
     }
-  }, [content])
+  }, [content, parsed])
 
   // 正文是整块注入的 innerHTML，里面的复制按钮接不到 React 事件：在容器上做一次事件委托。
   const handleContainerClick = (e: MouseEvent<HTMLDivElement>) => {

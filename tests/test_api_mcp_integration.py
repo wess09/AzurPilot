@@ -39,7 +39,7 @@ class ApiMcpIntegrationTests(unittest.IsolatedAsyncioTestCase):
 
         with tempfile.TemporaryDirectory() as directory:
             app = create_app(root=fixture(directory), password='', manage_runtime=False)
-            tools = mounted_mcp(app).state.tools
+            tools = mounted_mcp(app)._load().state.tools
             async with app.router.lifespan_context(app):
                 with patch.object(tools, 'tool_list_instances', side_effect=slow_list), \
                         patch.object(mcp, '_run_sse', side_effect=request_tool):
@@ -82,9 +82,23 @@ class ApiMcpIntegrationTests(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as directory, patch.object(mcp, 'create_app', wraps=mcp.create_app) as factory:
             app = create_app(root=fixture(directory), password='', manage_runtime=False)
             router = app.state.gateway.router
-            factory.assert_called_once_with(router.configs, router.runtime, manage_runtime=False)
+            factory.assert_not_called()
+            async with app.router.lifespan_context(app):
+                async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as client:
+                    self.assertEqual(200, (await client.get('/healthz')).status_code)
+                    factory.assert_not_called()
+                    first, second = await asyncio.gather(client.get('/mcp/unknown'), client.get('/mcp/unknown'))
+                    self.assertEqual([404, 404], [first.status_code, second.status_code])
+                    factory.assert_called_once_with(router.configs, router.runtime, manage_runtime=False)
+
+    async def test_unused_mount_is_not_loaded_by_shutdown(self):
+        from module.mcp import server_sse as mcp
+
+        with tempfile.TemporaryDirectory() as directory, patch.object(mcp, 'create_app', wraps=mcp.create_app) as factory:
+            app = create_app(root=fixture(directory), password='', manage_runtime=False)
             async with app.router.lifespan_context(app):
                 pass
+            factory.assert_not_called()
 
 
 class ApiMcpCleanupTests(unittest.TestCase):
@@ -99,7 +113,7 @@ class ApiMcpCleanupTests(unittest.TestCase):
                 patch('module.runtime.discord_presence.async_close_discord_rpc',
                       new=AsyncMock(side_effect=lambda: events.append('discord_cleanup'))):
             app = create_app(root=fixture(directory), password='')
-            with patch.object(mounted_mcp(app).state.tools, 'close', new=AsyncMock(side_effect=lambda: events.append('mcp_cleanup'))):
+            with patch.object(mounted_mcp(app)._load().state.tools, 'close', new=AsyncMock(side_effect=lambda: events.append('mcp_cleanup'))):
                 with TestClient(app) as client:
                     self.assertEqual(200, client.get('/healthz').status_code)
             self.assertEqual(['startup', 'mcp_cleanup', 'discord_cleanup', 'runtime_cleanup'], events)
@@ -111,7 +125,7 @@ class ApiMcpCleanupTests(unittest.TestCase):
                 patch('module.api.lifecycle.startup'), \
                 patch('module.api.lifecycle.clearup') as cleanup:
             app = create_app(root=fixture(directory), password='')
-            with patch.object(mounted_mcp(app).state.tools, 'close', new=AsyncMock(side_effect=RuntimeError('模拟 MCP 收尾失败'))):
+            with patch.object(mounted_mcp(app)._load().state.tools, 'close', new=AsyncMock(side_effect=RuntimeError('模拟 MCP 收尾失败'))):
                 with self.assertRaisesRegex(RuntimeError, '模拟 MCP 收尾失败'), TestClient(app):
                     pass
             cleanup.assert_called_once_with()

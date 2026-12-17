@@ -97,16 +97,22 @@ class TestProcessIsolation(unittest.TestCase):
             f"独立 MCP 进程隔离被破坏：{proc.stderr[-500:]}",
         )
 
-    def test_webui_app_does_not_load_ocr(self):
-        # 创建完整 WebUI app（挂载 module.mcp.server_sse）后，
-        # module.ocr.al_ocr / rapidocr 不得被加载进同一进程。
+    def test_webui_app_loads_mcp_only_on_request_without_loading_ocr(self):
+        # Use a rejected SSE request to exercise the actual MCP route without opening a stream.
         code = (
             "import sys\n"
+            "from starlette.testclient import TestClient\n"
             "from module.api import app as webui_app\n"
-            "application = webui_app.create_app(password='', manage_runtime=False)\n"
-            "assert 'module.mcp.server_sse' in sys.modules, 'module.mcp.server_sse 应已加载'\n"
-            "assert 'module.ocr.al_ocr' not in sys.modules, 'OCR 不得加载进 WebUI 进程'\n"
-            "assert 'rapidocr' not in sys.modules, 'rapidocr 不得加载进 WebUI 进程'\n"
+            "application = webui_app.create_app(password='smoke-test', manage_runtime=False)\n"
+            "client = TestClient(application)\n"
+            "assert client.get('/healthz').status_code == 200\n"
+            "assert 'module.mcp.server_sse' not in sys.modules, 'WebUI eagerly loaded MCP'\n"
+            "assert 'module.ocr.al_ocr' not in sys.modules, 'WebUI eagerly loaded OCR'\n"
+            "assert 'rapidocr' not in sys.modules, 'WebUI eagerly loaded rapidocr'\n"
+            "assert client.get('/mcp/sse').status_code == 401, 'MCP SSE did not require credentials'\n"
+            "assert 'module.mcp.server_sse' in sys.modules, 'First MCP request did not load the server'\n"
+            "assert 'module.ocr.al_ocr' not in sys.modules, 'MCP request loaded OCR into WebUI'\n"
+            "assert 'rapidocr' not in sys.modules, 'MCP request loaded rapidocr into WebUI'\n"
         )
         proc = _run_py(code)
         self.assertEqual(

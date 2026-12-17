@@ -7,6 +7,12 @@ import type { UiKey } from "./i18n"
 
 export const zhCNNeko: Record<UiKey, string> = {
   ...warehouseZhCN,
+  'config.replace': '更新已有配置喵',
+  'config.replaceTarget': '选择要更新的已停止实例',
+  'config.replaceHint': '会先备份原文件，再替换 {name} 的 JSON（包括模拟器连接和普通任务）。独立的增强调度方案不变。',
+  'config.replaceConfirm': '备份并覆盖',
+  'config.replaced': '已更新 {name}，备份在 config/{backup}',
+  'config.replaceEmpty': '没有可更新的已停止实例喵',
   ...rotationZhCN,
   ...priorityZhCN,
   "fleetTech.progressTitle": "科技进度喵",

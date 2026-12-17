@@ -6,7 +6,7 @@ from unittest.mock import Mock, patch
 
 # 先安装项目设备依赖兼容补丁，不连接设备或加载用户配置。
 from module.device.device import Device  # noqa: F401
-from module.device.method import utils
+from module.device.method import uiautomator_patches as utils
 from requests.exceptions import ConnectionError
 
 

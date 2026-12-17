@@ -430,6 +430,13 @@ describe('LogCardView 块级聚合器与卡片组件', () => {
 
   describe('性能优化专项验证 (Memoization & Token Cache & Incremental Aggregation)', () => {
     describe('词法解析与高亮 LRU 缓存 (Token Lexer Cache)', () => {
+      it('超长行照常渲染，但不保留对应的高亮树', () => {
+        clearTokenCache()
+        const text = '[stage] '.repeat(150)
+        expect(renderToStaticMarkup(<>{renderTokens(text)}</>)).toContain('hl-attr')
+        expect(getTokenCacheSize()).toBe(0)
+      })
+
       it('相同文本和搜索词时命中缓存，多次调用返回相同结果', () => {
         clearTokenCache()
         const text = 'INFO 14:00:00.123 │ status = True, target = None, [CN_server]'
@@ -464,7 +471,7 @@ describe('LogCardView 块级聚合器与卡片组件', () => {
         // 访问第 0 项，使其被提升为最新。
         renderTokens('unique_log_line_0', '')
 
-        // 再插入第 2001 项，此时应淘汰第 1 项（第 0 项刚被刷新）。
+        // 再插入一项，此时应淘汰第 1 项（第 0 项刚被刷新）。
         renderTokens('overflow_log_line', '')
         expect(getTokenCacheSize()).toBe(TOKEN_CACHE_MAX)
 

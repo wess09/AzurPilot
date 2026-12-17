@@ -198,8 +198,10 @@ class FleetSelectionMixin:
         from module.retire.flagship_names import flagship_names, three_oil
         if three_oil(self.config) and not self.hard_mode:
             self._three_oil_selected_cv_name = None
-            from module.campaign.flagship_search import find_flagship
-            return find_flagship(self, flagship_names(self.config), self.emotion_lower_bound)
+            from module.campaign.flagship_search import find_filtered_flagship, find_flagship
+            if name_search:
+                return find_flagship(self, flagship_names(self.config), self.emotion_lower_bound)
+            return find_filtered_flagship(self, self.emotion_lower_bound)
 
         faction = 'eagle' if self.config.GemsFarming_CommonCV == 'eagle' else 'all'
         extra = 'can_limit_break' if self.config.GemsFarming_AllowHighFlagshipLevel else 'enhanceable'

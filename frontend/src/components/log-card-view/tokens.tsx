@@ -21,7 +21,7 @@ function extractLogMessage(raw: string): { level: string; time: string; message:
 const TOKEN_REGEX = /(\b(?:True|False|None)\b)|(<<<[\s\S]*?>>>)|(\[[a-zA-Z0-9_.\u4e00-\u9fff-]+\])|([\{\}\[\]\(\)])|((?:[a-zA-Z]:[/\\]|(?:\.{1,2}[/\\]|[/\\]))[\w.\-/\\]+)|(\b\d{2}:\d{2}:\d{2}(?:\.\d+)?\b)/g
 
 /** 词法解析与高亮结果缓存的容量上限；缓存键为 text + '\0' + search。 */
-export const TOKEN_CACHE_MAX = 2000
+export const TOKEN_CACHE_MAX = 256
 const tokenCache = new Map<string, ReactNode>()
 
 /** 清空词法高亮缓存；测试间隔离与内存回收用。 */
@@ -106,7 +106,8 @@ export function renderTokens(text: string, search = ''): ReactNode {
   }
 
   const result = <>{nodes}</>
-  setCachedTokens(cacheKey, result)
+  // 只缓存最近几屏的短行，避免长堆栈和大量高亮节点滞留。
+  if (cacheKey.length <= 1024 && nodes.length <= 64) setCachedTokens(cacheKey, result)
   return result
 }
 

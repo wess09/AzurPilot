@@ -8,6 +8,11 @@ from datetime import datetime, timedelta
 from functools import partial
 from types import SimpleNamespace
 
+from module.base.blas_threads import configure_blas_threads
+
+configure_blas_threads()
+
+
 import inflection
 from cached_property import cached_property
 
@@ -101,6 +106,8 @@ class AzurLaneAutoScript:
         # 按任务累计已完成的模拟器重启；成功的 Restart 不代表原任务故障已解决。
         self.task_restart_record = {}
         self.task_restart_delays = {}
+        self.android_restart_streak = 0
+        self.android_restart_retry_at = None
         # 连续卡死/ADB 离线计数，用于判断是否需要重启模拟器
         self.consecutive_game_stuck = 0
         self.consecutive_game_not_running = 0
@@ -456,6 +463,10 @@ class AzurLaneAutoScript:
         Returns:
             bool: 重启成功返回 True，本次重启失败返回 False（调度器会继续尝试）。
         """
+        if self._uses_android_virtual_display():
+            # 本机 Android 虚拟屏不是可启停的模拟器；等游戏恢复，不计作重启成功。
+            logger.info('[AzurPilot] Android 虚拟屏不支持重启模拟器，跳过')
+            return False
         if not planned:
             self.consecutive_adb_offline += 1
             limit = int(self.config.Error_AdbOfflineThreshold)
@@ -1419,6 +1430,7 @@ class AzurLaneAutoScript:
         command = inflection.underscore(command)
         self._storage_statistics_failed = False
         self._os_zone_locked_failed = False
+        self._war_archives_entrance_failed = False
         set_task(inflection.camelize(command))
         # 会话按任务隔离；换船入口恢复持久扫描计时，不因任务重开而重扫。
         rotation_context = self.__dict__.setdefault('_fleet_rotation_context', {})
@@ -1464,6 +1476,11 @@ class AzurLaneAutoScript:
             logger.warning(f'[AzurPilot] 任务 `{command}` 遇到海域未解锁: 未完成开荒，请使用每月开荒')
             self._os_zone_locked_failed = True
             self.config.task_delay(server_update=True)
+            return False
+        except WarArchivesEntranceNotFoundError as e:
+            logger.warning(f'[作战档案] 未能定位活动 {e}，延后 30 分钟，不重启')
+            self.config.task_delay(minute=30)
+            self._war_archives_entrance_failed = True
             return False
         except FleetRotationBlocked as e:
             logger.error(f'[智能换船] 本次未完成：{e}。保留现有编队和待恢复记录，不重试或重启游戏；请检查后再运行。')
@@ -2569,6 +2586,33 @@ class AzurLaneAutoScript:
             self.task_restart_record[task] = self.task_restart_record.get(task, 0) + 1
         return restarted
 
+    def _uses_android_virtual_display(self):
+        return (getattr(self.config, 'Emulator_Serial', None) == 'azurpilot_android'
+                and getattr(self.config, 'Emulator_ScreenshotMethod', None) == 'azurpilot_android')
+
+    def _record_android_restart_result(self, task, success):
+        if task != 'Restart' or not self._uses_android_virtual_display():
+            return
+        if success is True:
+            self.android_restart_streak = 0
+            self.android_restart_retry_at = None
+        elif success == 'recoverable' or (success is False and self.config.Error_HandleError):
+            self.android_restart_streak += 1
+            seconds = min(300, 30 * (2 ** min(self.android_restart_streak - 1, 4)))
+            self.android_restart_retry_at = current_time() + timedelta(seconds=seconds)
+            logger.warning(f'[AzurPilot] Android 游戏恢复连续失败 {self.android_restart_streak} 次，'
+                           f'{seconds} 秒后再试')
+
+    def _wait_for_android_restart_retry(self):
+        deadline = self.android_restart_retry_at
+        if deadline is None:
+            return False
+        if not self._uses_android_virtual_display() or current_time() >= deadline:
+            self.android_restart_retry_at = None
+            return False
+        self.wait_until(deadline)
+        return True
+
     def _record_task_restart(self, task, success):
         """任务在已用完模拟器重启次数后仍需恢复时，延后并发送错误推送。"""
         if task == 'Restart':
@@ -2917,6 +2961,8 @@ class AzurLaneAutoScript:
                 # 在调度循环顶部（运行监护未激活状态）等待冷却结束，到期后重启模拟器并安排 Restart。
                 if self._wait_logged_in_elsewhere_cooldown():
                     continue
+                if self._wait_for_android_restart_retry():
+                    continue
                 # 检查游戏服务器维护
                 self.checker.wait_until_available()
                 if self.checker.is_recovered():
@@ -3009,6 +3055,7 @@ class AzurLaneAutoScript:
                     runtime = self.__dict__.get('_program_runtime')
                     if runtime is not None:
                         runtime.task_finished(task, success)
+                self._record_android_restart_result(task, success)
                 logger.info(f'[AzurPilot] 调度器: 结束任务 `{task}`')
                 self.is_first_task = False
 
@@ -3046,6 +3093,11 @@ class AzurLaneAutoScript:
                 # 海域未解锁已由任务延期到次日服务器更新；未完成开荒无需重启模拟器。
                 if success is False and getattr(self, '_os_zone_locked_failed', False):
                     logger.info('[AzurPilot] 任务因海域未解锁已延期，继续其他任务')
+                    del_cached_property(self, 'config')
+                    continue
+
+                if success is False and getattr(self, '_war_archives_entrance_failed', False):
+                    # 缺少档案入口不会因重启而解决；只延期本任务，不累计重启次数。
                     del_cached_property(self, 'config')
                     continue
 
@@ -3171,6 +3223,7 @@ class AzurLaneAutoScript:
                     del_cached_property(self, 'config')
                     continue
                 self._check_error_recovery(task, e)
+                self._record_android_restart_result(task, 'recoverable')
                 consecutive_global_failures += 1
                 self.is_first_task = False
                 import traceback

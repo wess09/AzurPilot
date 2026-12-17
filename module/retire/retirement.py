@@ -7,6 +7,7 @@
 """
 
 import re
+from copy import copy
 
 from module.base.button import Button, ButtonGrid
 from module.base.filter import Filter
@@ -28,6 +29,8 @@ from module.retire.assets import (
 from module.retire.enhancement import Enhancement
 from module.retire.scanner import ShipScanner
 from module.retire.setting import QuickRetireSettingHandler
+from module.storage.assets import DISASSEMBLE_CANCEL
+from module.ui.assets import BACK_ARROW
 from module.ui.scroll import Scroll
 
 CARD_GRIDS = ButtonGrid(
@@ -182,6 +185,7 @@ class Retirement(Enhancement, QuickRetireSettingHandler):
             # 必须点完才能退出，否则弹窗残留导致后续流程卡死（#838 #418）
             if self.appear(IN_RETIREMENT_CHECK, offset=(20, 20)) \
                     and not self.appear(EQUIP_CONFIRM, offset=(30, 30)) \
+                    and not self.appear(EQUIP_CONFIRM_2, offset=(30, 30)) \
                     and not self.appear(GET_ITEMS_1, offset=(30, 30)):
                 if executed:
                     break
@@ -252,11 +256,38 @@ class Retirement(Enhancement, QuickRetireSettingHandler):
 
         通过 ui_back 逐级返回，直到 IN_RETIREMENT_CHECK 和 DOCK_CHECK 均消失。
         """
-        def check_func():
-            return not self.appear(IN_RETIREMENT_CHECK, offset=(20, 20)) \
-                   and not self.appear(DOCK_CHECK, offset=(20, 20))
+        # The CN dismantle dialog may arrive just after the rewards are closed or
+        # just after the back click. Reuse the cancel text template, search only
+        # near the verified position, and never confirm from the navigation loop.
+        cancel = copy(DISASSEMBLE_CANCEL)
+        cancel_timer = Timer(2)
+        cancel_visible = False
+        still_in_dock = False
 
-        self.ui_back(check_button=check_func, skip_first_screenshot=True)
+        def check_func():
+            nonlocal cancel_visible, still_in_dock
+            cancel_visible = (
+                self.config.SERVER == 'cn'
+                and self.appear(EQUIP_CONFIRM, offset=(30, 30))
+                and cancel.match_luma(self.device.image, offset=(-104, -82, -76, -62), similarity=0.95)
+            )
+            still_in_dock = self.appear(IN_RETIREMENT_CHECK, offset=(20, 20)) \
+                or self.appear(DOCK_CHECK, offset=(20, 20))
+            return not cancel_visible and not still_in_dock
+
+        def can_go_back():
+            return still_in_dock and not cancel_visible and self.appear(BACK_ARROW, offset=(30, 30))
+
+        def close_dismantle_popup():
+            if cancel_visible and cancel_timer.reached():
+                logger.info('[退役-确认] 返回时取消残留的装备拆解弹窗')
+                self.device.click(cancel)
+                cancel_timer.reset()
+                return True
+            return False
+
+        self.ui_back(check_button=check_func, appear_button=can_go_back,
+                     additional=close_dismantle_popup, skip_first_screenshot=True)
 
     @property
     def _retire_rarity(self):

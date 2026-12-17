@@ -52,6 +52,88 @@ class ConfigApiTests(unittest.TestCase):
         self.assertIn('shared', names)
         self.assertNotIn('link', names)
 
+    def test_replacing_config_backs_up_exact_file_and_preserves_local_identity(self):
+        from module.runtime.game_data import INSTANCE_FIELD
+
+        path = self.configs.path('testpilot')
+        original = self.configs.read_json(path)
+        original[INSTANCE_FIELD] = {'id': 'local'}
+        path.write_text(json.dumps(original), encoding='utf-8')
+        raw = path.read_bytes()
+        revision = self.configs.get('testpilot')['revision']
+        incoming = {
+            'Alas': {'Emulator': {'Serial': '127.0.0.1:16501'}},
+            'Daily': {'Scheduler': {'Enable': True, 'NextRun': '2027-01-01 10:00:00'}},
+            INSTANCE_FIELD: {'id': 'foreign'},
+            '_schedulerProgram': {'mode': 'takeover'},
+        }
+        result = self.configs.replace('testpilot', revision, json.dumps(incoming))
+        replaced = self.configs.read_json(path)
+        self.assertEqual(replaced['Alas'], incoming['Alas'])
+        self.assertEqual(replaced['Daily'], incoming['Daily'])
+        self.assertEqual(replaced[INSTANCE_FIELD], original[INSTANCE_FIELD])
+        self.assertNotIn('_schedulerProgram', replaced)
+        self.assertEqual((self.configs.directory / result['backup']).read_bytes(), raw)
+        self.assertEqual(self.configs.names(), ['testpilot'])
+
+    def test_replace_rejects_stale_or_invalid_config_before_creating_backup(self):
+        path = self.configs.path('testpilot')
+        raw = path.read_bytes()
+        revision = self.configs.get('testpilot')['revision']
+        valid = '{"Alas":{"Emulator":{"Serial":"new"}}}'
+        for expected, supplied_revision, content in [
+            ('INVALID_PARAMS', revision, 'not JSON'),
+            ('INVALID_PARAMS', revision, '{"Alas":{}}'),
+            ('INVALID_PARAMS', revision, '{"Alas":{"Emulator":{"invalid":NaN}}}'),
+            ('CONFLICT', 'stale', valid),
+        ]:
+            with self.subTest(expected=expected, content=content), self.assertRaises(ApiError) as error:
+                self.configs.replace('testpilot', supplied_revision, content)
+            self.assertEqual(error.exception.code, expected)
+        self.assertEqual(path.read_bytes(), raw)
+        self.assertFalse((self.configs.directory / 'backup').exists())
+
+    def test_same_name_import_still_does_not_replace_instance(self):
+        path = self.configs.path('testpilot')
+        raw = path.read_bytes()
+        content = '{"Alas":{"Emulator":{"Serial":"new"}}}'
+        self.configs.save_import('testpilot', content)
+        with self.assertRaises(ApiError) as error:
+            self.configs.create('testpilot', import_file='testpilot')
+        self.assertEqual(error.exception.code, 'ALREADY_EXISTS')
+        self.assertEqual(path.read_bytes(), raw)
+        self.assertEqual(self.configs.read_import('testpilot'), json.loads(content))
+
+    def test_replacement_write_is_not_attempted_if_backup_cannot_be_written(self):
+        path = self.configs.path('testpilot')
+        raw = path.read_bytes()
+        revision = self.configs.get('testpilot')['revision']
+        (self.configs.directory / 'backup').write_text('not a directory', encoding='utf-8')
+        with patch('module.api.config_service.atomic_write') as write, self.assertRaises(OSError):
+            self.configs.replace('testpilot', revision, '{"Alas":{"Emulator":{}}}')
+        write.assert_not_called()
+        self.assertEqual(path.read_bytes(), raw)
+
+    def test_replacement_preserves_newer_saved_config_on_revision_conflict(self):
+        path = self.configs.path('testpilot')
+        revision = self.configs.get('testpilot')['revision']
+        newer = b'{"Alas":{"Emulator":{"Serial":"newer"}}}'
+        path.write_bytes(newer)
+        with self.assertRaises(ApiError) as error:
+            self.configs.replace('testpilot', revision, '{"Alas":{"Emulator":{"Serial":"import"}}}')
+        self.assertEqual(error.exception.code, 'CONFLICT')
+        self.assertEqual(path.read_bytes(), newer)
+
+    def test_replace_router_rejects_running_instance(self):
+        app = create_app(root=self.configs.root, password='', manage_runtime=False)
+        router = app.state.gateway.router
+        with patch.object(router.runtime, 'manager', return_value=SimpleNamespace(alive=True)):
+            with self.assertRaises(ApiError) as error:
+                router.dispatch('config.replace', {
+                    'instance': 'testpilot', 'revision': 'ignored', 'content': '{}',
+                })
+        self.assertEqual(error.exception.code, 'INSTANCE_RUNNING')
+
     def test_dorm_food_reserve_defaults_for_old_configs(self):
         from module.config.config_updater import ConfigUpdater
 
@@ -505,6 +587,29 @@ class SocketApiTests(unittest.TestCase):
                     self.assertEqual(0, part[0])
                 self.assertGreater(len(parts), 1)
                 self.assertEqual(report, json.loads(b''.join(parts))['result'])
+
+    def test_idle_data_channel_releases_last_report(self):
+        import weakref
+
+        class Report(dict):
+            pass
+
+        released = threading.Event()
+
+        def statistics(_):
+            report = Report(rows=['x' * FRAME_BYTES])
+            weakref.finalize(report, released.set)
+            return report
+
+        methods = self.app.state.gateway.router.methods
+        with patch.dict(methods, {'statistics.report': replace(methods['statistics.report'], handler=statistics)}):
+            with self.client.websocket_connect('/api/v1/ws?channel=data') as data:
+                self.login(data)
+                data.send_json({'v': 1, 'type': 'request', 'id': 'report', 'method': 'statistics.report',
+                                'params': {'instance': 'testpilot'}})
+                while not data.receive_bytes()[0]:
+                    pass
+                self.assertTrue(released.wait(2), '空闲数据通道不应保留上一个响应对象')
 
     def test_data_channel_reassembles_upload_and_preserves_request_limit(self):
         import base64

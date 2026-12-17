@@ -103,11 +103,13 @@ def initialize(instance: str, output: queue.Queue, task_sink: queue.Queue, run_i
         while True:
             image, timestamp = _images.get()
             try:
-                buffer = io.BytesIO()
-                # 各后端在统一截图入口返回 RGB 图像。
-                Image.fromarray(image).save(buffer, format='JPEG', quality=85)
-                frame = {'instance': instance, 'capturedAt': timestamp, 'runId': run_id,
-                         'image': 'data:image/jpeg;base64,' + base64.b64encode(buffer.getvalue()).decode()}
+                with io.BytesIO() as buffer:
+                    # 各后端在统一截图入口返回 RGB 图像。
+                    Image.fromarray(image).save(buffer, format='JPEG', quality=85)
+                    # 先释放原图，再编码 Base64、发送 IPC；游戏线程仍使用自己的截图。
+                    image = None
+                    frame = {'instance': instance, 'capturedAt': timestamp, 'runId': run_id,
+                             'image': 'data:image/jpeg;base64,' + base64.b64encode(buffer.getvalue()).decode()}
                 try:
                     output.put_nowait(frame)
                 except queue.Full:
@@ -121,6 +123,9 @@ def initialize(instance: str, output: queue.Queue, task_sink: queue.Queue, run_i
             except (MemoryError, ValueError, queue.Full):
                 # 预览丢帧不能中断实际任务或造成无界积压。
                 continue
+            finally:
+                # 等下一帧时，编码线程不占用上一帧的 RGB 或 JPEG/Base64 副本。
+                image = frame = None
 
     threading.Thread(target=encode, daemon=True, name='preview-encoder').start()
 

@@ -20,7 +20,6 @@ import threading
 import time
 
 import numpy as np
-from scipy.signal import find_peaks
 # 在导入 adbutils 和 uiautomator2 之前修补 pkg_resources
 from module.device.pkg_resources import get_distribution
 from uiautomator2 import UiObject
@@ -31,6 +30,7 @@ _ = get_distribution
 
 import module.config.server as server
 from module.base.button import Button
+from module.base.color_profile import color_profile_peaks
 from module.base.runtime_params import (
     RESTART_FIRST_TRY_WAIT_SECONDS,
     RESTART_OBSERVE_INTERVAL,
@@ -495,6 +495,42 @@ class LoginHandler(UI):
             raise exception[0]
         return result[0]
 
+    def _wait_android_restart_frame(self, seconds):
+        """等待前台游戏的首帧，不因启动暂时没有画面而再次杀掉游戏。"""
+        from module.exception import EmulatorNotRunningError, GameNotRunningError, ScriptError
+
+        deadline = time.monotonic() + seconds
+        logger.info(f'[重启] 等待 Android 虚拟屏首帧，最多 {seconds:g} 秒')
+        while (remaining := deadline - time.monotonic()) > 0:
+            foreground = self._call_with_restart_deadline(
+                lambda: self.device.app_is_running_bounded(timeout=min(5, remaining)),
+                timeout=remaining,
+                operation_name='Android 前台应用检查',
+            )
+            remaining = deadline - time.monotonic()
+            if foreground and remaining > 0:
+                try:
+                    # 直接探测该后端，不修改常规识别历史，也不走截图失败重启逻辑。
+                    image = self._call_with_restart_deadline(
+                        self.device.screenshot_azurpilot_android,
+                        timeout=remaining,
+                        operation_name='Android 首帧截图',
+                    )
+                    if image is not None and image.size and image.any():
+                        return True
+                except (EmulatorNotRunningError, GameNotRunningError, ScriptError) as error:
+                    # 新旧 Android overlay 的无帧响应不同；不要吞掉其它真实错误。
+                    if not str(error).startswith((
+                        'Android virtual display has no game frame',
+                        'Android virtual display has no frame available',
+                        'AzurPilotAndroid proxy error: no frame available',
+                    )):
+                        raise
+            remaining = deadline - time.monotonic()
+            if remaining > 0:
+                self.device.sleep(min(2, remaining))
+        return False
+
     def app_restart(self):
         """重启游戏应用并重新登录。
 
@@ -524,6 +560,12 @@ class LoginHandler(UI):
             op_timeout = None
             logger.info('[重启] app_stop/app_start 硬超时保护未启用，回退原有行为')
 
+        android_virtual = (
+            getattr(self.config, 'Emulator_Serial', None) == 'azurpilot_android'
+            and getattr(self.config, 'Emulator_ScreenshotMethod', None) == 'azurpilot_android'
+        )
+        if android_virtual:
+            restart_tries = 1  # 无帧交还调度器退避，不在一轮内连续杀掉刚启动的应用。
         clear_cache = getattr(self.config, 'Restart_ClearCache', False)
         for i in range(restart_tries):
             logger.info(f"[重启] 应用重启尝试 {i + 1}/{restart_tries}...")
@@ -549,6 +591,12 @@ class LoginHandler(UI):
                 )
             else:
                 self.device.app_start()
+            if android_virtual:
+                if not self._wait_android_restart_frame(max(60, first_try_wait)):
+                    from module.exception import GameNotRunningError
+                    raise GameNotRunningError('Android 虚拟屏等待游戏首帧超时')
+                is_restart_success = True
+                break
             wait_seconds = first_try_wait if i == 0 else subsequent_try_wait
             logger.info(f"[重启] 等待 {wait_seconds} 秒让应用启动和稳定...")
             self.device.sleep(wait_seconds)
@@ -681,7 +729,7 @@ class LoginHandler(UI):
             sims_height = np.mean(sims, axis=1)
             # pyplot.plot(sims_height, color='r')
             # pyplot.show()
-            peaks, __ = find_peaks(sims_height, height=225)
+            peaks = color_profile_peaks(sims_height, height=225)
             if len(peaks) == 2:
                 peaks = (peaks[0] + peaks[1]) / 2
             start_pos = [(start_padding_results[2] + start_margin_results[2]) / 2, float(peaks)]

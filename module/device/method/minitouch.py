@@ -17,7 +17,6 @@ from typing import List
 
 import websockets
 from adbutils.errors import AdbError
-from uiautomator2 import _Service
 
 from module.base.decorator import Config, cached_property, del_cached_property, has_cached_property
 from module.base.timer import Timer
@@ -372,13 +371,6 @@ class MinitouchOccupiedError(Exception):
     pass
 
 
-class U2Service(_Service):
-    def __init__(self, name, u2obj):
-        self.name = name
-        self.u2obj = u2obj
-        self.service_url = self.u2obj.path2url("/services/" + name)
-
-
 def _retry_recover(self, error, trial):
     def clear_connection():
         if self._minitouch_port:
@@ -581,6 +573,8 @@ class Minitouch(Connection):
         logger.hr('[设备-MiniTouch] MiniTouch初始化')
         self.max_x, self.max_y = 1280, 720
         self.get_orientation()
+
+        from module.device.method.uiautomator_patches import U2Service
 
         logger.info('[设备-MiniTouch] 停止minitouch服务')
         s = U2Service('minitouch', self.u2)

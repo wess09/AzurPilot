@@ -13,6 +13,7 @@ export interface Parameters {
   "instances.delete": { instance: string; revision: string }
   "config.get": { instance: string }
   "config.export": { instance: string }
+  "config.replace": { instance: string; revision: string; content: string }
   "config.patch": { instance: string; revision?: string | null; changes: Array<{ path: string; value: unknown; expected?: unknown }> }
   "fleetTraining.reset": { instance: string; revision: string }
   "overview.get": { instance: string }

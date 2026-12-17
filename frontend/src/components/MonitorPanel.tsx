@@ -2,7 +2,7 @@
  * @fileoverview 模拟器画面监控与截图捕获面板组件。
  */
 
-import { memo, useEffect, useState } from 'react'
+import { memo, useEffect, useMemo, useState } from 'react'
 import { Download, Image, Terminal } from 'lucide-react'
 import { api } from '../api/client'
 import type { LogEntry, Preview } from '../api/types'
@@ -67,7 +67,16 @@ export function mergeLines(previous: CompactLine[], entries: (LogEntry | Compact
  */
 function RecentLogs({entries}: {entries: LogEntry[]}) {
   const {ui} = useApp()
-  const lines = mergeLines([], entries, true)
+  const lines = useMemo(() => {
+    // LogPanel 已按 id 排序去重。只解析末尾三条有效日志，不重建整份历史。
+    const recent: CompactLine[] = []
+    for (let i = entries.length - 1; i >= 0 && recent.length < RECENT_LOG_LINES; i--) {
+      const entry = entries[i]
+      const line = entry && compactLine(entry)
+      if (line) recent.push(line)
+    }
+    return recent.reverse()
+  }, [entries])
   if (!lines.length) return null
   return <div className="preview-log" aria-label={ui('monitor.recentLogs')}>
     {lines.map(line => <div className="preview-log-line" key={line.id} title={line.text}>
@@ -76,6 +85,27 @@ function RecentLogs({entries}: {entries: LogEntry[]}) {
       <span className="preview-log-msg">{line.text}</span>
     </div>)}
   </div>
+}
+
+const jpegPrefix = 'data:image/jpeg;base64,'
+
+// 只把短期 blob URL 交给 DOM；频繁变化的 data URL 会被浏览器的资源缓存继续持有。
+function previewUrl(image: string | null) {
+  if (!image?.startsWith(jpegPrefix) || typeof URL.createObjectURL !== 'function') return image
+  const encoded = image.slice(jpegPrefix.length)
+  try {
+    const decoder = Uint8Array as typeof Uint8Array & {fromBase64?: (data: string) => Uint8Array<ArrayBuffer>}
+    let bytes: Uint8Array<ArrayBuffer>
+    if (decoder.fromBase64) bytes = decoder.fromBase64(encoded)
+    else {
+      const binary = atob(encoded)
+      bytes = new Uint8Array(binary.length)
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
+    }
+    return URL.createObjectURL(new Blob([bytes], {type: 'image/jpeg'}))
+  } catch {
+    return image
+  }
 }
 
 /**
@@ -88,27 +118,57 @@ function RecentLogs({entries}: {entries: LogEntry[]}) {
  */
 export const MonitorPanel = memo(function MonitorPanel({instance}: {instance: string}) {
   const [view, setView] = useState('logs')
-  const [frame, setFrame] = useState<Preview>()
+  const [image, setImage] = useState<string | null>(null)
   const [entries, setEntries] = useState<LogEntry[]>([])
   const {setPreviewEnabled, ui} = useApp()
   useEffect(() => {
-    setPreviewEnabled(view === 'preview')
-    return () => setPreviewEnabled(false)
-  }, [view, setPreviewEnabled])
-  useEffect(() => api.onEvent(event => {
-    if (event.topic === 'preview' && (event.data as Preview).instance === instance) setFrame(event.data as Preview)
-  }), [instance])
+    setImage(null)
+    if (view !== 'preview') {
+      setEntries([])
+      return
+    }
+    let ownedUrl: string | undefined
+    const release = () => {
+      if (ownedUrl) URL.revokeObjectURL(ownedUrl)
+      ownedUrl = undefined
+    }
+    // 隐藏标签页不再接收和解码截图；恢复订阅时后端会立即推送最新帧。
+    const syncVisibility = () => {
+      setPreviewEnabled(!document.hidden)
+      if (document.hidden) {
+        release()
+        setImage(null)
+      }
+    }
+    document.addEventListener('visibilitychange', syncVisibility)
+    syncVisibility()
+    const unsubscribe = api.onEvent(event => {
+      if (event.topic !== 'preview' || document.hidden) return
+      const frame = event.data as Preview
+      if (frame.instance !== instance) return
+      const url = previewUrl(frame.image)
+      release()
+      if (url && url !== frame.image) ownedUrl = url
+      setImage(url)
+    })
+    return () => {
+      document.removeEventListener('visibilitychange', syncVisibility)
+      setPreviewEnabled(false)
+      unsubscribe()
+      release()
+    }
+  }, [view, instance, setPreviewEnabled])
   return <Panel className="monitor-panel"><div className="monitor-tabs" aria-label={ui('monitor.title')}>
     <SegmentedControl label={ui('monitor.view')} value={view} onChange={setView} options={[
       {value: 'logs', label: <><Terminal size={15}/>{ui('monitor.logs')}</>},
       {value: 'preview', label: <><Image size={15}/>{ui('monitor.preview')}</>},
     ]}/>
-    {view === 'preview' && frame?.image && <a className="text-button" href={frame.image} download={`${instance}-screenshot.jpg`}><Download size={14}/>{ui('monitor.saveScreenshot')}</a>}
+    {view === 'preview' && image && <a className="text-button" href={image} download={`${instance}-screenshot.jpg`}><Download size={14}/>{ui('monitor.saveScreenshot')}</a>}
   </div>
-    <div className="monitor-view" hidden={view !== 'logs'}><LogPanel key={instance} active={view === 'logs'} onEntries={setEntries}/></div>
+    <div className="monitor-view" hidden={view !== 'logs'}><LogPanel key={instance} active={view === 'logs'} onEntries={view === 'preview' ? setEntries : undefined}/></div>
     <div className="monitor-view" hidden={view !== 'preview'}>
       {view === 'preview' && <RecentLogs entries={entries}/>}
-      <div className="preview-stage"><div className="preview-screen">{frame?.image ? <img src={frame.image} alt={ui('monitor.screenshotAlt')} data-image-loading="skip"/> : <Empty icon={<Image size={42}/>} title={ui('monitor.waitingScreenshot')}>{ui('monitor.screenshotHint')}</Empty>}</div></div>
+      <div className="preview-stage"><div className="preview-screen">{view === 'preview' && image ? <img src={image} alt={ui('monitor.screenshotAlt')} data-image-loading="skip"/> : <Empty icon={<Image size={42}/>} title={ui('monitor.waitingScreenshot')}>{ui('monitor.screenshotHint')}</Empty>}</div></div>
     </div>
   </Panel>
 })

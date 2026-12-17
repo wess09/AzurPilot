@@ -53,9 +53,16 @@ def scroll_capture_device(device, name):
                 drag.up()
                 device.click_record_remove(gesture)
 
+    next_preview_at = None
+
     def read_frame():
+        nonlocal next_preview_at
         frame = device.capture_frame()
-        publish(frame)
+        now = monotonic()
+        # 连续取帧用于拼接；网页预览不需要复制并编码每一帧。
+        if next_preview_at is None or now >= next_preview_at:
+            publish(frame)
+            next_preview_at = now + 0.2
         return frame
 
     yield read_frame, scroll

@@ -300,6 +300,10 @@ class AzurLaneConfig(ConfigUpdater, ManualConfig, GeneratedConfig, ConfigWatcher
 
     @property
     def ocr_device(self) -> str:
+        from module.runtime.setting import State
+
+        if State.worker_cpu_ocr:
+            return 'cpu'
         return resolve_ocr_device(self.ocr_backend, self.Optimization_OcrDevice)
 
     @property

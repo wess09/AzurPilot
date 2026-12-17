@@ -335,7 +335,7 @@ class TestScreenshotBenchmarkCompatibility(unittest.TestCase):
 
     def test_probe_client_does_not_initialize_keepalive_or_install_agent(self):
         client = Mock()
-        with patch('module.daemon.benchmark.u2.connect_usb', return_value=client) as connect:
+        with patch('module.device.method.uiautomator_patches.u2.connect_usb', return_value=client) as connect:
             self.assertIs(self.bench._u2_benchmark_client, client)
             self.assertIs(self.bench._u2_benchmark_client, client)
 

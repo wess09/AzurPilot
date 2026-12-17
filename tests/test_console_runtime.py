@@ -145,6 +145,21 @@ class RuntimeTests(unittest.TestCase):
                     self.assertIs(frame, device.screenshot())
                     publish.assert_called_once_with(frame)
 
+    def test_scroll_preview_is_limited_without_dropping_recognition_frames(self):
+        from module.device.scroll_capture import scroll_capture_device
+
+        frames = [object() for _ in range(6)]
+        device = SimpleNamespace(
+            config=SimpleNamespace(Emulator_ControlMethod='ADB'),
+            screenshot_backend='test',
+            capture_frame=Mock(side_effect=frames),
+        )
+        with patch('module.device.scroll_capture.publish') as publish, \
+                patch('module.device.scroll_capture.monotonic', side_effect=[0, .01, .19, .2, .39, .4]), \
+                scroll_capture_device(device, 'test') as (read, _):
+            self.assertEqual(frames, [read() for _ in frames])
+            self.assertEqual([frames[0], frames[3], frames[5]], [call.args[0] for call in publish.call_args_list])
+
     def test_preview_copy_memory_failure_preserves_screenshot_and_next_frame(self):
         from module.device.screenshot import Screenshot
         from module.runtime import preview
@@ -176,6 +191,35 @@ class RuntimeTests(unittest.TestCase):
             with self.assertRaisesRegex(MemoryError, '真实截图'):
                 device.screenshot()
             self.assertTrue(pending.empty())
+
+    def test_idle_preview_encoder_does_not_hold_raw_frame(self):
+        import weakref
+        from module.runtime import preview
+
+        class EncoderDone(Exception):
+            pass
+
+        class Images:
+            previous = None
+
+            def get(inner):
+                if inner.previous is not None:
+                    self.assertIsNone(inner.previous(), '编码线程等下一帧时不能留住刚发出的 RGB 副本')
+                    raise EncoderDone()
+                pixels = np.full((720, 1280, 3), (235, 30, 10), dtype=np.uint8)
+                inner.previous = weakref.ref(pixels)
+                return pixels, 'sampled'
+
+        images = Images()
+        output = queue.Queue(maxsize=2)
+        with patch.object(preview, '_images', None), patch.object(preview.queue, 'Queue', return_value=images), \
+                patch.object(preview.threading, 'Thread') as thread, \
+                patch('module.runtime.worker_events.initialize'):
+            preview.initialize('pilot', output, lambda _: None, 'test-run')
+            with self.assertRaises(EncoderDone):
+                thread.call_args.kwargs['target']()
+
+        self.assertEqual(output.get_nowait()['capturedAt'], 'sampled')
 
     def test_preview_encoder_recovers_after_memory_failure(self):
         from module.runtime import preview
@@ -213,10 +257,16 @@ class RuntimeTests(unittest.TestCase):
             from module.api.protocol import SubscribeParams
             hub = PreviewHub()
             session = Session(Gateway(None, ''), SimpleNamespace(close=AsyncMock()))
-            session.subscription = SubscribeParams(instance='pilot', topics=['preview'])
+            session.subscription = SubscribeParams(instance='pilot', topics=['logs'])
             with patch('module.runtime.preview.hub', hub):
                 task = asyncio.create_task(session.preview_producer())
                 await asyncio.sleep(0)
+                loop = asyncio.get_running_loop()
+                with patch.object(loop, 'call_soon_threadsafe') as wake:
+                    hub.publish('pilot', {'instance': 'pilot', 'image': 'cached'})
+                    wake.assert_not_called()
+                self.assertEqual('cached', hub.get('pilot')['image'])
+                session.subscription = SubscribeParams(instance='pilot', topics=['preview'])
                 hub.publish('other', {'instance': 'other', 'image': 'wrong'})
                 await asyncio.sleep(0)
                 self.assertTrue(session.queue.empty())

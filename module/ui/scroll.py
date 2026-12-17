@@ -2,7 +2,6 @@
 支持拖拽滚动、翻页和基于百分比的精确定位。"""
 
 import numpy as np
-from scipy import signal
 
 from module.base.base import ModuleBase
 from module.base.button import Button
@@ -332,6 +331,8 @@ class AdaptiveScroll(Scroll):
             'width': 2,
         }
         parameters.update(self.parameters)
+        from scipy import signal
+
         peaks, _ = signal.find_peaks(image, **parameters)
         peaks //= wlen
 

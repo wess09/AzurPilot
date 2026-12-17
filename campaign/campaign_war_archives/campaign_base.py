@@ -1,5 +1,8 @@
+from itertools import groupby
+
+from module.base.timer import Timer
 from module.campaign.campaign_base import CampaignBase as CampaignBase_
-from module.exception import RequestHumanTakeover
+from module.exception import WarArchivesEntranceNotFoundError
 from module.handler.fast_forward import to_map_input_name
 from module.logger import logger
 from module.ui.assets import WAR_ARCHIVES_CHECK
@@ -15,7 +18,18 @@ from module.war_archives.dictionary import dic_archives_template
 WAR_ARCHIVES_SWITCH = Switch('War_Archives_switch', is_selector=True)
 WAR_ARCHIVES_SWITCH.add_state('ex', WAR_ARCHIVES_EX_ON)
 WAR_ARCHIVES_SWITCH.add_state('sp', WAR_ARCHIVES_SP_ON)
-WAR_ARCHIVES_SCROLL = Scroll(WAR_ARCHIVES_SCROLL, color=(247, 211, 66), name='WAR_ARCHIVES_SCROLL')
+
+
+class _WarArchivesScroll(Scroll):
+    def appear(self, main):
+        # The swipe effect can cover part of the yellow thumb. A contiguous
+        # run in the track is enough; the generic 10% minimum is not.
+        mask = self.match_color(main)
+        return any(sum(1 for _ in rows) >= 12
+                   for matched, rows in groupby(mask) if matched)
+
+
+WAR_ARCHIVES_SCROLL = _WarArchivesScroll(WAR_ARCHIVES_SCROLL, color=(247, 211, 66))
 
 
 class CampaignBase(CampaignBase_):
@@ -133,6 +147,8 @@ class CampaignBase(CampaignBase_):
         """
         loading_checked = False
         swipe_count = 0
+        reached_bottom = False
+        thumb_timeout = Timer(2, count=4)
         while 1:
             if skip_first_screenshot:
                 skip_first_screenshot = False
@@ -147,6 +163,7 @@ class CampaignBase(CampaignBase_):
             while not self.appear(WAR_ARCHIVES_CHECK):
                 self.ui_ensure(destination=page_archives)
                 loading_checked = False
+                thumb_timeout.clear()
 
             # check entrance first, because game can remember last scrolling position
             # if you stays at page_campaign_menu
@@ -156,8 +173,9 @@ class CampaignBase(CampaignBase_):
                 return entrance
 
             if not loading_checked:
-                # _archives_loading_complete might take 1~2s if archive list is not at top
-                while not self._archives_loading_complete():
+                # A fully unknown page may never match an archive template.
+                loading_timeout = Timer(2, count=4).start()
+                while not self._archives_loading_complete() and not loading_timeout.reached():
                     self.device.screenshot()
                 loading_checked = True
 
@@ -169,15 +187,21 @@ class CampaignBase(CampaignBase_):
             if swipe_count >= 20:
                 break
 
-            if WAR_ARCHIVES_SCROLL.appear(main=self):
-                if WAR_ARCHIVES_SCROLL.at_bottom(main=self):
-                    WAR_ARCHIVES_SCROLL.set_top(main=self)
-                else:
-                    WAR_ARCHIVES_SCROLL.next_page(main=self, page=0.66)
-                    swipe_count += 1
+            if not WAR_ARCHIVES_SCROLL.appear(main=self):
+                # A frame captured just after the drag may hide the thumb.
+                if thumb_timeout.start().reached():
+                    break
                 continue
+            thumb_timeout.clear()
+
+            if WAR_ARCHIVES_SCROLL.at_bottom(main=self):
+                if reached_bottom:
+                    break
+                reached_bottom = True
+                WAR_ARCHIVES_SCROLL.set_top(main=self)
             else:
-                break
+                WAR_ARCHIVES_SCROLL.next_page(main=self, page=0.66)
+                swipe_count += 1
 
         logger.warning(f'Failed to find archives entrance: {name}')
         return None
@@ -266,8 +290,7 @@ class CampaignBase(CampaignBase_):
                 self.ui_click(entrance, appear_button=WAR_ARCHIVES_CHECK, check_button=WAR_ARCHIVES_CAMPAIGN_CHECK,
                               skip_first_screenshot=True)
             else:
-                logger.critical('[战役] 当前服务器可能不支持该活动，请稍后再试')
-                raise RequestHumanTakeover
+                raise WarArchivesEntranceNotFoundError(self.config.Campaign_Event)
 
         # Subsequent runs all set False
         if self.first_run:
