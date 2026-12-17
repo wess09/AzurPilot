@@ -18,7 +18,6 @@ import zipfile
 from pathlib import Path
 
 import adbutils
-import uiautomator2 as u2
 from adbutils import AdbClient, AdbDevice
 
 from module.base.decorator import cached_property
@@ -43,25 +42,6 @@ def platform_tools_url():
     if sys.platform.startswith('linux'):
         return 'https://dl.google.com/android/repository/platform-tools-latest-linux.zip'
     return None
-
-
-class PrivateAdbDevice(u2.Device):
-    """让 uiautomator2 的端口转发和 agent 初始化使用本设备的 ADB 客户端。"""
-
-    def __init__(self, client, serial):
-        super().__init__(serial)
-        self.client = client
-
-    @property
-    def _adb_device(self):
-        return self.client.device(self._serial)
-
-    def _wait_for_device(self, timeout=None):
-        try:
-            self.client.wait_for(self._serial, timeout=timeout or 3)
-        except adbutils.AdbTimeout:
-            return None
-        return self._adb_device
 
 
 class ConnectionAttr:
@@ -545,7 +525,7 @@ class ConnectionAttr:
         return AdbDevice(self.adb_client, self.serial)
 
     @cached_property
-    def u2(self) -> u2.Device:
+    def u2(self) -> 'u2.Device':
         """获取 uiautomator2 设备实例。
 
         根据连接类型选择不同的连接方式：
@@ -558,6 +538,8 @@ class ConnectionAttr:
         Returns:
             u2.Device: uiautomator2 设备对象。
         """
+        from module.device.method.uiautomator_patches import PrivateAdbDevice, u2
+
         if self.modavd_instance:
             device = PrivateAdbDevice(self.adb_client, self.serial)
         elif self.is_over_http:
