@@ -192,6 +192,35 @@ class RuntimeTests(unittest.TestCase):
                 device.screenshot()
             self.assertTrue(pending.empty())
 
+    def test_idle_preview_encoder_does_not_hold_raw_frame(self):
+        import weakref
+        from module.runtime import preview
+
+        class EncoderDone(Exception):
+            pass
+
+        class Images:
+            previous = None
+
+            def get(inner):
+                if inner.previous is not None:
+                    self.assertIsNone(inner.previous(), '编码线程等下一帧时不能留住刚发出的 RGB 副本')
+                    raise EncoderDone()
+                pixels = np.full((720, 1280, 3), (235, 30, 10), dtype=np.uint8)
+                inner.previous = weakref.ref(pixels)
+                return pixels, 'sampled'
+
+        images = Images()
+        output = queue.Queue(maxsize=2)
+        with patch.object(preview, '_images', None), patch.object(preview.queue, 'Queue', return_value=images), \
+                patch.object(preview.threading, 'Thread') as thread, \
+                patch('module.runtime.worker_events.initialize'):
+            preview.initialize('pilot', output, lambda _: None, 'test-run')
+            with self.assertRaises(EncoderDone):
+                thread.call_args.kwargs['target']()
+
+        self.assertEqual(output.get_nowait()['capturedAt'], 'sampled')
+
     def test_preview_encoder_recovers_after_memory_failure(self):
         from module.runtime import preview
 
