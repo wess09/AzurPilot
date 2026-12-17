@@ -134,13 +134,16 @@ export function LogPanel({active = true, logs, onEntries}: {active?: boolean; lo
     }
   }, [connection, instance, external])
 
-  const loadedSnapshot = snapshotRead.data
+  const {data: loadedSnapshot, setData: clearSnapshot} = snapshotRead
   useEffect(() => {
-    if (!loadedSnapshot || loadedSnapshot.generation !== streamGeneration.current) return
+    if (!loadedSnapshot) return
+    // 快照只参与一次合并，避免已淘汰的旧记录继续驻留。
+    clearSnapshot(undefined)
+    if (loadedSnapshot.generation !== streamGeneration.current) return
     // Buffered live events are authoritative if their ids overlap the snapshot.
     const initialEntries = mergeLogEntries([], loadedSnapshot.snapshot.entries)
     setEntries(previous => mergeLogEntries(initialEntries, previous))
-  }, [loadedSnapshot])
+  }, [loadedSnapshot, clearSnapshot])
   useEffect(() => {if (snapshotRead.error) notify(snapshotRead.error, true)}, [notify, snapshotRead.error])
 
   useEffect(() => {
@@ -199,8 +202,14 @@ export function LogPanel({active = true, logs, onEntries}: {active?: boolean; lo
     return () => cancelAnimationFrame(frame)
   }, [entries, follow, active, descending])
 
+  // 预览时仍收取日志并更新摘要，但冻结隐藏列表，保留滚动位置和卡片展开状态。
+  const lastVisible = useRef(entries)
+  useLayoutEffect(() => {
+    if (active) lastVisible.current = entries
+  }, [active, entries])
+  const displayed = active ? entries : lastVisible.current
   const searchLower = search.trim().toLowerCase()
-  const visible = useMemo(() => filterLogEntries(entries, floor, level, searchLower), [entries, floor, level, searchLower])
+  const visible = useMemo(() => filterLogEntries(displayed, floor, level, searchLower), [displayed, floor, level, searchLower])
   // 倒序只反转渲染顺序；相邻行的居中标题判断是对称的（前后都要求是分割线），不受影响。
   const ordered = useMemo(() => descending ? [...visible].reverse() : visible, [descending, visible])
 

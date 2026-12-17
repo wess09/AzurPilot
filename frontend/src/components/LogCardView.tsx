@@ -14,8 +14,10 @@ import {
   type RefObject,
 } from 'react'
 import type { LogEntry } from '../api/types'
+import { clearTokenCache } from './log-card-view/tokens'
 import {
   aggregateEntriesToCards,
+  clearAggregationCache,
   type CardItem,
 } from './log-card-view/aggregate'
 import {
@@ -86,6 +88,8 @@ function renderCardItem(card: CardItem, search: string): ReactNode {
   }
 }
 
+let mountedCardViews = 0
+
 interface LogCardViewProps {
   entries: LogEntry[]
   search: string
@@ -105,6 +109,16 @@ export const LogCardView = memo(function LogCardView({
   scrollRef,
 }: LogCardViewProps) {
   const cards = useMemo(() => aggregateEntriesToCards(entries), [entries])
+  // 两个缓存由所有日志视图共享，最后一个视图离开时释放历史记录及高亮节点。
+  useEffect(() => {
+    mountedCardViews++
+    return () => {
+      if (--mountedCardViews === 0) {
+        clearAggregationCache()
+        clearTokenCache()
+      }
+    }
+  }, [])
   const containerRef = useRef<HTMLDivElement>(null)
   const isVirtual = cards.length >= VIRTUAL_THRESHOLD
 
