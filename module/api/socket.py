@@ -655,7 +655,9 @@ class Session:
         loop = asyncio.get_running_loop()
 
         def changed(instance):
-            if instance == self.subscription.instance and not loop.is_closed():
+            subscription = self.subscription
+            if (self.authorized and 'preview' in subscription.topics
+                    and instance == subscription.instance and not loop.is_closed()):
                 with contextlib.suppress(RuntimeError):
                     loop.call_soon_threadsafe(self.preview_changed.set)
 
