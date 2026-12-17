@@ -543,7 +543,7 @@ class TestStateWorkerOwnership(unittest.TestCase):
         State._init = False
 
         with (
-            patch("module.runtime.setting.multiprocessing.Manager", return_value=manager),
+            patch("module.runtime.setting.create_runtime_ipc", return_value=manager),
             patch(
                 "module.runtime.worker_registry.claim_owner",
                 side_effect=worker_registry.WorkerRegistryOwnershipError("owner exists"),
