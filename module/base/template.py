@@ -6,8 +6,6 @@
 
 import os
 
-import imageio
-
 from module.base.button import Button
 from module.base.decorator import cached_property
 from module.base.resource import Resource
@@ -65,6 +63,8 @@ class Template(Resource):
         """获取已加载的模板图像数组（或 GIF 帧列表）。"""
         if self._image is None:
             if self.is_gif:
+                import imageio
+
                 self._image = []
                 channel = 0
                 for image in imageio.mimread(self.file):
