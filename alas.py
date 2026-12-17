@@ -1235,10 +1235,10 @@ class AzurLaneAutoScript:
                 level=50,
             )
             exit(1)
-        except RequestHumanTakeover:
+        except RequestHumanTakeover as exc:
             logger.error_context(
                 title='设备初始化需要人工介入',
-                reason='设备连接或设备参数校验未通过，自动修复无法继续。',
+                reason=str(exc) or '设备连接或设备参数校验未通过，自动修复无法继续。',
                 impact='调度器无法控制模拟器。',
                 action='确认模拟器已启动、ADB 可用且分辨率为 1280x720，然后重新启动。',
                 level=50,
