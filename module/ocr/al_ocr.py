@@ -24,6 +24,7 @@ import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
+from weakref import WeakValueDictionary
 
 import numpy as np
 import cv2
@@ -33,7 +34,7 @@ from module.exception import RequestHumanTakeover
 from module.logger import logger
 from module.config.config import AzurLaneConfig, resolve_ocr_device
 from module.config.utils import DEFAULT_CONFIG_NAME
-from module.ocr.windows_ml import create_onnx_session
+from module.ocr.windows_ml import DML_EP, create_onnx_session
 
 
 def handle_ocr_error(e):
@@ -384,6 +385,55 @@ def _get_onnx_model_params(name, settings):
     return ONNX_MODEL_PARAMS[name][settings.model_version]
 
 
+# The OCR worker serializes inference. Keep dictionaries and preprocessing on
+# each RapidOCR wrapper; share only the DML session and let its owners free it.
+_dml_sessions = WeakValueDictionary()
+_dml_sessions_lock = threading.Lock()
+
+
+def _create_windows_ocr_session(ort, model_path, engine_config, session_options_factory,
+                                ocr_device, allow_vendor_execution_providers):
+    def create():
+        return create_onnx_session(
+            ort,
+            model_path,
+            session_options_factory=session_options_factory,
+            allow_acceleration=ocr_device != 'cpu',
+            allow_vendor_execution_providers=allow_vendor_execution_providers,
+            device_preference=ocr_device,
+        )
+
+    if ocr_device not in ('auto', 'gpu'):
+        return create()[0]
+
+    path = Path(model_path).resolve()
+    try:
+        info = path.stat()
+    except OSError:
+        return create()[0]
+
+    key = (
+        os.path.normcase(str(path)),
+        info.st_size,
+        info.st_mtime_ns,
+        ocr_device,
+        allow_vendor_execution_providers,
+        engine_config.enable_cpu_mem_arena,
+        engine_config.get('intra_op_num_threads', -1),
+        engine_config.get('inter_op_num_threads', -1),
+    )
+    with _dml_sessions_lock:
+        session = _dml_sessions.get(key)
+        if session is not None and DML_EP in session.get_providers():
+            return session
+        session, provider = create()
+        # ORT can fall back during construction. Never retain that fallback
+        # for the next wrapper that requests acceleration.
+        if provider == DML_EP and DML_EP in session.get_providers():
+            _dml_sessions[key] = session
+        return session
+
+
 def _configure_windows_ml_sessions(
     ocr,
     model_paths,
@@ -414,13 +464,9 @@ def _configure_windows_ml_sessions(
         ort_session = component.session
         engine_config = getattr(ocr.cfg, config_name).engine_cfg
         session_options_factory = lambda: ort_session._init_sess_opts(engine_config)
-        ort_session.session, _ = create_onnx_session(
-            ort,
-            model_path,
-            session_options_factory=session_options_factory,
-            allow_acceleration=ocr_device != 'cpu',
-            allow_vendor_execution_providers=allow_vendor_execution_providers,
-            device_preference=ocr_device,
+        ort_session.session = _create_windows_ocr_session(
+            ort, model_path, engine_config, session_options_factory,
+            ocr_device, allow_vendor_execution_providers,
         )
 
     return ocr
