@@ -20,7 +20,6 @@ import threading
 import time
 
 import numpy as np
-from scipy.signal import find_peaks
 # 在导入 adbutils 和 uiautomator2 之前修补 pkg_resources
 from module.device.pkg_resources import get_distribution
 from uiautomator2 import UiObject
@@ -31,6 +30,7 @@ _ = get_distribution
 
 import module.config.server as server
 from module.base.button import Button
+from module.base.color_profile import color_profile_peaks
 from module.base.runtime_params import (
     RESTART_FIRST_TRY_WAIT_SECONDS,
     RESTART_OBSERVE_INTERVAL,
@@ -681,7 +681,7 @@ class LoginHandler(UI):
             sims_height = np.mean(sims, axis=1)
             # pyplot.plot(sims_height, color='r')
             # pyplot.show()
-            peaks, __ = find_peaks(sims_height, height=225)
+            peaks = color_profile_peaks(sims_height, height=225)
             if len(peaks) == 2:
                 peaks = (peaks[0] + peaks[1]) / 2
             start_pos = [(start_padding_results[2] + start_margin_results[2]) / 2, float(peaks)]
