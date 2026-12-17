@@ -291,11 +291,19 @@ def start_ocr_server(port=22268):
     """
     import zerorpc
     import zmq
-    from module.ocr.al_ocr import AlOcr
-    from module.ocr.models import OcrModel
+    class OCRServer:
+        """Keep the RPC process light until an actual OCR request arrives."""
 
-    class OCRServer(OcrModel):
-        """OCR RPC 服务端实现，继承 OcrModel 以复用模型加载逻辑。"""
+        def __init__(self):
+            self._models = None
+
+        def _model(self, lang):
+            # zerorpc inspects instance attributes while registering endpoints.
+            # Composition avoids touching OcrModel's lazy descriptors then.
+            if self._models is None:
+                from module.ocr.models import OcrModel
+                self._models = OcrModel()
+            return getattr(self._models, lang)
 
         def hello(self):
             """心跳检测，用于客户端验证服务器是否存活。
@@ -316,7 +324,7 @@ def start_ocr_server(port=22268):
                 OCR 识别结果。
             """
             img_fp = pickle.loads(img_fp)
-            cnocr: AlOcr = self.__getattribute__(lang)
+            cnocr = self._model(lang)
             return cnocr.ocr(img_fp)
 
         def ocr_for_single_line(self, lang, img_fp):
@@ -330,7 +338,7 @@ def start_ocr_server(port=22268):
                 单行 OCR 识别结果。
             """
             img_fp = pickle.loads(img_fp)
-            cnocr: AlOcr = self.__getattribute__(lang)
+            cnocr = self._model(lang)
             return cnocr.ocr_for_single_line(img_fp)
 
         def ocr_for_single_lines(self, lang, img_list):
@@ -344,7 +352,7 @@ def start_ocr_server(port=22268):
                 各图像对应的 OCR 识别结果列表。
             """
             img_list = [pickle.loads(img_fp) for img_fp in img_list]
-            cnocr: AlOcr = self.__getattribute__(lang)
+            cnocr = self._model(lang)
             return cnocr.ocr_for_single_lines(img_list)
 
         def set_cand_alphabet(self, lang, cand_alphabet):
@@ -357,7 +365,7 @@ def start_ocr_server(port=22268):
             Returns:
                 设置结果。
             """
-            cnocr: AlOcr = self.__getattribute__(lang)
+            cnocr = self._model(lang)
             return cnocr.set_cand_alphabet(cand_alphabet)
 
         def atomic_ocr(self, lang, img_fp, cand_alphabet):
@@ -372,7 +380,7 @@ def start_ocr_server(port=22268):
                 OCR 识别结果。
             """
             img_fp = pickle.loads(img_fp)
-            cnocr: AlOcr = self.__getattribute__(lang)
+            cnocr = self._model(lang)
             return cnocr.atomic_ocr(img_fp, cand_alphabet)
 
         def atomic_ocr_for_single_line(self, lang, img_fp, cand_alphabet):
@@ -387,7 +395,7 @@ def start_ocr_server(port=22268):
                 单行 OCR 识别结果。
             """
             img_fp = pickle.loads(img_fp)
-            cnocr: AlOcr = self.__getattribute__(lang)
+            cnocr = self._model(lang)
             return cnocr.atomic_ocr_for_single_line(img_fp, cand_alphabet)
 
         def atomic_ocr_for_single_lines(self, lang, img_list, cand_alphabet):
@@ -402,7 +410,7 @@ def start_ocr_server(port=22268):
                 各图像对应的 OCR 识别结果列表。
             """
             img_list = [pickle.loads(img_fp) for img_fp in img_list]
-            cnocr: AlOcr = self.__getattribute__(lang)
+            cnocr = self._model(lang)
             return cnocr.atomic_ocr_for_single_lines(img_list, cand_alphabet)
 
         def debug(self, lang, img_list):
@@ -416,7 +424,7 @@ def start_ocr_server(port=22268):
                 调试信息。
             """
             img_list = [pickle.loads(img_fp) for img_fp in img_list]
-            cnocr: AlOcr = self.__getattribute__(lang)
+            cnocr = self._model(lang)
             return cnocr.debug(img_list)
 
     if multiprocessing.parent_process() is not None:
