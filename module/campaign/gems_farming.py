@@ -424,14 +424,14 @@ class GemsFarming(FleetSelectionMixin, CampaignRun, FleetEquipment, GemsEquipmen
         self.dock_sort_method_dsc_set(wait_loading=False)
         self.dock_filter_set()
 
-    def _ship_change_confirm(self, button, *, flagship_search=False):
+    def _ship_change_confirm(self, button):
         """选择舰船并确认更换。
 
         Args:
             button (Button): 要选择的舰船按钮。
         """
         self.dock_select_one(button)
-        if flagship_search or getattr(self.config, 'GemsFarming_CommonDD', '') == 'name_search' or getattr(
+        if getattr(self.config, 'GemsFarming_CommonDD', '') == 'name_search' or getattr(
                 self.config, 'GemsFarming_CommonCV', '') == 'name_search':
             if not self.dock_search_close(selected=True):
                 raise RequestHumanTakeover('关闭舰名搜索后未能确认选择仍有效')
@@ -588,10 +588,7 @@ class GemsFarming(FleetSelectionMixin, CampaignRun, FleetEquipment, GemsEquipmen
             self.set_emotion(min(self.get_emotion(), target_ship.emotion))
         elif self.config.GemsFarming_AllowHighFlagshipLevel:
             self.set_emotion(target_ship.emotion)
-        if three_oil(self.config) and not self.hard_mode:
-            self._ship_change_confirm(target_ship.button, flagship_search=True)
-        else:
-            self._ship_change_confirm(target_ship.button)
+        self._ship_change_confirm(target_ship.button)
 
     def flagship_change_execute(self):
         """执行旗舰更换。

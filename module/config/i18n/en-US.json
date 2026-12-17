@@ -2352,7 +2352,7 @@
     },
     "CommonCV": {
       "name": "Designated flagship carrier",
-      "help": "On CN, normal Three Oil searches the entire dock in the selected order for free, unassigned Lv. 1 carriers with sufficient morale. Enhancement may consume reserves. Use manual retirement.",
+      "help": "On CN, normal Three Oil selects idle, unassigned, common Lv. 1 carriers with sufficient morale. Only Ship Name Search enters a name and it does not require favorites. Other options use dock filters; Eagle Union Only applies the faction filter. Enhancement may consume reserves. Use manual retirement.",
       "custom": "Custom",
       "any": "Any",
       "eagle": "Eagle Union only",

@@ -18,16 +18,23 @@ from module.ui.page import page_dock, page_fleet
 
 
 class FavouriteScanner(FormationDockScanner):
-    def __init__(self):
+    def __init__(self, *, resolve_portrait=None):
         super().__init__(fleets={0})
+        self.resolve_portrait = resolve_portrait
         self.status = StatusScanner()
         self.status_text = Ocr((0, 0, 138, 30), lang='ppocr_v6', name='常用舰船占用状态')
 
     def scan(self, image, **kwargs):
         cards = super().scan(image, **kwargs)
         for card in cards:
-            if card.fleet != 0 or card.ship.get('review'):
-                card.ship['busy'] = True
+            ship = card.ship
+            if (self.resolve_portrait is not None and card.fleet == 0 and ship.get('level')
+                    and ship.get('raw_name')):
+                identity = self.resolve_portrait(image, card.x, card.y, ship['raw_name'])
+                if identity:
+                    ship.update(name=identity, review=False, portrait_name=identity)
+            if card.fleet != 0 or ship.get('review'):
+                ship['busy'] = True
                 continue
             pixels = image[card.y:card.y + 204, card.x:card.x + 138]
             # 大世界使用横向文字条，不带普通1至6队徽标，也必须排除。
