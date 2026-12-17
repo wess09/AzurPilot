@@ -98,6 +98,7 @@ class PlatformBase(Connection, EmulatorManagerBase):
             )
         else:
             logger.info(f'[设备-平台] 当前平台 {sys.platform} 不支持启动模拟器 ({emulator})，跳过')
+            return False
 
     def emulator_stop(self):
         """
@@ -110,6 +111,7 @@ class PlatformBase(Connection, EmulatorManagerBase):
             )
         else:
             logger.info(f'[设备-平台] 当前平台 {sys.platform} 不支持停止模拟器 ({emulator})，跳过')
+            return False
 
     def run_remote_ssh_command(self, command=None):
         """

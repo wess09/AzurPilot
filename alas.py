@@ -106,6 +106,8 @@ class AzurLaneAutoScript:
         # 按任务累计已完成的模拟器重启；成功的 Restart 不代表原任务故障已解决。
         self.task_restart_record = {}
         self.task_restart_delays = {}
+        self.android_restart_streak = 0
+        self.android_restart_retry_at = None
         # 连续卡死/ADB 离线计数，用于判断是否需要重启模拟器
         self.consecutive_game_stuck = 0
         self.consecutive_game_not_running = 0
@@ -461,6 +463,10 @@ class AzurLaneAutoScript:
         Returns:
             bool: 重启成功返回 True，本次重启失败返回 False（调度器会继续尝试）。
         """
+        if self._uses_android_virtual_display():
+            # 本机 Android 虚拟屏不是可启停的模拟器；等游戏恢复，不计作重启成功。
+            logger.info('[AzurPilot] Android 虚拟屏不支持重启模拟器，跳过')
+            return False
         if not planned:
             self.consecutive_adb_offline += 1
             limit = int(self.config.Error_AdbOfflineThreshold)
@@ -2580,6 +2586,33 @@ class AzurLaneAutoScript:
             self.task_restart_record[task] = self.task_restart_record.get(task, 0) + 1
         return restarted
 
+    def _uses_android_virtual_display(self):
+        return (getattr(self.config, 'Emulator_Serial', None) == 'azurpilot_android'
+                and getattr(self.config, 'Emulator_ScreenshotMethod', None) == 'azurpilot_android')
+
+    def _record_android_restart_result(self, task, success):
+        if task != 'Restart' or not self._uses_android_virtual_display():
+            return
+        if success is True:
+            self.android_restart_streak = 0
+            self.android_restart_retry_at = None
+        elif success == 'recoverable' or (success is False and self.config.Error_HandleError):
+            self.android_restart_streak += 1
+            seconds = min(300, 30 * (2 ** min(self.android_restart_streak - 1, 4)))
+            self.android_restart_retry_at = current_time() + timedelta(seconds=seconds)
+            logger.warning(f'[AzurPilot] Android 游戏恢复连续失败 {self.android_restart_streak} 次，'
+                           f'{seconds} 秒后再试')
+
+    def _wait_for_android_restart_retry(self):
+        deadline = self.android_restart_retry_at
+        if deadline is None:
+            return False
+        if not self._uses_android_virtual_display() or current_time() >= deadline:
+            self.android_restart_retry_at = None
+            return False
+        self.wait_until(deadline)
+        return True
+
     def _record_task_restart(self, task, success):
         """任务在已用完模拟器重启次数后仍需恢复时，延后并发送错误推送。"""
         if task == 'Restart':
@@ -2928,6 +2961,8 @@ class AzurLaneAutoScript:
                 # 在调度循环顶部（运行监护未激活状态）等待冷却结束，到期后重启模拟器并安排 Restart。
                 if self._wait_logged_in_elsewhere_cooldown():
                     continue
+                if self._wait_for_android_restart_retry():
+                    continue
                 # 检查游戏服务器维护
                 self.checker.wait_until_available()
                 if self.checker.is_recovered():
@@ -3020,6 +3055,7 @@ class AzurLaneAutoScript:
                     runtime = self.__dict__.get('_program_runtime')
                     if runtime is not None:
                         runtime.task_finished(task, success)
+                self._record_android_restart_result(task, success)
                 logger.info(f'[AzurPilot] 调度器: 结束任务 `{task}`')
                 self.is_first_task = False
 
@@ -3187,6 +3223,7 @@ class AzurLaneAutoScript:
                     del_cached_property(self, 'config')
                     continue
                 self._check_error_recovery(task, e)
+                self._record_android_restart_result(task, 'recoverable')
                 consecutive_global_failures += 1
                 self.is_first_task = False
                 import traceback
