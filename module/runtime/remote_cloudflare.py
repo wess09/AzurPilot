@@ -15,8 +15,6 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from urllib.request import getproxies, proxy_bypass
 
-import aiohttp
-
 from module.base import http
 from deploy.atomic import atomic_write
 from module.logger import logger
@@ -244,6 +242,7 @@ class CloudflareRemoteAccessProvider:
         """监听服务端事件，使用设备凭据鉴权并遵守现有代理配置。"""
         identity = self.identity().load()
         url = f"{self.registry()}/api/v1/devices/{identity['device_id']}/signal/events"
+        import aiohttp
         timeout = aiohttp.ClientTimeout(total=None, sock_connect=10, sock_read=45)
         async with aiohttp.ClientSession(timeout=timeout) as session:
             async with session.get(
@@ -322,6 +321,7 @@ class CloudflareRemoteAccessProvider:
 
     async def _connect(self):
         """先注册直连候选；按服务端结果或客户端请求启动 Cloudflare。"""
+        import aiohttp
         from module.runtime.remote_direct import DirectAccessServer
         from module.runtime.remote_p2p import PeerServer
         from module.runtime.setting import State
@@ -408,6 +408,7 @@ class CloudflareRemoteAccessProvider:
                 pass
 
     async def _tunnel(self, managed=False):
+        import aiohttp
         from module.runtime.remote_access import _local_host
         from module.runtime.setting import State
         from module.runtime.password_utils import is_webui_password_set
@@ -512,6 +513,7 @@ class CloudflareRemoteAccessProvider:
 
     async def check_tunnel(self, url):
         """验证公网 AP 健康接口；不跟随跳转，也不携带 WebUI 或设备凭据。"""
+        import aiohttp
         url = url.rstrip('/') + '/healthz'
         try:
             async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=8)) as session:

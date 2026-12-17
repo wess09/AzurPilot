@@ -238,6 +238,8 @@ class Session:
     async def writer(self):
         """消息发送循环任务，持续从队列读取并向客户端发送 JSON 数据。"""
         while True:
+            # 空闲连接不应一直持有上一份报表、编码后的完整字节和最后一个分片。
+            message = payload = part = None
             message = await self.queue.get()
             if message.get('previewSlot'):
                 message, self.preview_pending = self.preview_pending, None
@@ -370,10 +372,11 @@ class Session:
     async def reader(self):
         """消息读取与分发协程，持续解析客户端请求并入队响应。"""
         while True:
+            # 等下一条消息前释放上传内容和响应；排队中的消息由发送队列持有。
+            raw = decoded = request = params = result = reply = None
             raw = await asyncio.wait_for(receive(self.ws, self.channel is not None),
                                          timeout=60 if self.authorized else 30)
             request_id = None
-            decoded = None
             try:
                 size = len(raw)
                 if size > REQUEST_BYTES:
@@ -669,8 +672,7 @@ class Session:
                 subscription = self.subscription
                 if not self.authorized or 'preview' not in subscription.topics:
                     continue
-                frame = hub.get(subscription.instance)
-                await self.event('preview', frame)
+                await self.event('preview', hub.get(subscription.instance))
         finally:
             hub.unsubscribe(changed)
 

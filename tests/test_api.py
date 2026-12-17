@@ -506,6 +506,29 @@ class SocketApiTests(unittest.TestCase):
                 self.assertGreater(len(parts), 1)
                 self.assertEqual(report, json.loads(b''.join(parts))['result'])
 
+    def test_idle_data_channel_releases_last_report(self):
+        import weakref
+
+        class Report(dict):
+            pass
+
+        released = threading.Event()
+
+        def statistics(_):
+            report = Report(rows=['x' * FRAME_BYTES])
+            weakref.finalize(report, released.set)
+            return report
+
+        methods = self.app.state.gateway.router.methods
+        with patch.dict(methods, {'statistics.report': replace(methods['statistics.report'], handler=statistics)}):
+            with self.client.websocket_connect('/api/v1/ws?channel=data') as data:
+                self.login(data)
+                data.send_json({'v': 1, 'type': 'request', 'id': 'report', 'method': 'statistics.report',
+                                'params': {'instance': 'testpilot'}})
+                while not data.receive_bytes()[0]:
+                    pass
+                self.assertTrue(released.wait(2), '空闲数据通道不应保留上一个响应对象')
+
     def test_data_channel_reassembles_upload_and_preserves_request_limit(self):
         import base64
 
