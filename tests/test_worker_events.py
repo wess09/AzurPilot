@@ -9,7 +9,7 @@ from unittest.mock import Mock, patch
 
 from rich.text import Text
 
-from module.runtime.process_manager import ProcessManager
+from module.runtime.process_manager import ProcessManager, _WorkerMessageQueue
 from module.runtime.setting import State
 from module.runtime.worker_events import ExitEvent, TaskEvent, WorkerResult
 
@@ -113,10 +113,22 @@ class TestWorkerEvents(unittest.TestCase):
         self.assertEqual(self.manager.state, 4)
         self.assertIsNone(self.manager.current_task)
 
+    def test_manager_only_receives_bytes_for_logs_and_events(self):
+        proxy = queue.Queue()
+        output = _WorkerMessageQueue(proxy)
+        for value in (Text("日志", style="red"), TaskEvent("run", "Main"), ExitEvent("run", WorkerResult.UPDATE)):
+            output.put(value)
+            payload = proxy.get_nowait()
+            self.assertIsInstance(payload, bytes)
+            proxy.put(payload)
+            self.assertEqual(output.get_nowait(), value)
+        with self.assertRaises(queue.Empty):
+            output.get(timeout=0)
+
     def test_reader_drains_messages_from_already_exited_process(self):
         context = multiprocessing.get_context("spawn")
         with context.Manager() as shared:
-            output = shared.Queue()
+            output = _WorkerMessageQueue(shared.Queue())
             process = context.Process(target=emit_final_messages, args=(output,))
             process.start()
             process.join(timeout=10)

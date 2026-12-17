@@ -47,14 +47,18 @@ from deploy.uv import (
     log_command_output,
     redact_sensitive_text,
 )
-from module.logger import get_log_file_path, logger
-from module.runtime import worker_registry
-from module.runtime.process_control import pid_exists, stop_process, stop_process_tree
-from module.runtime.setting import (
-    State,
-    clear_dependency_sync_pending,
-    is_dependency_sync_pending,
-)
+
+# spawn 会在每个子进程里重放入口。SyncManager 只中转数据，不应加载
+# module.runtime 的日志初始化、Rich 和部署配置；WebUI 在 func 内按需导入。
+if __name__ != "__mp_main__":
+    from module.logger import get_log_file_path, logger
+    from module.runtime import worker_registry
+    from module.runtime.process_control import pid_exists, stop_process, stop_process_tree
+    from module.runtime.setting import (
+        State,
+        clear_dependency_sync_pending,
+        is_dependency_sync_pending,
+    )
 
 
 
@@ -355,7 +359,10 @@ def func(
         Exception: WebUI 启动失败时向外抛出。
     """
     # WebUI 子进程的日志只落独立文件；stdout/stderr 保持原样，任务子进程照常继承控制台。
-    from module.logger import set_console_logger, set_file_logger
+    if __name__ == "__mp_main__":
+        global State
+        from module.runtime.setting import State
+    from module.logger import logger, set_console_logger, set_file_logger
     try:
         set_file_logger('webui')
         logger.info('[GUI] WebUI 服务开始初始化，后续详细日志：%s', logger.log_file)

@@ -11,6 +11,7 @@ import time
 import uuid
 from collections.abc import Sequence
 from multiprocessing import Process
+from multiprocessing.reduction import ForkingPickler
 from typing import Dict, List, Union
 
 import inflection
@@ -61,6 +62,26 @@ def prepare_statistics(config_directory=None) -> None:
     initialize(config_directory)
 
 
+class _WorkerMessageQueue:
+    """仅在可信的 worker 与 WebUI 两端编解码，Manager 只转发字节。
+
+    保留同步 put 和退出后排空语义；中转进程不再导入 Rich、任务事件
+    及其依赖，也无需重建并再次序列化整张日志表格。
+    """
+
+    def __init__(self, proxy):
+        self._proxy = proxy
+
+    def put(self, message):
+        self._proxy.put(ForkingPickler.dumps(message).tobytes())
+
+    def get(self, timeout=None):
+        return ForkingPickler.loads(self._proxy.get(timeout=timeout))
+
+    def get_nowait(self):
+        return ForkingPickler.loads(self._proxy.get_nowait())
+
+
 class ProcessManager:
     """单个 Alas 配置实例的进程生命周期管理器。
 
@@ -91,7 +112,7 @@ class ProcessManager:
         """
         self.config_name = config_name
         # The cross-process queue is created only when a run starts. Constructor runs under _managers_lock.
-        self._renderable_queue: queue.Queue[ConsoleRenderable | TaskEvent | ExitEvent] = queue.Queue()
+        self._renderable_queue: queue.Queue | _WorkerMessageQueue = queue.Queue()
         self._preview_queue = None
         self._program_queue = None
         self.program_state = None
@@ -213,7 +234,7 @@ class ProcessManager:
                         self.exit_result = None
                         self.program_state = None
                         # 每轮独立队列，旧读线程不会消费新 worker 的事件。
-                        self._renderable_queue = State.manager.Queue()
+                        self._renderable_queue = _WorkerMessageQueue(State.manager.Queue())
                         self._queue_lock = threading.Lock()
                     self._preview_queue = State.manager.Queue(maxsize=2)
                     self._program_queue = State.manager.Queue(maxsize=2)
@@ -785,7 +806,7 @@ class ProcessManager:
     def run_process(
         config_name: str,
         func: str,
-        q: queue.Queue[ConsoleRenderable | TaskEvent | ExitEvent],
+        q: queue.Queue | _WorkerMessageQueue,
         e: threading.Event | None = None,
         preview_queue=None,
         run_id: str = None,
