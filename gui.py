@@ -26,6 +26,11 @@ from multiprocessing import Event, Process, Queue, set_start_method
 from pathlib import Path
 from typing import Optional
 
+from module.base.blas_threads import configure_blas_threads
+
+configure_blas_threads()
+
+
 if sys.platform != "win32":
     import resource
     try:

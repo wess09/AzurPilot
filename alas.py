@@ -8,6 +8,11 @@ from datetime import datetime, timedelta
 from functools import partial
 from types import SimpleNamespace
 
+from module.base.blas_threads import configure_blas_threads
+
+configure_blas_threads()
+
+
 import inflection
 from cached_property import cached_property
 
