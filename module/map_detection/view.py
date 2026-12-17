@@ -85,7 +85,8 @@ class View(MapDetector):
         Raises:
             MapDetectionError: 未检测到网格或相机位于地图外时抛出。
         """
-        image = self._image_clear_ui(np.array(image))
+        # copyTo(..., mask) 已返回独立图像，无需提前复制整张截图。
+        image = self._image_clear_ui(np.asarray(image))
         self.image = image
         super().load(image)
 

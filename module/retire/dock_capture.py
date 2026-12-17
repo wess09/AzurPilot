@@ -7,6 +7,7 @@ import cv2
 import numpy as np
 
 from module.base.utils import color_similarity_2d
+from module.device.scroll_band import ScrollBand
 from module.device.scroll_capture import ScrollCaptureInterrupted, capture_scroll
 from module.logger import logger
 from module.retire.assets import DOCK_CHECK
@@ -64,10 +65,10 @@ def dock_top(swipe, read_frame):
     raise ValueError('船坞回顶后列表仍在移动')
 
 
-def recent_strips(strips, height):
+def recent_search(strips, height):
     tail = []
     for strip in reversed(strips):
-        tail.append(strip)
+        tail.append(cv2.cvtColor(strip.pixels()[:, 40:-40:6], cv2.COLOR_RGB2GRAY))
         height -= len(strip)
         if height <= 0:
             break
@@ -77,9 +78,8 @@ def recent_strips(strips, height):
 def recover_overlap(swipe, read_frame, check_stop, strips, covered):
     """向上回退，只有匹配到之前保存的像素才返回绝对位移。"""
     left, top, right, bottom = VIEWPORT
-    known = recent_strips(strips, (bottom - top) * 4)
-    search = cv2.cvtColor(known[:, 40:-40:6], cv2.COLOR_RGB2GRAY)
-    base = covered + STITCH_BOTTOM - top - len(known)
+    search = recent_search(strips, (bottom - top) * 4)
+    base = covered + STITCH_BOTTOM - top - len(search)
     inset = 18
     x, end = TOUCH_POINT
     for _ in range(4):
@@ -114,7 +114,7 @@ def capture(swipe, *, read_frame, touch, check_stop, speed=350):
     origin = next(iter(grid_rows(first)), None)
     stitch_height = STITCH_BOTTOM - top
     viewport_height = bottom - top
-    strips = deque([first[top:STITCH_BOTTOM, left:right].copy()])
+    strips = deque([ScrollBand(first[top:STITCH_BOTTOM, left:right])])
     covered = aligned_at = resume_at = 0
 
     def observe(image, offset):
@@ -132,7 +132,7 @@ def capture(swipe, *, read_frame, touch, check_stop, speed=350):
             added = offset - covered
             if added > stitch_height:
                 raise ScrollCaptureInterrupted('船坞滑动太快，相邻两帧之间缺少重叠画面')
-            strips.append(image[STITCH_BOTTOM - added:STITCH_BOTTOM, left:right].copy())
+            strips.append(ScrollBand(image[STITCH_BOTTOM - added:STITCH_BOTTOM, left:right]))
             covered = offset
         return offset - resume_at, False
 
@@ -153,9 +153,8 @@ def capture(swipe, *, read_frame, touch, check_stop, speed=350):
             first, resume_at = recover_overlap(swipe, read_frame, check_stop, strips, covered)
             logger.attr('船坞续扫位置', f'{resume_at:,} 像素，保留前 {covered:,} 像素的位移进度')
     # 松手后列表会从底部弹性回弹，用回弹稳定后的最后一屏对齐回之前拼接的长图。
-    tail = recent_strips(strips, viewport_height * 4)
-    tail_height = len(tail)
-    search = cv2.cvtColor(tail[:, 40:-40:6], cv2.COLOR_RGB2GRAY)
+    search = recent_search(strips, viewport_height * 4)
+    tail_height = len(search)
     anchor = cv2.cvtColor(last[top + 60:top + 260, left + 40:right - 40:6], cv2.COLOR_RGB2GRAY)
     scores = cv2.matchTemplate(search, anchor, cv2.TM_CCOEFF_NORMED)
     _, score, _, (_, y) = cv2.minMaxLoc(scores)
@@ -166,7 +165,7 @@ def capture(swipe, *, read_frame, touch, check_stop, speed=350):
     panorama = np.empty((height, right - left, 3), dtype=first.dtype)
     written = 0
     while written < offset and strips:
-        strip = strips.popleft()[:offset - written]
+        strip = strips.popleft().pixels()[:offset - written]
         panorama[written:written + len(strip)] = strip
         written += len(strip)
     if written != offset:

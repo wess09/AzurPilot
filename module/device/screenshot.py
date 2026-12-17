@@ -147,7 +147,7 @@ class Screenshot(AzurPilotAndroid, Adb, WSA, DroidCast, AScreenCap, Scrcpy, Nemu
         """
         image = cv2.resize(image, (1280, 720), interpolation=cv2.INTER_CUBIC)
         blur = cv2.GaussianBlur(image, (0, 0), sigmaX=1.0, sigmaY=1.0)
-        return cv2.addWeighted(image, 0.90, blur, 0.10, 0)
+        return cv2.addWeighted(image, 0.90, blur, 0.10, 0, dst=image)
 
     @property
     def has_cached_image(self):
