@@ -1424,6 +1424,7 @@ class AzurLaneAutoScript:
         command = inflection.underscore(command)
         self._storage_statistics_failed = False
         self._os_zone_locked_failed = False
+        self._war_archives_entrance_failed = False
         set_task(inflection.camelize(command))
         # 会话按任务隔离；换船入口恢复持久扫描计时，不因任务重开而重扫。
         rotation_context = self.__dict__.setdefault('_fleet_rotation_context', {})
@@ -1469,6 +1470,11 @@ class AzurLaneAutoScript:
             logger.warning(f'[AzurPilot] 任务 `{command}` 遇到海域未解锁: 未完成开荒，请使用每月开荒')
             self._os_zone_locked_failed = True
             self.config.task_delay(server_update=True)
+            return False
+        except WarArchivesEntranceNotFoundError as e:
+            logger.warning(f'[作战档案] 未能定位活动 {e}，延后 30 分钟，不重启')
+            self.config.task_delay(minute=30)
+            self._war_archives_entrance_failed = True
             return False
         except FleetRotationBlocked as e:
             logger.error(f'[智能换船] 本次未完成：{e}。保留现有编队和待恢复记录，不重试或重启游戏；请检查后再运行。')
@@ -3051,6 +3057,11 @@ class AzurLaneAutoScript:
                 # 海域未解锁已由任务延期到次日服务器更新；未完成开荒无需重启模拟器。
                 if success is False and getattr(self, '_os_zone_locked_failed', False):
                     logger.info('[AzurPilot] 任务因海域未解锁已延期，继续其他任务')
+                    del_cached_property(self, 'config')
+                    continue
+
+                if success is False and getattr(self, '_war_archives_entrance_failed', False):
+                    # 缺少档案入口不会因重启而解决；只延期本任务，不累计重启次数。
                     del_cached_property(self, 'config')
                     continue
 
