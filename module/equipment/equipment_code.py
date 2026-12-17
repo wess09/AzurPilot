@@ -245,7 +245,21 @@ class EquipmentCodeHandler(StorageHandler):
         Returns:
             bool: 槽位被占用返回 True，否则返回 False。
         """
-        return button.match_luma(self.device.image, offset=(2, 2), similarity=0.85)
+        image = self.device.image
+        if button.match_luma(image, offset=(5, 5), similarity=0.85):
+            return True
+
+        # 星标只有 10×12 像素，缩放后黑色轮廓容易变淡。用平滑模板重试，并复核星标的金色。
+        x1, y1, x2, y2 = button.area
+        region = image[y1 - 5:y2 + 5, x1 - 5:x2 + 5]
+        template = cv2.GaussianBlur(button.image_luma, (5, 5), 1)
+        scores = cv2.matchTemplate(cv2.cvtColor(region, cv2.COLOR_RGB2GRAY), template, cv2.TM_CCOEFF_NORMED)
+        _, score, _, (x, y) = cv2.minMaxLoc(scores)
+        if score < 0.75:
+            return False
+        star = region[y:y + template.shape[0], x:x + template.shape[1]]
+        gold = cv2.inRange(cv2.cvtColor(star, cv2.COLOR_RGB2HSV), (12, 80, 150), (36, 255, 255))
+        return cv2.countNonZero(gold) >= 10
 
     def _code_special_equip_occupied(self):
         """检测特殊装备（兵装）槽位是否有装备占用。
