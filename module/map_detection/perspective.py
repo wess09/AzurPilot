@@ -125,6 +125,8 @@ class Perspective:
         if not self.vertical:
             raise MapDetectionError('No vertical line detected')
 
+        from scipy import optimize
+
         # 计算透视
         self.crossings = self.horizontal.cross(self.vertical)
         self.vanish_point = optimize.brute(self._vanish_point_value, self.config.VANISH_POINT_RANGE)
@@ -371,6 +373,8 @@ class Perspective:
         # print(np.round(np.sort(coincident.get_x(128))).astype(int))
         mid_diff_range = self.config.MID_DIFF_RANGE_H if is_horizontal else self.config.MID_DIFF_RANGE_V
         coincident_point_range = ((-abs(self.config.ERROR_LINES_TOLERANCE[0]) * mid_diff_range[1], 200), mid_diff_range)
+        from scipy import optimize
+
         coincident_point = optimize.brute(coincident_point_value, coincident_point_range)
         # print(coincident_point, is_horizontal)
 
