@@ -153,9 +153,11 @@ Input(Uiautomator2)
 ### ModAVD 设置（Windows）
 
 1. 在 [ModAVD](https://github.com/ModAVD/ModAVD) 中创建横屏 1280×720 的实例并安装游戏。在安装目录运行 `.\tools\modavd.exe --json list`，查看目标实例的 `adb_address` 和 `name`。
-2. 在 AzurPilot 的模拟器设置中选择 `ModAVD`，序列号填实际 ADB 地址（例如 `127.0.0.1:20011`），也可填对应的 `emulator-20010`。序列号为 `auto` 时可以填写实例名（如 `mas_1`）来指定关机中的实例。多开时建议固定地址。
+2. 在 AzurPilot 的模拟器设置中选择 `ModAVD`，序列号填实际 ADB 地址（例如 `127.0.0.1:20011`），也可填对应的 `emulator-20010`。序列号为 `auto` 时，可以填写实例名（如 `mas_1`）、编号或管理器显示的名称。重名或多开时建议固定 ADB 地址，避免把控制台端口或脚本服务端口填入序列号。
 3. 找不到安装目录时，填写 ModAVD 根目录、管理器路径或 `tools/modavd.exe` 的路径，也可设置 `MODAVD_ROOT`。多个目录有同一端口时请明确填写路径。
 4. 截图选 `auto` 参与测速，或直接选 `modavd`。缺少截图库时可选 `ADB`。控制选 `MaaTouch`，应用启停、前台检测和界面层级读取走 ADB。
+
+从其他模拟器切换时，请确认安装路径、序列号及截图方式。匹配到实例后，日志会显示实例名、ADB 地址和脚本服务端口。
 
 设备连接使用 CLI 返回的 `adb_exe` 和 `script_adb_server_port`。自动启动采用无窗口模式，重启和关机只操作目标实例。已在 ModAVD 0.47.1 上验证，旧版需支持上述 CLI 字段。
 
