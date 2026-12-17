@@ -89,5 +89,46 @@ class TestIslandSeedShopSearch(unittest.TestCase):
                         self.assertIsNone(self._match(getattr(assets, name), image))
 
 
+class TestIslandShopScrollSearch(unittest.TestCase):
+    """商店一屏只显示 6 列 × 2 行，下面的商品要滑动列表才找得到。
+
+    国服棉花种子、鱿鱼鱼苗都在列表下半部分，只搜当前屏会一直被当成未解锁。
+    """
+
+    @staticmethod
+    def _fake(hits):
+        from module.island.island import Island
+
+        class Fake(Island):
+            def __init__(self, results):
+                self.results = list(results)
+                self.swipes = 0
+
+            def shop_item_appear(self, item_button, timeout=4):
+                return self.results.pop(0)
+
+            def shop_item_scroll(self, distance=None):
+                self.swipes += 1
+
+        return Fake(hits)
+
+    def test_scrolls_until_item_found(self):
+        fake = self._fake([False, False, True])
+        self.assertTrue(fake.shop_item_scroll_search(None))
+        self.assertEqual(fake.swipes, 2)
+
+    def test_gives_up_after_max_swipes(self):
+        from module.island.island import ISLAND_SHOP_LIST_SWIPE_MAX
+
+        fake = self._fake([False] * (ISLAND_SHOP_LIST_SWIPE_MAX + 1))
+        self.assertFalse(fake.shop_item_scroll_search(None))
+        self.assertEqual(fake.swipes, ISLAND_SHOP_LIST_SWIPE_MAX)
+
+    def test_found_on_first_screen_does_not_scroll(self):
+        fake = self._fake([True])
+        self.assertTrue(fake.shop_item_scroll_search(None))
+        self.assertEqual(fake.swipes, 0)
+
+
 if __name__ == '__main__':
     unittest.main()
