@@ -3,6 +3,8 @@
 管理与界面会话解耦的后端服务生命周期，包含定时任务处理器、OCR 进程、SSH 隧道以及调度器工作进程的启动与清理。
 """
 
+from collections.abc import Iterable
+
 from module.logger import logger
 from module.ocr.rpc import stop_ocr_server_process
 from module.runtime.process_manager import ProcessManager
@@ -38,11 +40,14 @@ def startup(runs=None):
     ProcessManager.restart_processes(instances=runs, ev=updater.event)
 
 
-def clearup():
+def clearup(*, running_before_update: Iterable[str] | None = None):
     """逐项停止服务，即使某项失败也继续回收其他工作进程。
 
     依次停止定时任务、OCR 服务进程、SSH 隧道进程及所有活跃的调度器实例，
     并将运行状态记录到启动记忆中。
+
+    Args:
+        running_before_update: 更新暂停任务之前运行的实例；普通关停传 None。
 
     Returns:
         bool: 全部服务成功回收返回 True，存在异常或残留返回 False。
@@ -55,7 +60,12 @@ def clearup():
         try:
             running = ProcessManager.running_instances()
             actions.extend(instance.stop for instance in running)
-            record_running(instance.config_name for instance in running)
+            if running_before_update is None:
+                record_running(instance.config_name for instance in running)
+            else:
+                # The updater stops workers before changing source; an empty
+                # live registry here does not mean no instances need resuming.
+                record_running(running_before_update)
         except Exception:
             logger.exception('无法枚举运行进程，保留共享状态供父监督器回收')
             success = False

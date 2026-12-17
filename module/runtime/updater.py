@@ -722,7 +722,9 @@ class Updater(DeployConfig, RuntimeGitManager):
                 # 更新代码后导入 WebUI 模块也可能失败，但父进程仍需接管重启。
                 from module.api.lifecycle import clearup
 
-                cleaned = clearup()
+                cleaned = clearup(
+                    running_before_update=(name.strip() for name in names if name.strip()),
+                )
                 if cleaned is False:
                     logger.warning("[WebUI-更新] WebUI 清理未完成，将由父进程终止完整进程树后再重启")
             except Exception as exc:
