@@ -224,7 +224,7 @@ export function TaskQueue({instance, data, onData}: {instance: string; data?: Ov
 
   const renderTasks = (items: QueueTask[], label: string) => <div className="rail-queue-body">
     <FleetVirtualList items={items} getKey={task => task.name} rowHeight={54} gap={grouped ? 0 : 6}
-      label={label} className="rail-queue-window" renderItem={renderTask}/>
+      label={label} className="rail-queue-window" anchorTo="start" renderItem={renderTask}/>
   </div>
 
   return <div key={grouped ? 'grouped' : 'flat'} className="rail-task-list" ref={list}>
