@@ -261,6 +261,8 @@ class Combat(Level, HPBalancer, Retirement, EquipmentConfigHandler, SubmarineCal
             return PAUSE_Bullet
         if PAUSE_Angel.match_template_color(self.device.image, offset=(10, 10)):
             return PAUSE_Angel
+        if PAUSE_WinterSale.match_template_color(self.device.image, offset=(10, 10)):
+            return PAUSE_WinterSale
         return False
 
     def handle_combat_quit(self, offset=(20, 20), interval=3):

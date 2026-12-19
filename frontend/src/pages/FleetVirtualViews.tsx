@@ -10,8 +10,10 @@ type VirtualItems<T> = {items: T[]; getKey: (item: T) => Item['id']; renderItem:
 export {VIRTUAL_LIST_MIN_ITEMS}
 
 /** Keep one measured item per row and put large lists in their own scrollport. */
-export function FleetVirtualList<T>({items, renderItem, getKey, rowHeight, label, resetKey, className = '', gap = 0}: VirtualItems<T> & {
+export function FleetVirtualList<T>({items, renderItem, getKey, rowHeight, label, resetKey, className = '', gap = 0, anchorTo = 'end'}: VirtualItems<T> & {
   rowHeight: number; label: string; resetKey?: string; className?: string; gap?: number
+  /** 列表首尾或数量变化时是否把当前可见条目固定在视口中；会原地重排的列表应传 'start'。 */
+  anchorTo?: 'start' | 'end'
 }) {
   const scrollport = useRef<HTMLDivElement>(null)
   const [focused, setFocused] = useState<Item['id'] | undefined>()
@@ -25,7 +27,7 @@ export function FleetVirtualList<T>({items, renderItem, getKey, rowHeight, label
   const estimateSize = useCallback(() => rowHeight, [rowHeight])
   const enabled = items.length >= VIRTUAL_LIST_MIN_ITEMS
   const virtualizer = useVirtualizer<HTMLDivElement, HTMLDivElement>({
-    count: items.length, getItemKey, estimateSize, rangeExtractor, enabled, overscan: 2, gap, anchorTo: 'end',
+    count: items.length, getItemKey, estimateSize, rangeExtractor, enabled, overscan: 2, gap, anchorTo,
     getScrollElement: () => scrollport.current, useFlushSync: false, useAnimationFrameWithResizeObserver: true,
   })
   useLayoutEffect(() => {if (scrollport.current) scrollport.current.scrollTop = 0}, [resetKey])
