@@ -116,7 +116,7 @@ def test_http_and_websocket_proxy_preserve_remote_authentication(tmp_path):
     asyncio.run(scenario())
 
 
-def test_direct_ready_does_not_allocate_cloudflare(tmp_path):
+def test_direct_ready_also_starts_cloudflare(tmp_path):
     async def scenario():
         provider = CloudflareRemoteAccessProvider()
         registered = asyncio.Event()
@@ -141,7 +141,7 @@ def test_direct_ready_does_not_allocate_cloudflare(tmp_path):
             await asyncio.wait_for(registered.wait(), 3)
             assert provider.state == 'direct_ready'
             assert provider.address
-            tunnel.assert_not_called()
+            tunnel.assert_called_once_with(managed=True)
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)
             assert calls[0][1]['tunnel_url'] == ''
@@ -183,7 +183,9 @@ def test_register_renews_on_schedule_or_address_change(tmp_path, lease_seconds, 
 
         with patch('module.runtime.setting.State.deploy_config', SimpleNamespace(Password='test-password')), \
                 patch('module.runtime.remote_cloudflare.time', SimpleNamespace(monotonic=lambda: elapsed)), \
-                patch('module.runtime.remote_cloudflare.asyncio', SimpleNamespace(sleep=advance)), \
+                patch('module.runtime.remote_cloudflare.asyncio', SimpleNamespace(
+                    sleep=advance, create_task=asyncio.create_task, gather=asyncio.gather)), \
+                patch.object(provider, '_tunnel'), \
                 patch.object(provider, 'identity', return_value=RemoteIdentity(tmp_path)), \
                 patch.object(provider, 'request', side_effect=request), \
                 patch.object(DirectAccessServer, 'serve', serve_direct), patch.object(PeerServer, 'serve', serve_peer):
@@ -194,7 +196,7 @@ def test_register_renews_on_schedule_or_address_change(tmp_path, lease_seconds, 
     asyncio.run(scenario())
 
 
-def test_fallback_request_updates_tunnel_before_next_renewal(tmp_path):
+def test_warm_tunnel_published_before_next_renewal(tmp_path):
     async def scenario():
         provider = CloudflareRemoteAccessProvider()
         elapsed = 0
@@ -225,7 +227,6 @@ def test_fallback_request_updates_tunnel_before_next_renewal(tmp_path):
         async def advance(seconds):
             nonlocal elapsed
             elapsed += seconds
-            peer.fallback_requested = True
             if elapsed >= 30:
                 provider.stop_event.set()
             await asyncio.sleep(0)
@@ -240,7 +241,7 @@ def test_fallback_request_updates_tunnel_before_next_renewal(tmp_path):
                 patch.object(DirectAccessServer, 'serve', serve_direct), patch.object(PeerServer, 'serve', serve_peer):
             await provider._connect()
 
-        assert reports == [(0, ''), (20, 'https://fallback.trycloudflare.com')]
+        assert reports == [(0, ''), (10, 'https://fallback.trycloudflare.com')]
 
     asyncio.run(scenario())
 

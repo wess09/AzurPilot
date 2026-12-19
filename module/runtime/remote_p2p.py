@@ -263,6 +263,9 @@ class PeerServer:
 
     async def _answer_signal(self, signal_id, offer):
         """为单个 offer 建立无数据通道的应答连接并回传本地 SDP。"""
+        if offer.startswith(('et1:', 'et2:')):
+            from module.runtime.remote_easytier import answer
+            return await answer(self, signal_id, offer)
         device_id = quote(self.provider.identity().load()['device_id'], safe='')
         peer = RTCPeerConnection(RTCConfiguration(iceServers=await self._ice_servers()))
         self._peer_connections[signal_id] = peer

@@ -320,7 +320,7 @@ class CloudflareRemoteAccessProvider:
             self.loop, self.task = None, None
 
     async def _connect(self):
-        """先注册直连候选；按服务端结果或客户端请求启动 Cloudflare。"""
+        """注册直连候选，同时常驻 Quick Tunnel，客户端独立选择传输路径。"""
         import aiohttp
         from module.runtime.remote_direct import DirectAccessServer
         from module.runtime.remote_p2p import PeerServer
@@ -350,6 +350,8 @@ class CloudflareRemoteAccessProvider:
                         self.tunnel_url, self._tunnel_ready = '', False
                         retry_at = time.monotonic() + max(30, self.retry_after)
                         self.retry_after = 0
+                    if tunnel_task is None and time.monotonic() >= retry_at:
+                        tunnel_task = asyncio.create_task(self._tunnel(managed=True))
                     try:
                         registration = {
                             'device_id': identity['device_id'], 'name': socket.gethostname()[:80],
@@ -370,9 +372,6 @@ class CloudflareRemoteAccessProvider:
                         if exc.status == 400 and not self._legacy_registry:
                             self._legacy_registry = True
                             continue
-                        # 旧注册服务仍不可用时保留 Quick Tunnel，避免远程入口彻底中断。
-                        if exc.status == 400 and not tunnel_task and time.monotonic() >= retry_at:
-                            tunnel_task = asyncio.create_task(self._tunnel(managed=True))
                         if not self._tunnel_ready:
                             self.address, self.state = '', 'failed'
                         self.error = str(exc)
@@ -391,9 +390,6 @@ class CloudflareRemoteAccessProvider:
                     self.address = result['url']
                     self.state = 'direct_ready' if endpoints else 'cloudflare_ready' if self._tunnel_ready else 'registered'
                     self.error = ''
-                    if ((result.get('fallback_required', True) or peer.fallback_requested)
-                            and not tunnel_task and time.monotonic() >= retry_at):
-                        tunnel_task = asyncio.create_task(self._tunnel(managed=True))
                     await asyncio.sleep(REGISTRATION_POLL_INTERVAL)
         finally:
             self._direct_server = None
