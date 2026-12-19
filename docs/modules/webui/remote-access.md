@@ -1,4 +1,4 @@
-# 公网直连、Cloudflare 回退与 AFA 配对
+# 公网直连、EasyTier 打洞、Cloudflare 回退与 AFA 配对
 
 ## 启用
 
@@ -40,15 +40,21 @@ Go 服务以随机挑战和 HMAC-SHA256 验证各候选属于该 AP，通过后�
 由用户选择，保留路径、查询参数和片段；注册服务不代理业务流量。
 注册成功即开放固定入口和配对，不等待 Cloudflare 就绪；隧道故障不影响其他通道。
 AFA 每次连接请求 `/api/v1/devices/{id}/resolve`，从当前网络检查直连设备身份，
-没有可达直连时请求 `/fallback` 启动 Cloudflare。失败入口暂时排除，重连重新解析，动态 IP 不需要重新配对。
+直连失败后自动尝试 EasyTier P2P。手机最多等待 25 秒获取信令应答。启动节点后并行打洞约 90 秒，到期后完成最后一次设备检查。成功后立即连接，全部失败后使用已就绪的 Cloudflare 隧道。
+
+新版安卓端使用 `et2`，请先更新并重启电脑端。旧版 `et1` 手机仍可单路连接新版电脑。一次签名协商最多建立四个独立网络，分别偏好双栈 UDP、IPv4 UDP、双栈 TCP 和 IPv4 TCP。每路都允许内核根据 NAT 类型选择 UDP、对称型 NAT 或 TCP 打洞。仅 IPv4 测试包对四路均关闭 IPv6。
+
+手机采用最先通过设备身份检查的一路。电脑收到该路 WebSocket 请求后关闭其余两路。应用层 WebSocket 经本地端口转发进入隧道，外层传输协议、胜出路号和电脑端耗时可在 WebUI 日志中查看。电脑计时从受理建链请求开始，不包含手机此前访问注册服务器所用的时间。
+如果注册记录中没有可用隧道，客户端通过 `/fallback` 兼容旧版 AP，轮询等待隧道就绪。
+失败入口暂时排除，重连重新解析，动态 IP 不需要重新配对。
 旧服务或旧客户端无直连时保留禁止缓存的 301 Tunnel 解析兼容路径。
 
-无可用直连，或用户主动选择 Cloudflare 时，AP 才启动 Quick Tunnel；启动后保留该进程，
+AP 开启远程访问时同步启动 Quick Tunnel，即使 IPv4 或 IPv6 可达也会保持隧道在线，
 避免网络切换造成反复申请。每次启动分配新的 `*.trycloudflare.com` URL，通过公网健康检查后才上报。
 
 优雅停止时上报离线并回收 cloudflared。服务端在十二分钟未收到续约时将设备标为离线。
 旧客户端的 Tunnel 跳转使用 AP 主动上报的可用 URL。
-AP 使用一条经设备密钥认证的 HTTP 事件流接收 WebRTC 协商与 Cloudflare 回退通知。
+AP 使用一条经设备密钥认证的 HTTP 事件流接收 EasyTier 和旧版 WebRTC 协商与 Cloudflare 回退通知。
 空闲时每 25 秒只有一条保活注释，AP 不再周期性发起信令请求。
 设备不存在、离线或租约过期时，以 302 跳到同域 `/error`；连接选择页刷新时则显示离线状态。
 cloudflared 沿用自动传输选择；网络须允许连接 Cloudflare 边缘的 7844 端口。
@@ -113,3 +119,14 @@ Quick Tunnel 用于测试和开发，Cloudflare 不提供可用性保证，并�
 AP 的业务通道使用 WebSocket，固定入口不会消除 Quick Tunnel 的服务限制。
 参阅 [Cloudflare Quick Tunnels](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/)
 和 [pyflared](https://pypi.org/project/pyflared/)。
+
+## 安卓端 EasyTier
+
+扫码配对或选择已配对的电脑即可。浏览器继续使用原有入口。手机无需安装 EasyTier、启用系统 VPN 或设置网络密钥。
+电脑版通过 uv 安装 `easytier-pyo3`。当前为 Windows x64、Linux x64 和 macOS arm64 启用，其他平台保留直连和 Cloudflare。
+
+手机和 AP 通过注册服务已有的信令接口交换一次性随机数和认证码，使用配对凭据派生会话密钥。
+双方通过 `wss://remote.azurpilot.com/mesh` 和社区共享节点 `43.228.79.100:11010` 发现对方。
+共享节点能看到连接地址和临时网络标识。双方只允许 P2P 业务数据，禁用转发其他网络的数据。
+手机端通过回环端口访问 AP 的 `/healthz` 和 `/api/v1/ws`，WebSocket 仍执行远程鉴权。
+退出时回收转发端口和节点。公网 STUN 或 UDP 不可用时，连接仍可回退至 Cloudflare。
