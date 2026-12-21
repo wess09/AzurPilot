@@ -6,11 +6,14 @@
 
 import logging
 import re
+import asyncio
 from contextvars import ContextVar
 from typing import Any, Dict, List
 
 from mcp.server import Server
 from mcp.server.sse import SseServerTransport
+from mcp.server.streamable_http_manager import StreamableHTTPSessionManager
+from mcp.server.websocket import websocket_server
 from mcp.types import CallToolResult, Tool
 from starlette.applications import Starlette
 from starlette.middleware import Middleware
@@ -31,6 +34,7 @@ active_tools = ContextVar("mcp_tools", default=Tools())
 
 # 初始化 MCP 服务器
 mcp_server = Server("AzurPilot-MCP")
+default_streamable_manager = StreamableHTTPSessionManager(app=mcp_server)
 
 ToolResponse = CallToolResult
 
@@ -183,6 +187,25 @@ async def _handle_mcp_post(scope, receive, send, method):
             logger.error(f"Error handling MCP message: {e}", exc_info=True)
 
 
+async def _run_websocket(scope, receive, send):
+    """Run MCP over WebSocket with the same credential policy as HTTP."""
+    allowed, _ = mcp_auth.authorize(
+        scope.get("path", "/"),
+        "GET",
+        scope.get("headers"),
+        scope.get("query_string") or b"",
+    )
+    if not allowed:
+        await send({"type": "websocket.close", "code": 1008})
+        return
+    async with websocket_server(scope, receive, send) as (read_stream, write_stream):
+        await mcp_server.run(
+            read_stream,
+            write_stream,
+            mcp_server.create_initialization_options(),
+        )
+
+
 async def _send_not_found(send):
     """返回 404 Not Found 响应。
 
@@ -236,7 +259,7 @@ async def _send_denied(scope, send, status):
     })
 
 
-async def mcp_asgi_app(scope, receive, send):
+async def mcp_asgi_app(scope, receive, send, streamable_manager=None):
     """MCP 服务的纯 ASGI 应用，带鉴权与增强日志记录。
 
     Args:
@@ -247,6 +270,9 @@ async def mcp_asgi_app(scope, receive, send):
     path = scope.get("path", "")
     method = scope.get("method", "")
 
+    if scope["type"] == "websocket":
+        await _run_websocket(scope, receive, send)
+        return
     if scope["type"] != "http":
         return
 
@@ -277,6 +303,10 @@ async def mcp_asgi_app(scope, receive, send):
     elif path.endswith("/messages") or path.endswith("/messages/"):
         await _handle_mcp_post(scope, receive, send, method)
 
+    elif path in ("", "/"):
+        manager = streamable_manager or default_streamable_manager
+        await manager.handle_request(scope, receive, send)
+
     else:
         await _send_not_found(send)
 
@@ -297,13 +327,43 @@ def create_app(configs=None, runtime=None, *, manage_runtime=True, legacy=False)
         Starlette: 已配置好的 ASGI Starlette 应用。
     """
     tools = Tools(configs, runtime, allow_legacy=legacy)
+    streamable_lock = asyncio.Lock()
+    streamable_started = False
+    streamable_task = None
+    streamable_ready = asyncio.Event()
+
+    async def run_streamable_manager():
+        async with streamable_manager.run():
+            streamable_ready.set()
+            await asyncio.Event().wait()
+
+    async def ensure_streamable_manager():
+        nonlocal streamable_started, streamable_task
+        if manage_runtime or streamable_started:
+            return
+        async with streamable_lock:
+            if not streamable_started:
+                streamable_task = asyncio.create_task(run_streamable_manager())
+                await streamable_ready.wait()
+                streamable_started = True
+
+    async def close_streamable_manager():
+        if streamable_task is not None and not streamable_task.done():
+            streamable_task.cancel()
+            try:
+                await streamable_task
+            except asyncio.CancelledError:
+                pass
 
     async def bound_app(scope, receive, send):
+        await ensure_streamable_manager()
         token = active_tools.set(tools)
         try:
-            await mcp_asgi_app(scope, receive, send)
+            await mcp_asgi_app(scope, receive, send, streamable_manager=streamable_manager)
         finally:
             active_tools.reset(token)
+
+    streamable_manager = StreamableHTTPSessionManager(app=mcp_server)
 
     application = Starlette(
         lifespan=lifespan if manage_runtime else None,
@@ -311,6 +371,8 @@ def create_app(configs=None, runtime=None, *, manage_runtime=True, legacy=False)
                                allow_methods=["*"], allow_headers=["*"])],
     )
     application.state.tools = tools
+    application.state.streamable_manager = streamable_manager
+    application.state.close_streamable = close_streamable_manager
     application.mount("/", bound_app)
     return application
 

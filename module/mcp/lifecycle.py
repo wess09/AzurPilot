@@ -1,6 +1,6 @@
 """独立 MCP 只拥有自身创建的共享状态，不启动 WebUI 的可选后台服务。"""
 import asyncio
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 
 from module.runtime.process_manager import ProcessManager
 from module.runtime.setting import State
@@ -46,7 +46,11 @@ async def lifespan(application):
             await asyncio.to_thread(State.init)
             from module.runtime.updater import updater
             updater.event = State.manager.Event()
-        yield
+        async with AsyncExitStack() as stack:
+            streamable_manager = getattr(application.state, "streamable_manager", None)
+            if streamable_manager is not None:
+                await stack.enter_async_context(streamable_manager.run())
+            yield
     finally:
         try:
             await application.state.tools.close()
