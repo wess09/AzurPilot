@@ -32,7 +32,7 @@ Continuously evolved from [AzurLaneAutoScript](https://github.com/LmeSzinc/AzurL
 <p align="center">
   <img src="https://img.shields.io/badge/Vision-OpenCV%20%7C%20RapidOCR%20%7C%20NCNN-5C3EE8.svg?style=flat-square&logo=opencv&logoColor=white" alt="Vision">
   <img src="https://img.shields.io/badge/Runtime-ONNX%20%7C%20WindowsML-0078D6.svg?style=flat-square" alt="ONNX / WindowsML">
-  <a href="modules/entry/mcp-server.md"><img src="https://img.shields.io/badge/MCP-25%20Tools%20(SSE)-00875a.svg?style=flat-square" alt="MCP: 25 Tools"></a>
+  <a href="modules/entry/mcp-server.md"><img src="https://img.shields.io/badge/MCP-28%20Tools%20(SSE)-00875a.svg?style=flat-square" alt="MCP: 28 Tools"></a>
   <img src="https://img.shields.io/badge/AI%20Diag-OpenAI%20SDK-412991.svg?style=flat-square" alt="AI Diagnostics">
   <img src="https://img.shields.io/badge/Tunnel-Cloudflare-F38020.svg?style=flat-square&logo=cloudflare&logoColor=white" alt="Cloudflare Tunnel">
   <a href="https://deepwiki.com/wess09/AzurPilot"><img src="https://deepwiki.com/badge.svg" alt="Ask DeepWiki"></a>
@@ -332,10 +332,10 @@ AzurPilot works closely with its cross-platform desktop launcher, Android runtim
     <td width="50%" valign="top">
       <img src="https://img.shields.io/badge/Module-Agent%20Control-00875a?style=flat-square" alt="Tag"><br>
       <h3>MCP SSE Server for AI Agents</h3>
-      <p>Mounts <code>/mcp/sse</code> alongside the WebUI (port 25548) or standalone via <code>-m module.mcp.server_sse</code> (port 22268), exposing 25 typed <code>azurpilot_</code> tools for scheduling, config patching, stats, and device takeover.</p>
+      <p>Mounts <code>/mcp/sse</code> alongside the WebUI (port 25548) or standalone via <code>-m module.mcp.server_sse</code> (port 22268), exposing 28 typed <code>azurpilot_</code> tools for config search, atomic patching, task execution, diagnostics, and device takeover.</p>
       <div>
         <img src="https://img.shields.io/badge/Transport-MCP%20SSE-00875a?style=flat-square" alt="MCP SSE">
-        <img src="https://img.shields.io/badge/Tools-25%20Structured%20APIs-blue?style=flat-square" alt="25 Tools">
+        <img src="https://img.shields.io/badge/Tools-28%20Structured%20APIs-blue?style=flat-square" alt="28 Tools">
         <img src="https://img.shields.io/badge/Control-lease_id%20Lock-orange?style=flat-square" alt="Lease">
       </div>
     </td>
@@ -397,7 +397,7 @@ graph TD
     subgraph Clients ["Control Surfaces & Integrations"]
         WEB["React 19 WebUI<br/>(127.0.0.1:25548 · Logs / Dashboards / Config)"]
         TUI["Textual TUI<br/>(gui.py --tui · Headless Terminal Ops)"]
-        MCP["MCP Client / AI Agent<br/>(/mcp/sse or 22268 · 25 Tools)"]
+        MCP["MCP Client / AI Agent<br/>(/mcp/sse or 22268 · 28 Tools)"]
         HOST["Host Apps<br/>(AzurPilotLauncher / Android Container)"]
     end
 
@@ -631,26 +631,28 @@ Because this is a remote HTTP service (SSE transport) rather than a stdio comman
 - Replace `[IP_ADDRESS]` with your server or LAN IP (and update the port if customized).
 - `X-API-Key: <WebUI password>` works as an alternative header. URL-only clients may pass `?key=<WebUI password>` in the query string, though headers are strongly preferred since query strings expose credentials.
 
-### MCP Tool Matrix (25 `azurpilot_` Tools)
+### MCP Tool Matrix (28 `azurpilot_` Tools)
 
 | Category | Tool Name | Description |
 | --- | --- | --- |
-| Instances | `azurpilot_list_instances` | List instances with process status and current task |
-| | `azurpilot_get_context` | Compact snapshot: status, task, schedule/resources, recent error, device capabilities |
-| | `azurpilot_start_instance` / `azurpilot_stop_instance` | Start / stop the instance worker |
-| Task Discovery | `azurpilot_search_tasks` | Search tasks by ID, display name, parameter text, or common aliases |
-| | `azurpilot_get_task_schema` | Read parameter definitions, defaults, options, and writability |
-| Config & Schedule | `azurpilot_get_config` | Read config by task or path, returning a revision |
-| | `azurpilot_patch_config` | Atomic batch edit with revision check and `dry_run` |
-| | `azurpilot_set_task_schedule` | Set enable flag and next run time (scheduled ≠ completed) |
-| Logs & Observation | `azurpilot_get_logs` | Read bounded logs by cursor, level, and keyword |
-| Statistics | `azurpilot_get_statistics` | Read metrics, timelines, and tables (resources, OS, commissions, EXP, drops, research, storage, flows) |
-| | `azurpilot_get_statistics_schema` | Statistics field catalog: categories, metric keys, units, meanings, filters |
-| | `azurpilot_observe_device` | Capture screenshot with frame size, orientation, and timestamp |
+| Instances | `azurpilot_list_instances` | List instances with process status, current task, serial/server, and task counts |
+| | `azurpilot_get_context` | Snapshot of status, current task, full enabled schedule, emulator, localized resources, recent error, and device capabilities |
+| | `azurpilot_start_instance` / `azurpilot_stop_instance` / `azurpilot_restart_instance` | Start / stop / safely restart the instance worker (without closing game/emulator) |
+| Config Discovery | `azurpilot_search_config` | Search tasks and `Task.Group.Arg` paths by natural language, Chinese/English keywords, or aliases |
+| | `azurpilot_get_config` | Read current values together with display names, types, options (incl. dynamic event options), writability, and `revision` |
+| Config & Schedule | `azurpilot_patch_config` | Atomic batch edit with dict `changes`, optional `revision`, and `dry_run` |
+| | `azurpilot_set_task_schedule` | Set enable flag and next run time for schedulable tasks (scheduled ≠ completed) |
+| | `azurpilot_run_task` | Run a task immediately (schedules next run or launches standalone utilities) |
+| Logs & Diagnostics | `azurpilot_get_logs` | Read logs with `mode='tail'` default, `cursor` pagination, and disk log fallback |
+| | `azurpilot_diagnose` | Comprehensive health check (status, overdue tasks, key config, errors, tail logs) with optional lease-free device probe |
+| Statistics | `azurpilot_get_statistics` | Read overview and 8 report categories with structured `series_options` / `research_options` / `loot_options` |
+| | `azurpilot_get_resource_flows` | Query resource balances and interval income/expense flow ledger (zero-activity resources filtered by default) |
+| | `azurpilot_get_statistics_schema` | Statistics field catalog: categories, metric keys, units, meanings, and filters |
+| Device Observation | `azurpilot_observe_device` | Capture `live` screenshot (with `frame_id`) or read cached `preview` frame |
+| | `azurpilot_adb_shell` | Run whitelisted read-only ADB diagnostics without a lease or stopping the instance (`dumpsys` / `wm` / `pm` / `getprop` / `ps` / `pidof` / `df` / `uname`) |
 | Device Control | `azurpilot_acquire_device_control` / `azurpilot_release_device_control` | Take over device after stopping scheduler; acquire/release `lease_id` (30 min TTL) |
-| | `azurpilot_click` / `azurpilot_swipe` / `azurpilot_long_press` | Coordinate tap, swipe, long press (`lease_id` required) |
-| | `azurpilot_input_text` / `azurpilot_press_key` | Type text (no implicit Enter) or send key event (`lease_id` required) |
-| | `azurpilot_adb_shell` | Run whitelisted read-only ADB diagnostics (`wm size`, `dumpsys battery`, etc.) |
+| | `azurpilot_click` / `azurpilot_swipe` / `azurpilot_long_press` | Coordinate tap, swipe, long press (`lease_id` required; returns `ImageContent` screenshot + new `frame_id` when `verify=true`) |
+| | `azurpilot_input_text` / `azurpilot_press_key` | Type text (no implicit Enter) or send key event (`lease_id` required; returns `ImageContent` screenshot when `verify=true`) |
 | Operation Status | `azurpilot_get_operation` | Query final state of a write operation by `operation_id` |
 | Maintenance | `azurpilot_restart_emulator` | Restart the emulator bound to the instance |
 | | `azurpilot_restart_adb` | Restart the global ADB service |

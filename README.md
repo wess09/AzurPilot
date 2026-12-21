@@ -32,7 +32,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/Vision-OpenCV%20%7C%20RapidOCR%20%7C%20NCNN-5C3EE8.svg?style=flat-square&logo=opencv&logoColor=white" alt="Vision">
   <img src="https://img.shields.io/badge/Runtime-ONNX%20%7C%20WindowsML-0078D6.svg?style=flat-square" alt="ONNX / WindowsML">
-  <a href="docs/modules/entry/mcp-server.md"><img src="https://img.shields.io/badge/MCP-25%20Tools%20(SSE)-00875a.svg?style=flat-square" alt="MCP: 25 Tools"></a>
+  <a href="docs/modules/entry/mcp-server.md"><img src="https://img.shields.io/badge/MCP-28%20Tools%20(SSE)-00875a.svg?style=flat-square" alt="MCP: 28 Tools"></a>
   <img src="https://img.shields.io/badge/AI%20Diag-OpenAI%20SDK-412991.svg?style=flat-square" alt="AI Diagnostics">
   <img src="https://img.shields.io/badge/Tunnel-Cloudflare-F38020.svg?style=flat-square&logo=cloudflare&logoColor=white" alt="Cloudflare Tunnel">
   <a href="https://deepwiki.com/wess09/AzurPilot"><img src="https://deepwiki.com/badge.svg" alt="Ask DeepWiki"></a>
@@ -332,10 +332,10 @@
     <td width="50%" valign="top">
       <img src="https://img.shields.io/badge/模块-AI协同-00875a?style=flat-square" alt="Tag"><br>
       <h3>MCP SSE 服务接入 AI Agent</h3>
-      <p>默认随 WebUI 挂载 <code>/mcp/sse</code>（25548），亦可通过 <code>-m module.mcp.server_sse</code> 独立部署（22268）；提供 25 个结构化 <code>azurpilot_</code> 工具，支持搜索任务、事务改配、日志读取与设备接管。</p>
+      <p>默认随 WebUI 挂载 <code>/mcp/sse</code>（25548），亦可通过 <code>-m module.mcp.server_sse</code> 独立部署（22268）；提供 28 个结构化 <code>azurpilot_</code> 工具，支持配置检索、事务改配、任务执行、综合诊断与设备接管。</p>
       <div>
         <img src="https://img.shields.io/badge/协议-MCP%20SSE-00875a?style=flat-square" alt="MCP SSE">
-        <img src="https://img.shields.io/badge/工具-25%20个结构化接口-blue?style=flat-square" alt="25 Tools">
+        <img src="https://img.shields.io/badge/工具-28%20个结构化接口-blue?style=flat-square" alt="28 Tools">
         <img src="https://img.shields.io/badge/控制-lease_id%20安全接管-orange?style=flat-square" alt="Lease">
       </div>
     </td>
@@ -397,7 +397,7 @@ graph TD
     subgraph Clients ["控制端与生态接入"]
         WEB["React 19 WebUI<br/>(127.0.0.1:25548 · 实时日志 / 看板 / 配置)"]
         TUI["Textual TUI<br/>(gui.py --tui · 终端快捷键运维)"]
-        MCP["MCP Client / AI Agent<br/>(/mcp/sse 或独立 22268 · 25 个工具)"]
+        MCP["MCP Client / AI Agent<br/>(/mcp/sse 或独立 22268 · 28 个工具)"]
         HOST["外部宿主<br/>(AzurPilotLauncher / Android 容器)"]
     end
 
@@ -631,26 +631,28 @@ AzurPilot 内置 MCP（Model Context Protocol）服务端，可直接被支持 M
 - 将 `[IP_ADDRESS]` 替换为实际服务器或内网地址；如修改了 WebUI 端口请同步更新 URL 中的端口。
 - 支持使用 `X-API-Key: <WebUI 密码>` 请求头替代 `Authorization`。无法自定义请求头的客户端可将密码放入查询参数 `http://[IP_ADDRESS]:25548/mcp/sse?key=<WebUI 密码>`（注意 URL 本身即凭据，切勿外泄或截图分享）。
 
-### MCP 工具清单（共 25 个 `azurpilot_` 工具）
+### MCP 工具清单（共 28 个 `azurpilot_` 工具）
 
 | 类别 | 工具名称 | 功能 |
 | --- | --- | --- |
-| 实例管理 | `azurpilot_list_instances` | 列出实例及进程状态、当前任务 |
-| | `azurpilot_get_context` | 一次获取状态、当前任务、调度/资源摘要、最近错误与设备能力 |
-| | `azurpilot_start_instance` / `azurpilot_stop_instance` | 启动 / 停止实例工作进程 |
-| 任务发现 | `azurpilot_search_tasks` | 按任务标识、中文名、参数文案查找任务；支持常见口语别名 |
-| | `azurpilot_get_task_schema` | 读取参数定义、默认值、可选值与可写性 |
-| 配置与调度 | `azurpilot_get_config` | 按任务或路径读取配置，返回 revision |
-| | `azurpilot_patch_config` | 原子批量修改，校验 revision，支持 `dry_run` |
-| | `azurpilot_set_task_schedule` | 设置任务启用与下次执行时间（只表示已安排） |
-| 日志与观测 | `azurpilot_get_logs` | 按游标、级别、关键词读取有限日志 |
-| 统计数据 | `azurpilot_get_statistics` | 读取统计与概览页指标、时间线与表格（资源、大世界、委托、舰船经验、掉落、科研、仓库与资源流向） |
+| 实例管理 | `azurpilot_list_instances` | 列出实例及进程状态、当前任务、串口/区服与任务计数 |
+| | `azurpilot_get_context` | 一次获取状态、当前任务、完整已启用计划、模拟器、中文资源卡片、近期错误与设备能力 |
+| | `azurpilot_start_instance` / `azurpilot_stop_instance` / `azurpilot_restart_instance` | 启动 / 停止 / 安全重启实例工作进程（不关闭游戏/模拟器） |
+| 配置发现 | `azurpilot_search_config` | 按自然语言、简体中文或英文关键词搜索任务与 `Task.Group.Arg` 配置路径（支持口语别名） |
+| | `azurpilot_get_config` | 合并读取实例配置当前值、中文名/说明、类型、可选值（含动态活动选项）与 `revision` |
+| 配置与调度 | `azurpilot_patch_config` | 原子批量修改（dict 映射 `changes`、`revision` 可选），支持 `dry_run` |
+| | `azurpilot_set_task_schedule` | 设置可调度任务的启用状态与下次执行时间（只表示已安排） |
+| | `azurpilot_run_task` | 立即执行指定任务（调度任务置为立即调度，独立辅助工具直接拉起） |
+| 日志与诊断 | `azurpilot_get_logs` | 默认 `mode='tail'` 返回最新日志，支持 `cursor` 续读与磁盘日志兜底 |
+| | `azurpilot_diagnose` | 综合健康诊断（状态、积压任务、关键配置、近期错误与尾部日志），可选无租约只读设备探测 |
+| 统计数据 | `azurpilot_get_statistics` | 读取概览与 8 类报表统计（通过 `series_options` / `research_options` / `loot_options` 结构化筛选） |
+| | `azurpilot_get_resource_flows` | 查询资源库存与区间收支流水明细（默认过滤零活动资源） |
 | | `azurpilot_get_statistics_schema` | 统计字段目录：分类、指标键、单位、说明与筛选参数 |
-| | `azurpilot_observe_device` | 采集截图与帧尺寸、方向、时间等元数据 |
+| 设备观测 | `azurpilot_observe_device` | 支持 `source='live'` 实时截图（含 `frame_id`）或 `'preview'` 读取缓存预览帧 |
+| | `azurpilot_adb_shell` | 无租约、不中断实例执行白名单只读 ADB 诊断命令（`dumpsys` / `wm` / `pm` / `getprop` / `ps` / `pidof` / `df` / `uname`） |
 | 设备控制 | `azurpilot_acquire_device_control` / `azurpilot_release_device_control` | 调度器停止后接管设备，取得/释放 `lease_id`（默认 30 分钟，调用续期） |
-| | `azurpilot_click` / `azurpilot_swipe` / `azurpilot_long_press` | 坐标点击、滑动、长按；需 `lease_id`，分别回报命令下发与画面变化 |
-| | `azurpilot_input_text` / `azurpilot_press_key` | 输入文本（不自动回车）、发送按键；需 `lease_id` |
-| | `azurpilot_adb_shell` | 执行白名单内的只读 ADB 诊断命令（如 `wm size`、`dumpsys battery`） |
+| | `azurpilot_click` / `azurpilot_swipe` / `azurpilot_long_press` | 坐标点击、滑动、长按；需 `lease_id`，`verify=true` 时返回 `ImageContent` 校验截图与新 `frame_id` |
+| | `azurpilot_input_text` / `azurpilot_press_key` | 输入文本（不自动回车）、发送按键；需 `lease_id`，`verify=true` 时返回校验截图 |
 | 操作确认 | `azurpilot_get_operation` | 按 `operation_id` 查询写操作终态 |
 | 维护工具 | `azurpilot_restart_emulator` | 重启实例绑定的模拟器 |
 | | `azurpilot_restart_adb` | 重启全局 ADB 服务 |

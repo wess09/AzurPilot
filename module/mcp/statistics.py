@@ -4,6 +4,7 @@
 把「空数据 / 任务运行中 / 数据库不可读」翻译成明确的状态或错误码。所有统计口径
 都来自 ``module.api.statistics_service`` 与 ``module.statistics``，不在这里重算。
 """
+import re
 import sqlite3
 from datetime import datetime, timedelta
 from types import SimpleNamespace
@@ -12,11 +13,12 @@ from module.api.protocol import ApiError
 from module.api.statistics_service import report
 from module.statistics.metric_catalog import (
     CATEGORY_FILTERS, CATEGORY_INFO, CATEGORY_ORDER, CATEGORY_TABLES, DYNAMIC_METRICS,
-    ERROR_INFO, FILTER_INFO, METRIC_MEANINGS, RESOURCE_FIELDS, RESOURCE_MEANINGS,
-    SERIES_INFO, STATE_INFO, TABLE_INFO, metric_meaning, series_info, table_header,
+    ERROR_INFO, FILTER_INFO, METRIC_MEANINGS, RESOURCE_FIELDS, RESOURCE_LABELS,
+    RESOURCE_MEANINGS, SERIES_INFO, STATE_INFO, STATISTICS_CATEGORIES, TABLE_INFO,
+    metric_meaning, resolve_resource_label, series_info, table_header,
 )
 
-#: 与 WebUI 统计页固定的八类报表（overview / flows 另行实现）。
+#: 与 WebUI 统计页固定的八类报表（overview 另行构建；flows 已拆分至 azurpilot_get_resource_flows）。
 REPORT_CATEGORIES = ('resources', 'action', 'opsi', 'commission', 'ships', 'loot', 'research', 'storage')
 ALL_CATEGORIES = CATEGORY_ORDER
 #: 会触发仓库扫描的任务名；扫描期间仓库报表返回上一次完整快照。
@@ -24,6 +26,9 @@ LOADING_TASKS = {'storage': {'StorageStatistics'}}
 
 #: 1970-01-01 的日期序数，与统计服务的 wallclock_micros 保持一致。
 EPOCH = datetime(1970, 1, 1)
+_LOOT_TASK_PATTERN = re.compile(r'^[a-z][a-z0-9_]{0,40}$')
+_RESOURCE_KEY_PATTERN = re.compile(r'^[A-Za-z][A-Za-z0-9_]{0,100}$')
+_FLOWS_ONLY_FIELDS = ('start', 'end', 'resource', 'through_id', 'offset', 'limit', 'include_zero')
 
 
 def format_micros(value) -> str:
@@ -61,41 +66,245 @@ def category_label(category: str) -> str:
     return (CATEGORY_INFO.get(category) or {}).get('label', category)
 
 
-def validate_arguments(arguments: dict):
-    """拒绝明确不属于该分类的筛选参数，避免静默忽略造成误读。
+def _is_int(value) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
 
-    month/period/days 对报表分类是通用窗口，不在此校验；带默认值的 series/scope
-    只在取值不同于默认值时才算显式指定，兼容会填充默认值的客户端。
-    """
-    category = arguments['category']
-    if category != 'flows':
-        for field in ('start', 'end', 'resource', 'through_id'):
-            if field in arguments:
-                raise ApiError('INVALID_PARAMS', f'{field} 仅适用于 category=flows',
-                               {'field': field, 'allowed_categories': ['flows']})
-    if category != 'research':
-        if arguments.get('series') not in (None, 0) or arguments.get('scope') not in (None, 'series'):
-            raise ApiError('INVALID_PARAMS', 'series 与 scope 仅适用于 category=research',
-                           {'field': 'series/scope', 'allowed_categories': ['research']})
-    if 'task' in arguments and category not in ('loot', 'flows'):
-        raise ApiError('INVALID_PARAMS', 'task 仅适用于 category=loot 或 flows',
-                       {'field': 'task', 'allowed_categories': ['loot', 'flows']})
-    if category == 'loot' and arguments.get('task'):
-        import re
-        if not re.match(r'^[a-z][a-z0-9_]{0,40}$', arguments['task']):
+
+def validate_statistics_arguments(arguments: dict):
+    """校验 ``azurpilot_get_statistics`` 参数：按结构化选项组隔离，无平铺互斥陷阱。"""
+    category = arguments.get('category')
+    if category == 'flows':
+        raise ApiError(
+            'INVALID_PARAMS',
+            'category=flows 已拆分为独立工具 azurpilot_get_resource_flows，请改用该工具查询资源流水',
+            {'field': 'category', 'allowed_categories': list(STATISTICS_CATEGORIES),
+             'use_tool': 'azurpilot_get_resource_flows'},
+        )
+    if category not in STATISTICS_CATEGORIES:
+        raise ApiError(
+            'INVALID_PARAMS',
+            f'不支持的统计分类：{category}',
+            {'field': 'category', 'allowed_categories': list(STATISTICS_CATEGORIES)},
+        )
+
+    for field in _FLOWS_ONLY_FIELDS:
+        if field in arguments and arguments[field] is not None:
+            raise ApiError(
+                'INVALID_PARAMS',
+                f'{field} 仅适用于 azurpilot_get_resource_flows',
+                {'field': field, 'use_tool': 'azurpilot_get_resource_flows'},
+            )
+
+    period = arguments.get('period')
+    if period is not None and period not in ('day', 'week', 'month'):
+        raise ApiError(
+            'INVALID_PARAMS',
+            'period 必须是 day、week 或 month',
+            {'field': 'period', 'allowed': ['day', 'week', 'month']},
+        )
+
+    days = arguments.get('days')
+    if days is not None and (not _is_int(days) or not (1 <= days <= 365)):
+        raise ApiError(
+            'INVALID_PARAMS',
+            'days 必须是 1 到 365 之间的整数',
+            {'field': 'days', 'rule': 'range', 'minimum': 1, 'maximum': 365},
+        )
+
+    series_options = arguments.get('series_options')
+    if series_options is not None:
+        if 'series_options' not in CATEGORY_FILTERS.get(category, ()):
+            allowed = [name for name, filters in CATEGORY_FILTERS.items()
+                       if 'series_options' in filters]
+            raise ApiError('INVALID_PARAMS',
+                           f'series_options 不适用于 category={category}（该分类无时间线）',
+                           {'field': 'series_options', 'category': category,
+                            'allowed_categories': allowed})
+        if not isinstance(series_options, dict):
+            raise ApiError('INVALID_PARAMS', 'series_options 必须是对象',
+                           {'field': 'series_options', 'rule': 'type'})
+        unknown = [key for key in series_options if key not in ('include', 'max_points')]
+        if unknown:
+            raise ApiError('INVALID_PARAMS', f'series_options 包含未知字段：{unknown[0]}',
+                           {'field': f'series_options.{unknown[0]}', 'rule': 'additionalProperties'})
+        if 'include' in series_options and series_options['include'] is not None \
+                and not isinstance(series_options['include'], bool):
+            raise ApiError('INVALID_PARAMS', 'series_options.include 必须是布尔值',
+                           {'field': 'series_options.include', 'rule': 'type'})
+        max_points = series_options.get('max_points')
+        if max_points is not None and (not _is_int(max_points) or not (0 <= max_points <= 5000)):
+            raise ApiError('INVALID_PARAMS', 'series_options.max_points 必须是 0 到 5000 之间的整数',
+                           {'field': 'series_options.max_points', 'rule': 'range',
+                            'minimum': 0, 'maximum': 5000})
+
+    research_options = arguments.get('research_options')
+    if research_options is not None:
+        if category != 'research':
+            raise ApiError('INVALID_PARAMS', 'research_options 仅适用于 category=research',
+                           {'field': 'research_options', 'allowed_categories': ['research']})
+        if not isinstance(research_options, dict):
+            raise ApiError('INVALID_PARAMS', 'research_options 必须是对象',
+                           {'field': 'research_options', 'rule': 'type'})
+        unknown = [key for key in research_options if key not in ('series', 'scope')]
+        if unknown:
+            raise ApiError('INVALID_PARAMS', f'research_options 包含未知字段：{unknown[0]}',
+                           {'field': f'research_options.{unknown[0]}', 'rule': 'additionalProperties'})
+        series = research_options.get('series')
+        if series is not None and (not _is_int(series) or not (0 <= series <= 9)):
+            raise ApiError('INVALID_PARAMS', 'research_options.series 必须是 0 到 9 之间的整数',
+                           {'field': 'research_options.series', 'rule': 'range',
+                            'minimum': 0, 'maximum': 9})
+        scope = research_options.get('scope')
+        if scope is not None and scope not in ('series', 'consumable'):
+            raise ApiError('INVALID_PARAMS', 'research_options.scope 必须是 series 或 consumable',
+                           {'field': 'research_options.scope', 'allowed': ['series', 'consumable']})
+
+    if category != 'research' and (
+        arguments.get('series') not in (None, 0) or arguments.get('scope') not in (None, 'series')
+    ):
+        raise ApiError('INVALID_PARAMS', 'series 与 scope 仅适用于 category=research（请使用 research_options）',
+                       {'field': 'research_options', 'allowed_categories': ['research']})
+
+    loot_options = arguments.get('loot_options')
+    if loot_options is not None:
+        if category != 'loot':
+            raise ApiError('INVALID_PARAMS', 'loot_options 仅适用于 category=loot',
+                           {'field': 'loot_options', 'allowed_categories': ['loot']})
+        if not isinstance(loot_options, dict):
+            raise ApiError('INVALID_PARAMS', 'loot_options 必须是对象',
+                           {'field': 'loot_options', 'rule': 'type'})
+        unknown = [key for key in loot_options if key not in ('task',)]
+        if unknown:
+            raise ApiError('INVALID_PARAMS', f'loot_options 包含未知字段：{unknown[0]}',
+                           {'field': f'loot_options.{unknown[0]}', 'rule': 'additionalProperties'})
+        loot_task = loot_options.get('task')
+        if loot_task is not None:
+            if not isinstance(loot_task, str):
+                raise ApiError('INVALID_PARAMS', 'loot_options.task 必须是字符串',
+                               {'field': 'loot_options.task', 'rule': 'type'})
+            if loot_task and not _LOOT_TASK_PATTERN.match(loot_task):
+                raise ApiError('INVALID_PARAMS', '大世界任务标识应为小写字母开头，仅含小写字母、数字与下划线',
+                               {'field': 'loot_options.task', 'rule': 'pattern', 'value': loot_task})
+
+    if 'task' in arguments and arguments['task'] is not None:
+        if category != 'loot':
+            raise ApiError('INVALID_PARAMS', 'task 仅适用于 category=loot（请使用 loot_options.task）',
+                           {'field': 'loot_options.task', 'allowed_categories': ['loot']})
+        if arguments['task'] and not _LOOT_TASK_PATTERN.match(str(arguments['task'])):
             raise ApiError('INVALID_PARAMS', '大世界任务标识应为小写字母开头，仅含小写字母、数字与下划线',
                            {'field': 'task', 'rule': 'pattern', 'value': arguments['task']})
 
 
+#: 向后兼容别名；新代码请调用 validate_statistics_arguments / validate_flows_arguments。
+validate_arguments = validate_statistics_arguments
+
+
+def validate_flows_arguments(arguments: dict):
+    """校验 ``azurpilot_get_resource_flows`` 参数。
+
+    与 ``module.api.resource_service.resource_flows`` 口径对齐：
+    - 省略 ``start`` 与 ``days`` 时默认 ``days = 7``；
+    - 允许 ``end + days``；
+    - 仅在同时显式传入 ``days`` 与 ``start`` 时报错。
+    """
+    days = arguments.get('days')
+    days_provided = 'days' in arguments and days is not None
+    if days_provided and (not _is_int(days) or not (1 <= days <= 365)):
+        raise ApiError(
+            'INVALID_PARAMS',
+            'days 必须是 1 到 365 之间的整数',
+            {'field': 'days', 'rule': 'range', 'minimum': 1, 'maximum': 365},
+        )
+
+    start_raw = arguments.get('start')
+    start_provided = 'start' in arguments and start_raw is not None and start_raw != ''
+    if days_provided and start_provided:
+        raise ApiError(
+            'INVALID_PARAMS',
+            'days 与 start 不能同时传入；传入 start 时请省略 days，或仅传 end + days',
+            {'field': 'days/start', 'rule': 'mutually_exclusive'},
+        )
+
+    start_dt = None
+    if 'start' in arguments and start_raw is not None:
+        if not isinstance(start_raw, str) or not start_raw.strip():
+            raise ApiError('INVALID_PARAMS', 'start 必须是非空本地时间字符串',
+                           {'field': 'start', 'rule': 'format'})
+        try:
+            start_dt = datetime.fromisoformat(start_raw)
+        except ValueError as exc:
+            raise ApiError('INVALID_PARAMS', 'start 时间格式无效，应为本地 ISO 时间',
+                           {'field': 'start', 'rule': 'format'}) from exc
+        if start_dt.tzinfo is not None:
+            raise ApiError('INVALID_PARAMS', 'start 必须为不含时区偏移的本地时间',
+                           {'field': 'start', 'rule': 'local_datetime'})
+
+    end_raw = arguments.get('end')
+    end_dt = None
+    if 'end' in arguments and end_raw is not None:
+        if not isinstance(end_raw, str) or not end_raw.strip():
+            raise ApiError('INVALID_PARAMS', 'end 必须是非空本地时间字符串',
+                           {'field': 'end', 'rule': 'format'})
+        try:
+            end_dt = datetime.fromisoformat(end_raw)
+        except ValueError as exc:
+            raise ApiError('INVALID_PARAMS', 'end 时间格式无效，应为本地 ISO 时间',
+                           {'field': 'end', 'rule': 'format'}) from exc
+        if end_dt.tzinfo is not None:
+            raise ApiError('INVALID_PARAMS', 'end 必须为不含时区偏移的本地时间',
+                           {'field': 'end', 'rule': 'local_datetime'})
+
+    if start_dt is not None and end_dt is not None:
+        if start_dt >= end_dt:
+            raise ApiError('INVALID_PARAMS', 'start 必须早于 end',
+                           {'field': 'start/end', 'rule': 'order'})
+        if end_dt - start_dt > timedelta(days=366):
+            raise ApiError('INVALID_PARAMS', '时间区间不能超过 366 天',
+                           {'field': 'start/end', 'rule': 'max_span_days'})
+
+    if 'resource' in arguments and arguments['resource'] is not None:
+        resource = arguments['resource']
+        if not isinstance(resource, str) or (resource and not _RESOURCE_KEY_PATTERN.match(resource)):
+            raise ApiError('INVALID_PARAMS', 'resource 格式不合法',
+                           {'field': 'resource', 'rule': 'pattern'})
+
+    if 'task' in arguments and arguments['task'] is not None:
+        task = arguments['task']
+        if not isinstance(task, str) or len(task) > 80:
+            raise ApiError('INVALID_PARAMS', 'task 必须是长度不超过 80 的字符串',
+                           {'field': 'task', 'rule': 'type'})
+
+    offset = arguments.get('offset')
+    if offset is not None and (not _is_int(offset) or offset < 0):
+        raise ApiError('INVALID_PARAMS', 'offset 必须是非负整数',
+                       {'field': 'offset', 'rule': 'minimum', 'minimum': 0})
+
+    limit = arguments.get('limit')
+    if limit is not None and (not _is_int(limit) or not (1 <= limit <= 1000)):
+        raise ApiError('INVALID_PARAMS', 'limit 必须是 1 到 1000 之间的整数',
+                       {'field': 'limit', 'rule': 'range', 'minimum': 1, 'maximum': 1000})
+
+    through_id = arguments.get('through_id')
+    if through_id is not None and (not _is_int(through_id) or through_id < 0):
+        raise ApiError('INVALID_PARAMS', 'through_id 必须是非负整数',
+                       {'field': 'through_id', 'rule': 'minimum', 'minimum': 0})
+
+    include_zero = arguments.get('include_zero')
+    if include_zero is not None and not isinstance(include_zero, bool):
+        raise ApiError('INVALID_PARAMS', 'include_zero 必须是布尔值',
+                       {'field': 'include_zero', 'rule': 'type'})
+
+
 def normalize_window(arguments: dict, now: datetime) -> dict:
-    """回显本次统计使用的窗口；区间类分类用 start/end，报表分类用月份与周期。"""
+    """回显本次统计使用的窗口；报表分类用月份与周期。"""
     month = arguments.get('month')
+    days = arguments.get('days')
     return {
-        'month': month or (now.strftime('%Y-%m') if arguments['category'] != 'flows' else None),
-        'period': arguments.get('period', 'month'),
-        'days': arguments.get('days', 7),
-        'start': arguments.get('start') if arguments['category'] == 'flows' else None,
-        'end': arguments.get('end') if arguments['category'] == 'flows' else None,
+        'month': month or now.strftime('%Y-%m'),
+        'period': arguments.get('period') or 'month',
+        'days': 7 if days is None else int(days),
+        'start': None,
+        'end': None,
     }
 
 
@@ -239,16 +448,29 @@ def build_report(configs, runtime, arguments: dict) -> tuple:
     configs.path(instance)
     now = datetime.now()
     month = arguments.get('month')
-    period = arguments.get('period', 'month')
-    days = arguments.get('days', 7)
-    max_points = arguments.get('max_points', 500)
-    include_series = arguments.get('include_series', True)
+    period = arguments.get('period') or 'month'
+    days_arg = arguments.get('days')
+    days = 7 if days_arg is None else int(days_arg)
+    series_options = arguments.get('series_options') or {}
+    include_series = series_options.get('include')
+    if include_series is None:
+        include_series = arguments.get('include_series', True)
+    max_points = series_options.get('max_points')
+    if max_points is None:
+        max_points = arguments.get('max_points', 500)
+    research_options = arguments.get('research_options') or {}
+    research_series = research_options.get('series')
+    if research_series is None:
+        research_series = arguments.get('series', 0)
+    research_scope = research_options.get('scope') or arguments.get('scope') or 'series'
+    loot_options = arguments.get('loot_options') or {}
+    loot_task = loot_options.get('task') if 'task' in loot_options else arguments.get('task')
 
     try:
         raw = report(configs, instance, category, month, days, period,
-                     research_series=arguments.get('series', 0),
-                     research_scope=arguments.get('scope', 'series'),
-                     loot_task=arguments.get('task'),
+                     research_series=research_series,
+                     research_scope=research_scope,
+                     loot_task=loot_task,
                      include_series=include_series)
     except ApiError:
         raise
@@ -310,16 +532,14 @@ def build_overview(runtime, arguments: dict) -> tuple:
     """生成概览页资源卡片的结构化结果。"""
     instance = arguments['instance']
     overview = runtime.overview(instance)
+    translations = getattr(getattr(runtime, 'configs', None), 'translations', None)
     resources = []
     for item in overview.get('resources') or []:
         record = item.get('record')
         record = str(record) if record else None
         observed = bool(record) and record > '2020-01-01' and item.get('value') is not None
         key = str(item.get('name') or '')
-        label = str(item.get('label') or '')
-        if not label or label == 'name':
-            # 配置缺少对应语言的译名时 translate 会回退到路径末段，这里改用资源键。
-            label = key
+        label = resolve_resource_label(key, item.get('label') or '', translations)
         resources.append({
             'key': key,
             'label': label,
@@ -334,7 +554,7 @@ def build_overview(runtime, arguments: dict) -> tuple:
             'adjustment': None,
             'records': None,
             'observed_at': None,
-            'meaning': overview_meaning(str(item.get('name') or '')),
+            'meaning': overview_meaning(key),
         })
     state = 'ready' if any(item['observed'] for item in resources) else 'empty'
     hint = None if state == 'ready' else empty_hint('overview')
@@ -363,18 +583,37 @@ def build_overview(runtime, arguments: dict) -> tuple:
     return payload, summarize('overview', state, [], [], [], resources, hint)
 
 
+def _is_active_flow_resource(entry: dict) -> bool:
+    if entry.get('observed') or entry.get('value') is not None:
+        return True
+    return bool(
+        (entry.get('income') or 0) != 0
+        or (entry.get('expense') or 0) != 0
+        or (entry.get('adjustment') or 0) != 0
+        or (entry.get('records') or 0) > 0
+    )
+
+
 def build_flows(configs, arguments: dict) -> tuple:
-    """生成资源管理页的库存与区间收支。"""
+    """生成资源管理页的库存与区间收支（``azurpilot_get_resource_flows``）。"""
     from module.api.resource_service import resource_flows
 
+    validate_flows_arguments(arguments)
     instance = arguments['instance']
+    start_arg = arguments.get('start')
+    days_arg = arguments.get('days')
+    effective_days = 7 if (not start_arg and days_arg is None) else (int(days_arg) if days_arg is not None else 7)
+    resource_arg = arguments.get('resource') or None
+    include_zero = bool(arguments.get('include_zero', False))
+    translations = getattr(configs, 'translations', None)
+
     params = SimpleNamespace(
         instance=instance,
-        days=arguments.get('days', 7),
-        start=arguments.get('start'),
-        end=arguments.get('end'),
-        resource=arguments.get('resource'),
-        task=arguments.get('task'),
+        days=effective_days,
+        start=start_arg or None,
+        end=arguments.get('end') or None,
+        resource=resource_arg,
+        task=arguments.get('task') or None,
         offset=arguments.get('offset', 0),
         limit=arguments.get('limit', 100),
         through_id=arguments.get('through_id'),
@@ -394,9 +633,9 @@ def build_flows(configs, arguments: dict) -> tuple:
     except OSError as exc:
         raise ApiError('STATISTICS_UNAVAILABLE', f'读取资源流水库失败：{exc}') from exc
 
-    resources = [{
+    all_resources = [{
         'key': str(item.get('key') or ''),
-        'label': str(item.get('label') or item.get('key') or ''),
+        'label': resolve_resource_label(str(item.get('key') or ''), item.get('label') or '', translations),
         'value': item.get('current'),
         'limit': None,
         'total': None,
@@ -412,6 +651,24 @@ def build_flows(configs, arguments: dict) -> tuple:
                                          '库存、区间收入、支出与调整的汇总。'),
     } for item in raw.get('resources') or []]
 
+    total_tracked = len(all_resources)
+    active_count = sum(1 for item in all_resources if _is_active_flow_resource(item))
+    if resource_arg:
+        resources = [item for item in all_resources if item['key'] == resource_arg]
+        filtered_zero_count = 0
+    elif include_zero:
+        resources = all_resources
+        filtered_zero_count = 0
+    else:
+        resources = [item for item in all_resources if _is_active_flow_resource(item)]
+        filtered_zero_count = total_tracked - len(resources)
+
+    resource_summary = {
+        'total_tracked': total_tracked,
+        'active_count': active_count,
+        'filtered_zero_count': filtered_zero_count,
+    }
+
     def table(key, title, rows):
         header = table_header(key)
         return {
@@ -426,11 +683,6 @@ def build_flows(configs, arguments: dict) -> tuple:
         }
 
     tables = [
-        table('flows_resources', '资源库存与区间收支', [[
-            item['key'], item.get('group'), item.get('current'), item.get('income'),
-            item.get('expense'), item.get('adjustment'), item.get('count'),
-            item.get('observedAt'),
-        ] for item in raw.get('resources') or []]),
         table('flows_detail', '资源流向汇总', [[
             item.get('resource'), item.get('task'), item.get('operation'), item.get('evidence'),
             item.get('income'), item.get('expense'), item.get('count'),
@@ -450,24 +702,29 @@ def build_flows(configs, arguments: dict) -> tuple:
     state = 'empty' if is_empty('flows', [], [], tables, resources) else 'ready'
     hint = None if state == 'ready' else empty_hint('flows')
     now = datetime.now()
+    if days_arg is not None:
+        window_days = int(days_arg)
+    elif start_arg and raw.get('start') and raw.get('end'):
+        try:
+            window_days = max(0, (datetime.fromisoformat(raw['end']) - datetime.fromisoformat(raw['start'])).days)
+        except ValueError:
+            window_days = 0
+    else:
+        window_days = 7
+
     payload = {
         'status': 'success',
         'instance': instance,
-        'category': 'flows',
-        'category_label': category_label('flows'),
         'generated_at': now.astimezone().isoformat(timespec='seconds'),
         'window': {
-            'month': None,
-            'period': 'custom',
-            'days': int(arguments.get('days', 7)),
+            'days': window_days,
             'start': raw.get('start'),
             'end': raw.get('end'),
         },
         'state': state,
-        'metrics': [],
-        'series': [],
-        'tables': tables,
         'resources': resources,
+        'resource_summary': resource_summary,
+        'tables': tables,
         'notes': ['资源流向来自任务结算时写入的流水；手工调整单独计入 adjustment，不计入收入或支出。'],
         'hint': hint,
         'task_options': normalize_task_options(raw.get('tasks')),
@@ -478,7 +735,8 @@ def build_flows(configs, arguments: dict) -> tuple:
     if state == 'ready':
         income = sum(item.get('income') or 0 for item in resources)
         expense = sum(item.get('expense') or 0 for item in resources)
-        summary = (f"资源流向（flows）：{len(resources)} 项资源，"
+        filtered_note = f'（已过滤 {filtered_zero_count} 项零活动资源）' if filtered_zero_count else ''
+        summary = (f"资源流向：{len(resources)}/{total_tracked} 项资源{filtered_note}，"
                    f"{page['total']} 条流水；区间总收入 {income}、总支出 {expense}"
                    f"{'（仅显示当前页）' if page['has_more'] else ''}")
     else:
@@ -506,6 +764,7 @@ def catalog_payload(category: str = None) -> dict:
         items.append({
             'category': name,
             'label': info['label'],
+            'tool': info['tool'],
             'description': info['description'],
             'filters': [{'name': field, **FILTER_INFO[field]} for field in CATEGORY_FILTERS[name]],
             'metrics': metrics,
@@ -515,7 +774,7 @@ def catalog_payload(category: str = None) -> dict:
         })
     return {
         'status': 'success',
-        'catalog_version': 1,
+        'catalog_version': 2,
         'categories': items,
         'resource_fields': RESOURCE_FIELDS,
         'states': [{'state': key, 'meaning': value} for key, value in STATE_INFO.items()],
@@ -529,7 +788,8 @@ def catalog_payload(category: str = None) -> dict:
 
 
 def catalog_summary(payload: dict) -> str:
-    names = [f"{item['category']}({item['label']})" for item in payload['categories']]
+    names = [f"{item['category']}({item['label']}→{item['tool']})" for item in payload['categories']]
     return (f"统计目录 v{payload['catalog_version']}：{len(names)} 个分类——"
             + '、'.join(names)
-            + '。每类的指标键、时间线、表格列与筛选参数见结构化内容。')
+            + '。flows 请使用 azurpilot_get_resource_flows，其余分类使用 azurpilot_get_statistics；'
+            '指标键、时间线、表格列与筛选参数见结构化内容。')

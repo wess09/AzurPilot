@@ -45,6 +45,7 @@ class McpContractTest(unittest.IsolatedAsyncioTestCase):
     def test_default_registry_has_only_stable_azurpilot_names(self):
         tools = tool_definitions()
         names = [tool.name for tool in tools]
+        self.assertEqual(28, len(names))
         self.assertEqual(len(names), len(set(names)))
         self.assertTrue(all(name.startswith('azurpilot_') for name in names))
         self.assertNotIn('azurpilot_clear_scheduler_queue', names)
@@ -70,13 +71,53 @@ class McpContractTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(all(tool.name.startswith('azurpilot_')
                             for tool in tool_definitions() if tool.name in default))
 
+    async def test_legacy_transforms_route_to_new_contracts(self):
+        configs = Mock()
+        configs.names.return_value = ['demo']
+        configs.args = {'Main': {'Scheduler': {'Enable': {'type': 'checkbox', 'value': False}}}}
+        configs.translations = {'Task': {'Main': {'name': '主线'}}}
+        configs.read.return_value = (
+            {'Alas': {}, 'Main': {'Scheduler': {'Enable': False}, 'Option': {'Count': 1}}},
+            'a' * 64,
+        )
+        configs.patch.return_value = {
+            'revision': 'b' * 64,
+            'values': {'Main': {'Scheduler': {'Enable': False}, 'Option': {'Count': 4}}},
+        }
+        runtime = Mock()
+        runtime.logs.return_value = {'cursor': 1, 'reset': False, 'entries': [
+            {'id': 1, 'level': 'INFO', 'text': 'line 1'}]}
+        tools = Tools(configs, runtime, allow_legacy=True)
+        try:
+            listed = await tools.call('list_tasks', {})
+            self.assertFalse(listed.isError, listed.content[0].text)
+            self.assertEqual(['Main'], [item['task'] for item in listed.structuredContent['tasks']])
+
+            helped = await tools.call('get_task_help', {'task_name': 'Main'})
+            self.assertFalse(helped.isError, helped.content[0].text)
+            self.assertEqual('task', helped.structuredContent['kind'])
+
+            updated = await tools.call('update_config', {
+                'instance': 'demo', 'task': 'Main', 'group': 'Option', 'arg': 'Count', 'value': 4,
+            })
+            self.assertFalse(updated.isError, updated.content[0].text)
+            self.assertEqual(4, updated.structuredContent['changes'][0]['after'])
+            _, _, changes = configs.patch.call_args.args
+            self.assertEqual([('Main.Option.Count', 4)], [(c.path, c.value) for c in changes])
+
+            logs = await tools.call('get_recent_logs', {'instance': 'demo', 'lines': 10})
+            self.assertFalse(logs.isError, logs.content[0].text)
+            self.assertEqual(1, len(logs.structuredContent['entries']))
+        finally:
+            await tools.close()
+
     async def test_protocol_input_error_is_structured_and_correctable(self):
         tools = Tools()
         token = mcp.active_tools.set(tools)
         try:
             result = await mcp.call_tool('azurpilot_patch_config', {
                 'instance': 'demo', 'revision': '0' * 64,
-                'changes': [{'path': 'Main.Option.Count', 'value': 4}],
+                'changes': {'Main.Option.Count': 4},
                 'unknown': True,
             })
         finally:
@@ -85,12 +126,18 @@ class McpContractTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(result.isError)
         self.assertEqual('INVALID_PARAMS', result.structuredContent['error']['code'])
         self.assertEqual('additionalProperties', result.structuredContent['error']['details']['rule'])
+        self.assertEqual('unknown', result.structuredContent['error']['details']['field'])
         self.assertEqual('azurpilot_patch_config', result.structuredContent['next_step']['tool'])
 
     async def test_protocol_success_has_text_structured_content_and_valid_output(self):
+        configs = Mock()
+        configs.read.return_value = ({'Main': {'Scheduler': {'Enable': True, 'NextRun': '2026-01-01 00:00:00'}}}, '0' * 64)
         runtime = Mock()
-        runtime.instances.return_value = [{'name': 'demo', 'status': 'stopped', 'currentTask': None}]
-        tools = Tools(Mock(), runtime)
+        runtime.instances.return_value = [{
+            'name': 'demo', 'status': 'stopped', 'currentTask': None,
+            'serial': '127.0.0.1:5555', 'server': 'cn', 'region': 'cn',
+        }]
+        tools = Tools(configs, runtime)
         token = mcp.active_tools.set(tools)
         try:
             result = await mcp.call_tool('azurpilot_list_instances', {})
@@ -98,23 +145,28 @@ class McpContractTest(unittest.IsolatedAsyncioTestCase):
             mcp.active_tools.reset(token)
             await tools.close()
         self.assertFalse(result.isError)
-        self.assertIn('demo(stopped)', result.content[0].text)
+        self.assertIn('demo(stopped', result.content[0].text)
         self.assertEqual('demo', result.structuredContent['instances'][0]['name'])
+        self.assertEqual(1, result.structuredContent['counts']['stopped'])
         definition = next(tool for tool in tool_definitions() if tool.name == 'azurpilot_list_instances')
         jsonschema.validate(result.structuredContent, definition.outputSchema)
 
     async def test_error_envelope_is_valid_against_output_schema(self):
         """客户端会用同一份 outputSchema 校验 isError=true 的 structuredContent。"""
-        tools = Tools()
+        configs = Mock()
+        configs.args = {}
+        configs.translations = {}
+        configs.read.return_value = ({'Alas': {}}, '0' * 64)
+        tools = Tools(configs, Mock())
         token = mcp.active_tools.set(tools)
         try:
-            result = await mcp.call_tool('azurpilot_get_task_schema', {'task': '__missing__'})
+            result = await mcp.call_tool('azurpilot_get_config', {'instance': 'demo', 'task': '__missing__'})
         finally:
             mcp.active_tools.reset(token)
             await tools.close()
         self.assertTrue(result.isError)
         definition = next(tool for tool in tool_definitions()
-                          if tool.name == 'azurpilot_get_task_schema')
+                          if tool.name == 'azurpilot_get_config')
         jsonschema.validate(result.structuredContent, definition.outputSchema)
         self.assertEqual('NOT_FOUND', result.structuredContent['error']['code'])
         self.assertIn('下一步', result.content[0].text)

@@ -32,7 +32,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/Vision-OpenCV%20%7C%20RapidOCR%20%7C%20NCNN-5C3EE8.svg?style=flat-square&logo=opencv&logoColor=white" alt="Vision">
   <img src="https://img.shields.io/badge/Runtime-ONNX%20%7C%20WindowsML-0078D6.svg?style=flat-square" alt="ONNX / WindowsML">
-  <a href="modules/entry/mcp-server.md"><img src="https://img.shields.io/badge/MCP-25%20Tools%20(SSE)-00875a.svg?style=flat-square" alt="MCP: 25 Tools"></a>
+  <a href="modules/entry/mcp-server.md"><img src="https://img.shields.io/badge/MCP-28%20Tools%20(SSE)-00875a.svg?style=flat-square" alt="MCP: 28 Tools"></a>
   <img src="https://img.shields.io/badge/AI%20Diag-OpenAI%20SDK-412991.svg?style=flat-square" alt="AI Diagnostics">
   <img src="https://img.shields.io/badge/Tunnel-Cloudflare-F38020.svg?style=flat-square&logo=cloudflare&logoColor=white" alt="Cloudflare Tunnel">
   <a href="https://deepwiki.com/wess09/AzurPilot"><img src="https://deepwiki.com/badge.svg" alt="Ask DeepWiki"></a>
@@ -332,10 +332,10 @@
     <td width="50%" valign="top">
       <img src="https://img.shields.io/badge/モジュール-AI連携-00875a?style=flat-square" alt="Tag"><br>
       <h3>AI Agent 向け MCP SSE サーバー</h3>
-      <p>WebUI の <code>/mcp/sse</code>（ポート 25548）または <code>-m module.mcp.server_sse</code>（ポート 22268）で稼働し、検索・設定変更・統計取得・デバイス操作用の 25 個の <code>azurpilot_</code> ツールを提供します。</p>
+      <p>WebUI の <code>/mcp/sse</code>（ポート 25548）または <code>-m module.mcp.server_sse</code>（ポート 22268）で稼働し、設定検索・原子的変更・タスク実行・総合診断・デバイス操作用の 28 個の <code>azurpilot_</code> ツールを提供します。</p>
       <div>
         <img src="https://img.shields.io/badge/プロトコル-MCP%20SSE-00875a?style=flat-square" alt="MCP SSE">
-        <img src="https://img.shields.io/badge/ツール-25種類の構造化API-blue?style=flat-square" alt="25 Tools">
+        <img src="https://img.shields.io/badge/ツール-28種類の構造化API-blue?style=flat-square" alt="28 Tools">
         <img src="https://img.shields.io/badge/制御-lease_id%20排他制御-orange?style=flat-square" alt="Lease">
       </div>
     </td>
@@ -397,7 +397,7 @@ graph TD
     subgraph Clients ["操作エンドポイント"]
         WEB["React 19 WebUI<br/>(127.0.0.1:25548 · ログ / 統計 / 設定)"]
         TUI["Textual TUI<br/>(gui.py --tui · 端末運用)"]
-        MCP["MCP クライアント / AI Agent<br/>(/mcp/sse または 22268 · 25 ツール)"]
+        MCP["MCP クライアント / AI Agent<br/>(/mcp/sse または 22268 · 28 ツール)"]
         HOST["外部ホスト<br/>(AzurPilotLauncher / Android コンテナ)"]
     end
 
@@ -631,26 +631,28 @@ AzurPilot は Model Context Protocol（MCP）サーバーを標準搭載して�
 - `[IP_ADDRESS]` はサーバーまたは LAN IP に置き換え、ポートを変更している場合は合わせて修正してください。
 - `X-API-Key: <WebUI パスワード>` ヘッダーも利用可能です。ヘッダー指定ができないクライアントではクエリ文字列 `?key=<WebUI パスワード>` も使えますが、URL 自体が認証情報になるため取り扱いにはご注意ください。
 
-### MCP ツール一覧（全 25 個の `azurpilot_` ツール）
+### MCP ツール一覧（全 28 個の `azurpilot_` ツール）
 
 | カテゴリ | ツール名 | 機能 |
 | --- | --- | --- |
-| インスタンス管理 | `azurpilot_list_instances` | インスタンス、プロセス状態、実行中タスクの一覧取得 |
-| | `azurpilot_get_context` | 状態・現在タスク・スケジュール/資源概要・直近エラー・端末機能を一括取得 |
-| | `azurpilot_start_instance` / `azurpilot_stop_instance` | インスタンスの起動 / 停止 |
-| タスク検索 | `azurpilot_search_tasks` | タスク ID・表示名・引数テキストや別名での検索 |
-| | `azurpilot_get_task_schema` | パラメータ定義、既定値、選択肢、書き込み可否を取得 |
-| 設定とスケジュール | `azurpilot_get_config` | タスクまたはパス単位で設定を取得し revision を返却 |
-| | `azurpilot_patch_config` | revision 検証付きの一括原子的更新（`dry_run` 対応） |
-| | `azurpilot_set_task_schedule` | 有効フラグと次回実行時刻を設定（予約済み ≠ 完了） |
-| ログと観測 | `azurpilot_get_logs` | カーソル・レベル・キーワードによるログ取得 |
-| 統計データ | `azurpilot_get_statistics` | 資源・大世界・委託・艦船経験値・ドロップ・研究・倉庫・資源フローを取得 |
-| | `azurpilot_get_statistics_schema` | 統計フィールドのカテゴリ・指標キー・単位・説明一覧 |
-| | `azurpilot_observe_device` | スクリーンショットと解像度・向き・取得時刻の取得 |
+| インスタンス管理 | `azurpilot_list_instances` | インスタンス、プロセス状態、現在タスク、シリアル/サーバー、タスク数の一覧取得 |
+| | `azurpilot_get_context` | 状態・現在タスク・全有効スケジュール・エミュレータ・資源情報・直近エラー・端末機能を一括取得 |
+| | `azurpilot_start_instance` / `azurpilot_stop_instance` / `azurpilot_restart_instance` | インスタンスの起動 / 停止 / 安全な再起動（ゲームやエミュレータを終了しない） |
+| 設定検索 | `azurpilot_search_config` | 自然言語・中国語/英語キーワード・口語別名でタスクと `Task.Group.Arg` パスを検索 |
+| | `azurpilot_get_config` | 現在値・表示名・型・選択肢（動的イベント含む）・書き込み可否・`revision` を統合取得 |
+| 設定とスケジュール | `azurpilot_patch_config` | dict 形式の `changes` と任意の `revision` による原子的更新（`dry_run` 対応） |
+| | `azurpilot_set_task_schedule` | スケジュール可能タスクの有効フラグと次回実行時刻を設定（予約済み ≠ 完了） |
+| | `azurpilot_run_task` | 指定タスクを即時実行（スケジュール即時化または単独ツール起動） |
+| ログと診断 | `azurpilot_get_logs` | 既定 `mode='tail'` で最新ログを取得し、`cursor` 続読やディスクログフォールバックに対応 |
+| | `azurpilot_diagnose` | 総合ヘルス診断（状態・遅延タスク・主要設定・エラー・末尾ログ）、任意でリース不要の端末診断を実行 |
+| 統計データ | `azurpilot_get_statistics` | 概要と 8 種のレポート統計を取得（`series_options` / `research_options` / `loot_options` 対応） |
+| | `azurpilot_get_resource_flows` | 資源在庫と期間内収支フロー明細を取得（既定で活動ゼロの項目を除外） |
+| | `azurpilot_get_statistics_schema` | 統計フィールドのカテゴリ・指標キー・単位・説明・フィルタ一覧 |
+| デバイス観測 | `azurpilot_observe_device` | `source='live'` のリアルタイム撮影（`frame_id` 付き）または `'preview'` のキャッシュフレーム取得 |
+| | `azurpilot_adb_shell` | リース不要・インスタンス停止不要の読み取り専用 ADB 診断（`dumpsys` / `wm` / `pm` / `getprop` / `ps` / `pidof` / `df` / `uname`） |
 | デバイス制御 | `azurpilot_acquire_device_control` / `azurpilot_release_device_control` | スケジューラ停止後に `lease_id` を取得 / 解放（既定 30 分） |
-| | `azurpilot_click` / `azurpilot_swipe` / `azurpilot_long_press` | 座標タップ・スワイプ・長押し（`lease_id` 必須） |
-| | `azurpilot_input_text` / `azurpilot_press_key` | テキスト入力とキーイベント送信（`lease_id` 必須） |
-| | `azurpilot_adb_shell` | ホワイトリスト内の読み取り専用 ADB 診断（`wm size`、`dumpsys battery` 等） |
+| | `azurpilot_click` / `azurpilot_swipe` / `azurpilot_long_press` | 座標タップ・スワイプ・長押し（`lease_id` 必須、`verify=true` 時は `ImageContent` スクリーンショットと新 `frame_id` を返却） |
+| | `azurpilot_input_text` / `azurpilot_press_key` | テキスト入力とキーイベント送信（`lease_id` 必須、`verify=true` 時は検証画像を返却） |
 | 操作確認 | `azurpilot_get_operation` | `operation_id` による書き込み処理の最終状態確認 |
 | メンテナンス | `azurpilot_restart_emulator` | バインドされたエミュレータを再起動 |
 | | `azurpilot_restart_adb` | グローバル ADB サービスを再起動 |

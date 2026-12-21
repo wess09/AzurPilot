@@ -99,6 +99,22 @@ class DeviceExecutionTest(unittest.TestCase):
             self.assertEqual({'text': 'click:demo', 'params': params},
                              run_device('click', 'demo', params))
 
+    def test_diagnose_probe_timeout_registered_and_degrades_on_offline_device(self):
+        from module.mcp import device_worker
+
+        self.assertEqual(45, DEVICE_TIMEOUTS['diagnose_probe'])
+        with patch('module.mcp.device_worker.execute', fake_device_result):
+            self.assertEqual({'text': 'diagnose_probe:demo', 'params': {}},
+                             run_device('diagnose_probe', 'demo'))
+
+        offline_device = Mock(config=Mock(Emulator_ScreenshotMethod='nemu_ipc'))
+        offline_device.adb_shell.side_effect = RuntimeError('device offline')
+        with patch('module.mcp.device_worker._list_adb_devices', return_value=([], None)):
+            probe = device_worker.diagnose_probe(offline_device, 'demo')
+        self.assertFalse(probe['ok'])
+        self.assertFalse(probe['reachable'])
+        self.assertEqual('ADB_SHELL_FAILED', probe['error']['code'])
+
     def test_real_spawn_timeout_reaps_child(self):
         started = time.monotonic()
         with patch('module.mcp.device_worker.execute', fake_device_hang), \

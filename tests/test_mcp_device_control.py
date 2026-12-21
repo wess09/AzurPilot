@@ -32,6 +32,7 @@ def fixture(directory):
 def control_result(**overrides):
     result = {
         'frame_id': 'a' * 32, 'width': 1280, 'height': 720,
+        'orientation': 'landscape', 'mime_type': 'image/jpeg', 'image': 'YWJj',
         'frame_changed': True, 'frame_difference': 12.5,
         'observation_verified': True,
         'detail': {'target': [320, 180], 'control_method': 'nemu_ipc'},
@@ -140,16 +141,51 @@ class DeviceControlTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn('点击已发送', summary)
         self.assertIn('画面已变化', summary)
         self.assertIn('任务是否完成未知', summary)
+        self.assertEqual(2, len(result.content))
+        self.assertEqual('image', result.content[1].type)
+        self.assertEqual('image/jpeg', result.content[1].mimeType)
+        self.assertEqual('YWJj', result.content[1].data)
+        self.assertNotIn('image', data)
+        self.assertEqual((1280, 720, 'landscape', 'image/jpeg'),
+                         (data['width'], data['height'], data['orientation'], data['mime_type']))
 
     async def test_unverified_click_reports_null_frame_change(self):
         lease = await self.acquire()
         with patch('module.mcp.tools.run_device',
                    return_value=control_result(frame_changed=None, frame_difference=None,
+                                               orientation=None, mime_type=None, image='',
                                                observation_verified=False)):
-            data = await self.data('azurpilot_click', instance='demo',
-                                   lease_id=lease['lease_id'], x=1, y=1, verify=False)
+            result = await self.invoke('azurpilot_click', instance='demo',
+                                       lease_id=lease['lease_id'], x=1, y=1, verify=False)
+        self.assertFalse(result.isError, result.content[0].text)
+        jsonschema.validate(result.structuredContent, TOOL_BY_NAME['azurpilot_click'].output)
+        data = result.structuredContent
         self.assertIsNone(data['frame_changed'])
         self.assertFalse(data['observation_verified'])
+        self.assertEqual(1, len(result.content))
+        self.assertIsNone(data['mime_type'])
+
+    async def test_control_ops_attach_image_on_verify_true(self):
+        lease = await self.acquire()
+        cases = [
+            ('azurpilot_swipe', {'x1': 100, 'y1': 200, 'x2': 400, 'y2': 200},
+             {'from': [100, 200], 'to': [400, 200], 'duration_ms': 300, 'control_method': 'nemu_ipc'}),
+            ('azurpilot_long_press', {'x': 120, 'y': 240, 'duration_ms': 1200},
+             {'target': [120, 240], 'duration_ms': 1200, 'control_method': 'nemu_ipc'}),
+            ('azurpilot_input_text', {'text': 'Azur-01'},
+             {'text_length': 7, 'confirm_key_sent': False}),
+            ('azurpilot_press_key', {'key': 'BACK'},
+             {'key': 'BACK', 'keycode': 4}),
+        ]
+        for tool_name, extra_args, detail in cases:
+            with self.subTest(tool=tool_name), patch('module.mcp.tools.run_device',
+                                                     return_value=control_result(detail=detail)):
+                res = await self.invoke(tool_name, instance='demo', lease_id=lease['lease_id'], **extra_args)
+                self.assertFalse(res.isError, res.content[0].text)
+                jsonschema.validate(res.structuredContent, TOOL_BY_NAME[tool_name].output)
+                self.assertEqual(2, len(res.content))
+                self.assertEqual('image', res.content[1].type)
+                self.assertNotIn('image', res.structuredContent)
 
     async def test_stale_observation_and_device_rejections_are_actionable(self):
         lease = await self.acquire()
@@ -182,18 +218,78 @@ class DeviceControlTest(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(error['error']['outcome_certain'])
         self.assertEqual('azurpilot_observe_device', error['next_step']['tool'])
 
-    async def test_adb_shell_returns_output_without_frame(self):
-        lease = await self.acquire()
-        raw = {'frame_id': None, 'width': None, 'height': None, 'frame_changed': None,
-               'frame_difference': None, 'observation_verified': False,
-               'detail': {'argv': ['wm', 'size']}, 'output': 'Physical size: 1280x720',
-               'truncated': False}
-        with patch('module.mcp.tools.run_device', return_value=raw):
-            data = await self.data('azurpilot_adb_shell', instance='demo',
-                                   lease_id=lease['lease_id'], argv=['wm', 'size'])
+    async def test_adb_shell_works_without_lease_and_even_while_running(self):
+        raw = {'instance': 'demo', 'argv': ['wm', 'size'],
+               'output': 'Physical size: 1280x720', 'truncated': False}
+        with patch.object(self.runtime, 'overview', return_value={'status': 'running'}), \
+                patch('module.mcp.tools.run_device', return_value=raw):
+            data = await self.data('azurpilot_adb_shell', instance='demo', argv=['wm', 'size'])
+        self.assertEqual(['wm', 'size'], data['argv'])
         self.assertEqual('Physical size: 1280x720', data['output'])
-        self.assertIsNone(data['frame_id'])
         self.assertFalse(data['truncated'])
+        self.assertNotIn('frame_id', data)
+
+        rejected = await self.error('azurpilot_adb_shell', instance='demo',
+                                    lease_id='f' * 32, argv=['wm', 'size'])
+        self.assertEqual('INVALID_PARAMS', rejected['error']['code'])
+        self.assertEqual('additionalProperties', rejected['error']['details']['rule'])
+
+        with patch('module.mcp.tools.run_device') as device:
+            for bad_argv in (['wm', 'size', '1080x1920'], ['dumpsys', 'activity', 'kill-all']):
+                with self.subTest(argv=bad_argv):
+                    denied = await self.error('azurpilot_adb_shell', instance='demo', argv=bad_argv)
+                    self.assertEqual('ADB_SHELL_DENIED', denied['error']['code'])
+            device.assert_not_called()
+
+    async def test_observe_device_supports_live_and_preview_sources(self):
+        live_raw = {'image': 'YWJj', 'frame_id': 'f' * 32, 'width': 1280, 'height': 720,
+                    'orientation': 'landscape', 'captured_at': '2026-11-06T10:00:00+00:00',
+                    'cached': False, 'backend': 'nemu_ipc'}
+        with patch('module.mcp.tools.run_device', return_value=live_raw) as device:
+            live = await self.invoke('azurpilot_observe_device', instance='demo', source='live')
+        self.assertFalse(live.isError, live.content[0].text)
+        jsonschema.validate(live.structuredContent, TOOL_BY_NAME['azurpilot_observe_device'].output)
+        self.assertEqual('live', live.structuredContent['source'])
+        self.assertEqual('f' * 32, live.structuredContent['frame_id'])
+        self.assertEqual('image', live.content[1].type)
+        device.assert_called_once()
+
+        # Minimal valid JPEG SOF0 header for 1280x720 (0x02D0 x 0x0500)
+        import base64
+        jpeg_bytes = (
+            b'\xff\xd8\xff\xc0\x00\x11\x08\x02\xd0\x05\x00\x03\x01\x11\x00\x02\x11\x00\x03\x11\x00\xff\xd9'
+        )
+        preview_b64 = base64.b64encode(jpeg_bytes).decode('ascii')
+        with patch.object(self.runtime, 'capture',
+                          return_value={'image': f'data:image/jpeg;base64,{preview_b64}',
+                                        'capturedAt': '2026-11-06T10:05:00+00:00'}), \
+                patch('module.mcp.tools.run_device') as device:
+            preview = await self.invoke('azurpilot_observe_device', instance='demo', source='preview')
+        device.assert_not_called()
+        self.assertFalse(preview.isError, preview.content[0].text)
+        jsonschema.validate(preview.structuredContent, TOOL_BY_NAME['azurpilot_observe_device'].output)
+        self.assertEqual('preview', preview.structuredContent['source'])
+        self.assertIsNone(preview.structuredContent['frame_id'])
+        self.assertTrue(preview.structuredContent['cached'])
+        self.assertEqual((1280, 720, 'landscape'),
+                         (preview.structuredContent['width'], preview.structuredContent['height'],
+                          preview.structuredContent['orientation']))
+        self.assertEqual('image', preview.content[1].type)
+
+        png_b64 = base64.b64encode(b'\x89PNG\r\n\x1a\n').decode('ascii')
+        with patch.object(self.runtime, 'capture',
+                          return_value={'image': f'data:image/png;base64,{png_b64}',
+                                        'capturedAt': '2026-11-06T10:06:00+00:00'}):
+            png_preview = await self.invoke('azurpilot_observe_device', instance='demo', source='preview')
+        self.assertFalse(png_preview.isError, png_preview.content[0].text)
+        jsonschema.validate(png_preview.structuredContent, TOOL_BY_NAME['azurpilot_observe_device'].output)
+        self.assertEqual('image/png', png_preview.structuredContent['mime_type'])
+        self.assertEqual('image/png', png_preview.content[1].mimeType)
+
+        with patch.object(self.runtime, 'capture', return_value={'image': None}):
+            missing = await self.error('azurpilot_observe_device', instance='demo', source='preview')
+        self.assertEqual('NO_PREVIEW_FRAME', missing['error']['code'])
+        self.assertEqual('azurpilot_observe_device', missing['next_step']['tool'])
 
     async def test_context_reports_control_capability_and_active_lease(self):
         before = await self.data('azurpilot_get_context', instance='demo')
@@ -238,12 +334,32 @@ class DeviceContractTest(unittest.TestCase):
             device_contract.escape_text('a;rm -rf /')
 
     def test_shell_whitelist_rejects_mutating_and_piped_commands(self):
-        for argv in (['wm', 'size'], ['getprop'], ['dumpsys', 'battery'],
-                     ['dumpsys', 'window'], ['pm', 'list', 'packages']):
+        allowed = (
+            ['wm', 'size'], ['wm', 'density'],
+            ['getprop'], ['getprop', 'ro.product.model'],
+            ['dumpsys', 'battery'], ['dumpsys', 'window'], ['dumpsys', 'window', 'windows'],
+            ['dumpsys', 'activity', 'activities'], ['dumpsys', 'meminfo'],
+            ['pm', 'list', 'packages'], ['pm', 'list', 'packages', '-3'],
+            ['pm', 'path', 'com.bilibili.azurlane'],
+            ['ps'], ['ps', '-A'], ['ps', '-ef'],
+            ['pidof', 'com.bilibili.azurlane'],
+            ['df'], ['df', '-h'],
+            ['uname'], ['uname', '-a'],
+        )
+        for argv in allowed:
             with self.subTest(allowed=argv):
                 self.assertEqual(argv, device_contract.validate_shell(argv))
-        for argv in (['am', 'start'], ['dumpsys', 'connect'], ['pm', 'install'],
-                     ['wm', 'size;rm'], ['input', 'tap', '1', '1']):
+        denied = (
+            ['am', 'start'], ['dumpsys'], ['dumpsys', 'connect'],
+            ['dumpsys', 'battery', 'unplug'], ['dumpsys', 'window', 'kill'],
+            ['dumpsys', 'activity', 'force-stop'],
+            ['pm', 'install'], ['pm', 'list'], ['pm', 'list', 'packages', '-x'],
+            ['wm', 'size', '1280x720'], ['getprop', '-a'],
+            ['wm', 'size;rm'], ['input', 'tap', '1', '1'],
+            ['ps', '-Z'], ['pidof'], ['pidof', '-s'],
+            ['df', '-i'], ['uname', '-p'],
+        )
+        for argv in denied:
             with self.subTest(denied=argv):
                 with self.assertRaises(device_contract.DeviceOperationError) as caught:
                     device_contract.validate_shell(argv)
@@ -283,7 +399,7 @@ class DeviceContractTest(unittest.TestCase):
 class DeviceToolDirectoryTest(unittest.TestCase):
     def test_control_tools_require_lease_in_schema(self):
         for name in ('azurpilot_click', 'azurpilot_swipe', 'azurpilot_long_press',
-                     'azurpilot_input_text', 'azurpilot_press_key', 'azurpilot_adb_shell'):
+                     'azurpilot_input_text', 'azurpilot_press_key'):
             with self.subTest(tool=name):
                 spec = TOOL_BY_NAME[name]
                 self.assertIn('lease_id', spec.input['required'])
@@ -291,7 +407,14 @@ class DeviceToolDirectoryTest(unittest.TestCase):
                 self.assertIn('command_dispatched', spec.output['properties'])
                 self.assertIn('frame_changed', spec.output['properties'])
 
+    def test_adb_shell_is_readonly_and_does_not_require_lease(self):
+        spec = TOOL_BY_NAME['azurpilot_adb_shell']
+        self.assertTrue(spec.readonly)
+        self.assertNotIn('lease_id', spec.input['properties'])
+        self.assertNotIn('lease_id', spec.input['required'])
+
     def test_observe_device_is_the_only_frame_source(self):
         spec = TOOL_BY_NAME['azurpilot_observe_device']
         self.assertIn('frame_id', spec.output['properties'])
+        self.assertIn('source', spec.input['properties'])
         self.assertNotIn('lease_id', spec.input['required'])

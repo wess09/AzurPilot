@@ -73,6 +73,7 @@ class McpStatisticsTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_catalog_covers_every_webui_category_and_explains_fields(self):
         catalog = await self.data('azurpilot_get_statistics_schema')
+        self.assertEqual(2, catalog['catalog_version'])
         categories = {item['category']: item for item in catalog['categories']}
         self.assertEqual({'overview', 'resources', 'action', 'opsi', 'commission',
                           'ships', 'loot', 'research', 'storage', 'flows'}, set(categories))
@@ -80,6 +81,9 @@ class McpStatisticsTest(unittest.IsolatedAsyncioTestCase):
             with self.subTest(category=item['category']):
                 self.assertTrue(item['label'])
                 self.assertTrue(item['description'])
+                expected_tool = ('azurpilot_get_resource_flows' if item['category'] == 'flows'
+                                 else 'azurpilot_get_statistics')
+                self.assertEqual(expected_tool, item['tool'])
                 for metric in item['metrics']:
                     self.assertTrue(metric['meaning'])
                 for series in item['series']:
@@ -96,10 +100,11 @@ class McpStatisticsTest(unittest.IsolatedAsyncioTestCase):
                          [column['key'] for column in meow['columns']])
         filtered = await self.data('azurpilot_get_statistics_schema', category='research')
         self.assertEqual(['research'], [item['category'] for item in filtered['categories']])
-        self.assertIn('series', {item['name'] for item in filtered['categories'][0]['filters']})
+        self.assertIn('research_options', {item['name'] for item in filtered['categories'][0]['filters']})
 
     async def test_tools_are_registered_read_only(self):
-        for name in ('azurpilot_get_statistics', 'azurpilot_get_statistics_schema'):
+        for name in ('azurpilot_get_statistics', 'azurpilot_get_resource_flows',
+                     'azurpilot_get_statistics_schema'):
             with self.subTest(tool=name):
                 spec = TOOL_BY_NAME[name]
                 self.assertTrue(spec.readonly)
@@ -132,7 +137,7 @@ class McpStatisticsTest(unittest.IsolatedAsyncioTestCase):
                     observed_at=datetime(2026, 11, day, 12, 0, 0)))
         payload = await self.data('azurpilot_get_statistics', instance='demo',
                                   category='resources', month='2026-11',
-                                  period='month', max_points=10)
+                                  period='month', series_options={'max_points': 10})
         oil = next(item for item in payload['series'] if item['key'] == 'oil')
         self.assertEqual(30, oil['point_count'])
         self.assertLessEqual(len(oil['points']), 10)
@@ -145,7 +150,7 @@ class McpStatisticsTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(oil['meaning'])
         full = await self.data('azurpilot_get_statistics', instance='demo',
                                category='resources', month='2026-11',
-                               period='month', max_points=0)
+                               period='month', series_options={'max_points': 0})
         full_oil = next(item for item in full['series'] if item['key'] == 'oil')
         self.assertEqual(30, len(full_oil['points']))
         self.assertFalse(full_oil['truncated'])
@@ -177,6 +182,7 @@ class McpStatisticsTest(unittest.IsolatedAsyncioTestCase):
     async def test_overview_matches_dashboard_resource_cards(self):
         payload = await self.data('azurpilot_get_statistics', instance='demo', category='overview')
         oil = next(item for item in payload['resources'] if item['key'] == 'Oil')
+        self.assertEqual('石油', oil['label'])
         self.assertEqual(123, oil['value'])
         self.assertEqual(500, oil['limit'])
         self.assertTrue(oil['observed'])
@@ -199,9 +205,23 @@ class McpStatisticsTest(unittest.IsolatedAsyncioTestCase):
             resource_flow.observe(config, 'Oil', 500, observed_at=now)
         start = (now - timedelta(days=1)).isoformat(sep=' ')
         end = (now + timedelta(minutes=5)).isoformat(sep=' ')
-        payload = await self.data('azurpilot_get_statistics', instance='demo', category='flows',
+
+        # 默认 include_zero=False 过滤零活动资源，且不返回重复的 flows_resources 表
+        filtered = await self.data('azurpilot_get_resource_flows', instance='demo',
+                                   start=start, end=end)
+        self.assertEqual(['Oil'], [item['key'] for item in filtered['resources']])
+        self.assertGreater(filtered['resource_summary']['filtered_zero_count'], 0)
+        self.assertEqual(['flows_detail', 'flows_entries'], [t['key'] for t in filtered['tables']])
+
+        full = await self.data('azurpilot_get_resource_flows', instance='demo',
+                               start=start, end=end, include_zero=True)
+        self.assertEqual(0, full['resource_summary']['filtered_zero_count'])
+        self.assertEqual(full['resource_summary']['total_tracked'], len(full['resources']))
+
+        payload = await self.data('azurpilot_get_resource_flows', instance='demo',
                                   start=start, end=end, resource='Oil', limit=1)
         oil = next(item for item in payload['resources'] if item['key'] == 'Oil')
+        self.assertEqual('石油', oil['label'])
         self.assertEqual(500, oil['value'])
         self.assertEqual(50, oil['income'])
         self.assertEqual(20, oil['expense'])
@@ -213,15 +233,25 @@ class McpStatisticsTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(1, len(entries['rows']))
         self.assertEqual(len(entries['columns']), len(entries['column_keys']))
 
+        # 允许 end + days，禁止 days + start
+        with_end_days = await self.data('azurpilot_get_resource_flows', instance='demo',
+                                        end=end, days=3)
+        self.assertEqual(3, with_end_days['window']['days'])
+        conflict = await self.error('azurpilot_get_resource_flows', instance='demo',
+                                    start=start, days=3)
+        self.assertEqual('INVALID_PARAMS', conflict['error']['code'])
+        self.assertEqual('days/start', conflict['error']['details']['field'])
+
     async def test_empty_flows_explain_how_data_is_recorded(self):
         data = json.loads((self.root / 'config/demo.json').read_text(encoding='utf-8'))
         data['Dashboard'] = {}
         (self.root / 'config/demo.json').write_text(json.dumps(data), encoding='utf-8')
-        payload = await self.data('azurpilot_get_statistics', instance='demo', category='flows',
-                                  days=7)
+        payload = await self.data('azurpilot_get_resource_flows', instance='demo', days=7)
         self.assertEqual('empty', payload['state'])
+        self.assertEqual([], payload['resources'])
+        self.assertGreater(payload['resource_summary']['filtered_zero_count'], 0)
         self.assertIn('资源流水', payload['hint'])
-        self.assertEqual(3, len(payload['tables']))
+        self.assertEqual(['flows_detail', 'flows_entries'], [t['key'] for t in payload['tables']])
 
     async def test_loading_state_when_storage_scan_is_running(self):
         with patch('module.mcp.statistics.running_task', return_value='StorageStatistics'):
@@ -264,16 +294,34 @@ class McpStatisticsTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual('INVALID_PARAMS', invalid_month['error']['code'])
         self.assertEqual('month', invalid_month['error']['details']['field'])
 
+        rejected_flows = await self.error('azurpilot_get_statistics', instance='demo',
+                                          category='flows')
+        self.assertEqual('INVALID_PARAMS', rejected_flows['error']['code'])
+        self.assertEqual('category', rejected_flows['error']['details']['field'])
+
         wrong_filter = await self.error('azurpilot_get_statistics', instance='demo',
-                                        category='opsi', resource='Oil')
+                                        category='opsi', research_options={'series': 5})
         self.assertEqual('INVALID_PARAMS', wrong_filter['error']['code'])
-        self.assertEqual('resource', wrong_filter['error']['details']['field'])
+        self.assertEqual('research_options', wrong_filter['error']['details']['field'])
         self.assertEqual('azurpilot_get_statistics', wrong_filter['next_step']['tool'])
 
+        wrong_loot = await self.error('azurpilot_get_statistics', instance='demo',
+                                      category='commission', loot_options={'task': 'opsi_abyssal'})
+        self.assertEqual('INVALID_PARAMS', wrong_loot['error']['code'])
+        self.assertEqual('loot_options', wrong_loot['error']['details']['field'])
+
         wrong_task = await self.error('azurpilot_get_statistics', instance='demo',
-                                      category='loot', task='OpsiAbyssal')
+                                      category='loot', loot_options={'task': 'OpsiAbyssal'})
         self.assertEqual('INVALID_PARAMS', wrong_task['error']['code'])
-        self.assertEqual('task', wrong_task['error']['details']['field'])
+        self.assertEqual('loot_options.task', wrong_task['error']['details']['field'])
+
+        for non_series_category in ('overview', 'opsi'):
+            with self.subTest(category=non_series_category):
+                wrong_series = await self.error('azurpilot_get_statistics', instance='demo',
+                                                category=non_series_category,
+                                                series_options={'include': False})
+                self.assertEqual('INVALID_PARAMS', wrong_series['error']['code'])
+                self.assertEqual('series_options', wrong_series['error']['details']['field'])
 
         unknown = await self.error('azurpilot_get_statistics', instance='missing', category='opsi')
         self.assertEqual('NOT_FOUND', unknown['error']['code'])
@@ -281,7 +329,8 @@ class McpStatisticsTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_include_series_false_returns_metrics_without_timeline(self):
         payload = await self.data('azurpilot_get_statistics', instance='demo',
-                                  category='resources', month='2026-11', include_series=False)
+                                  category='resources', month='2026-11',
+                                  series_options={'include': False})
         self.assertEqual([], payload['series'])
         self.assertFalse(payload['truncated'])
 

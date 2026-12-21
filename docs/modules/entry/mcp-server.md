@@ -1,6 +1,6 @@
 # MCP SSE 服务器（module/mcp/server_sse.py）
 
-> 把实例查询、配置修改、调度控制、设备操作与统计读取共 25 个 `azurpilot_` 工具通过 MCP 协议（SSE 传输）暴露给外部 AI 助手，支持独立进程与挂载进 WebUI 两种运行方式；旧工具名只保留在显式兼容入口。
+> 把实例查询、配置发现与修改、任务执行与调度、健康诊断、设备操作与统计读取共 28 个常驻 `azurpilot_` 工具通过 MCP 协议（SSE 传输）暴露给外部 AI 助手，支持独立进程与挂载进 WebUI 两种运行方式；旧工具名只保留在显式兼容入口。
 
 ## 1. 模块概述
 
@@ -43,10 +43,12 @@ AzurPilot 的常规操作界面是 WebUI，但用户越来越倾向于让 AI 助
 module/mcp/
 ├── server_sse.py              # ASGI 应用、SSE 传输、工具目录入口、独立模式入口
 ├── __init__.py                # 仅声明边界：MCP 协议适配，不拥有 WebUI 业务服务
-├── registry.py                # 单一工具注册表：新名称、Schema、注解、旧名称映射
+├── registry.py                # 单一工具注册表：28 个常驻工具、Schema、注解、旧名称映射
 ├── tools.py                   # Tools：统一校验、分发、操作去重与结构化结果
+├── statistics.py              # WebUI 统计报表与资源流向的 MCP 适配器
 ├── execution.py               # BoundedCalls 有限并发；设备子进程运行与超时回收
-├── device_worker.py           # 设备子进程入口：截图 / 重启模拟器 / 重启 ADB
+├── device_contract.py         # 纯标准库设备契约：坐标、文本、按键、只读 shell 白名单与帧缓存
+├── device_worker.py           # 设备子进程入口：截图 / 输入 / 只读诊断 / 重启模拟器 / 重启 ADB
 └── lifecycle.py               # 独立模式 lifespan：State 初始化与退出清理
 module/runtime/mcp_auth.py     # 鉴权：凭据提取、常数时间比对、会话登记、日志脱敏
 ```
@@ -54,10 +56,12 @@ module/runtime/mcp_auth.py     # 鉴权：凭据提取、常数时间比对、�
 | 文件 | 作用 |
 | --- | --- |
 | `module/mcp/server_sse.py` | MCP ASGI 应用与传输层；`configure_auth` 注入密码；`__main__` 为独立入口 |
-| `module/mcp/registry.py` | 25 个新工具 + 18 个旧名称的集中注册；默认端点只取新名称 |
+| `module/mcp/registry.py` | 28 个常驻新工具 + 18 个旧名称的集中注册；默认端点只取新名称 |
 | `module/mcp/tools.py` | `Tools` 类：输入校验、旧名称适配、操作台账、错误信封与分发 |
+| `module/mcp/statistics.py` | 统计报表（`azurpilot_get_statistics`）与资源流向（`azurpilot_get_resource_flows`）适配器 |
 | `module/mcp/execution.py` | `BoundedCalls` 并发槽；`run_device` spawn 子进程并按超时回收进程树 |
-| `module/mcp/device_worker.py` | 子进程侧执行体：截图、重启模拟器、重启 ADB |
+| `module/mcp/device_contract.py` | 纯标准库设备控制与只读 ADB 白名单校验、观测帧指纹对比 |
+| `module/mcp/device_worker.py` | 子进程侧执行体：截图、输入控制、只读诊断探针、重启模拟器、重启 ADB |
 | `module/mcp/lifecycle.py` | 独立模式的 `lifespan`：仅在自己创建共享状态时负责初始化与清理 |
 | `module/runtime/mcp_auth.py` | 纯标准库实现：`authorize` 集中判定、会话表、日志脱敏过滤器 |
 
@@ -103,7 +107,7 @@ module/runtime/mcp_auth.py     # 鉴权：凭据提取、常数时间比对、�
 
 ### 设备子进程（run_device / device_worker）
 
-`azurpilot_observe_device`、坐标与输入类工具（`azurpilot_click` / `azurpilot_swipe` / `azurpilot_long_press` / `azurpilot_input_text` / `azurpilot_press_key` / `azurpilot_adb_shell`）、`azurpilot_restart_emulator`、`azurpilot_restart_adb` 在 spawn 子进程中执行，结果经临时目录里的 JSON 文件回传。截图返回 `ImageContent`，同时给结构化观测元数据：`frame_id`、宽高、方向、UTC 采集时间、是否缓存帧和截图后端；输入类操作额外回传操作前后的帧差异（`frame_changed` / `frame_difference`），把「命令已下发」与「画面已变化」分开陈述。设计原因：设备库可能无限重试，只有进程级硬超时（join 后回收整棵进程树）能保证服务不被拖死；同时隔离 `ALAS_CONFIG_NAME` 等环境变量污染与重型导入。清理无法确认退出时抛 `DeviceCleanupError` 并禁用设备工具直到重启。
+`azurpilot_observe_device`（`source='live'`）、坐标与输入类工具（`azurpilot_click` / `azurpilot_swipe` / `azurpilot_long_press` / `azurpilot_input_text` / `azurpilot_press_key`）、只读诊断（`azurpilot_adb_shell` 与 `azurpilot_diagnose` 的 `include_device=true` 探针）、`azurpilot_restart_emulator`、`azurpilot_restart_adb` 在 spawn 子进程中执行，结果经临时目录里的 JSON 文件回传。`azurpilot_observe_device` 支持 `source='live'`（实时截图并返回可用于坐标校验的 `frame_id`）与 `source='preview'`（直接读取运行中实例的缓存预览帧，不启动设备进程，无缓存时返回 `NO_PREVIEW_FRAME`）。输入类工具在 `verify=true`（默认）时会将动作后最新截图以 `ImageContent` 放入 `ToolResult.images`（base64 图像数据绝不写入 `structuredContent`），并同步返回新 `frame_id`、`width`/`height`/`orientation`/`mime_type` 与帧差异（`frame_changed` / `frame_difference`），把「命令已下发」与「画面已变化」分开陈述。`azurpilot_adb_shell` 为无租约只读诊断命令，不中断运行中实例。设计原因：设备库可能无限重试，只有进程级硬超时（join 后回收整棵进程树）能保证服务不被拖死；同时隔离 `ALAS_CONFIG_NAME` 等环境变量污染与重型导入。清理无法确认退出时抛 `DeviceCleanupError` 并禁用设备工具直到重启。
 
 ### mcp_auth（module/runtime/mcp_auth.py）
 
@@ -111,33 +115,43 @@ module/runtime/mcp_auth.py     # 鉴权：凭据提取、常数时间比对、�
 
 ### 工具注册表（module/mcp/registry.py）
 
-`TOOL_REGISTRY` 固定顺序登记 25 个新工具，每个条目包含描述（何时用、前置条件、返回什么、如何确认完成）、`inputSchema`（拒绝未知字段）、`outputSchema` 与 `readOnlyHint / destructiveHint / idempotentHint` 注解。`LEGACY_REGISTRY` 集中维护 18 个旧名称到新工具的映射和入参适配；默认 `tool_definitions()` 只返回新名称，`allow_legacy=True` 才追加兼容目录。
+`TOOL_REGISTRY` 固定顺序登记 28 个常驻工具（0 个条件隐藏工具），每个条目包含描述（何时用、前置条件、返回什么、如何确认完成）、`inputSchema`（拒绝未知字段）、`outputSchema` 与 `readOnlyHint / destructiveHint / idempotentHint` 注解。`LEGACY_REGISTRY` 集中维护 18 个旧名称到新工具的映射和入参适配；默认 `tool_definitions()` 只返回新名称，`allow_legacy=True` 才追加兼容目录。
 
-### 工具清单（25 个）
+### 工具清单（28 个）
 
 | 分组 | 工具 | 用途 |
 | --- | --- | --- |
-| 管理/查询 | `azurpilot_list_instances` | 实例名、进程状态与当前任务 |
-| 实例上下文 | `azurpilot_get_context` | 运行状态、当前任务、计划摘要、资源、最近错误、设备能力 |
-| 任务发现 | `azurpilot_search_tasks` / `azurpilot_get_task_schema` | 按任务标识、中文显示名、参数组、参数/选项文案搜索（含常见口语别名）；读取参数路径、默认值、可选值、可写性 |
-| 配置 | `azurpilot_get_config` / `azurpilot_patch_config` | 按 revision 读取；原子批量修改，支持 dry_run，返回前后值 |
-| 调度 | `azurpilot_set_task_schedule` | 设置任务启用与 NextRun；返回 scheduled/running，不谎报任务完成 |
-| 日志 | `azurpilot_get_logs` | 按游标、级别、关键词读取有限日志 |
-| 统计数据 | `azurpilot_get_statistics` | 读取统计页与概览页数据：10 个分类，返回指标键、数值、单位、口径说明、时间线与表格 |
-| | `azurpilot_get_statistics_schema` | 统计字段目录：分类、指标键、时间线单位、表格列与筛选参数含义；不需要实例 |
-| 设备观测 | `azurpilot_observe_device` | 主动截图 + 帧元数据 |
+| 管理/查询 | `azurpilot_list_instances` | 实例名、进程状态、当前任务、串口、区服及启用/待执行任务计数 |
+| 实例上下文 | `azurpilot_get_context` | 运行状态、当前任务、完整已启用计划列表（`schedule_limit=0` 默认全量，无 10 条截断）与 `schedule_summary`、模拟器配置、中文资源卡片、内存/文件回退 `recent_error` 与设备能力 |
+| 配置发现 | `azurpilot_search_config` | 按自然语言、简体中文或英文关键词搜索任务与 `Task.Group.Arg` 路径（支持口语别名与虚词过滤），摘要返回精简 `、` 清单 |
+| | `azurpilot_get_config` | 合并返回当前值、中文名/说明、类型（统一 `boolean` 选项）、默认值、可选值（含动态活动选项）、可写性、校验规则与 `revision`；支持 4 种查询形态（全任务概览 / 任务 / 参数组 / 单字段），`include_readonly=false` 默认隐藏只读字段 |
+| 配置写入 | `azurpilot_patch_config` | 原子批量修改，`changes` 使用 `{"Task.Group.Arg": value}` 键值映射；`revision` 可选（省略则锁内自动合并，传入则校验并发冲突），支持 `dry_run` 与 `request_id` |
+| 调度/执行 | `azurpilot_set_task_schedule` | 精确设置可调度任务的启用状态与未来 `NextRun`；独立工具将指引改用 `azurpilot_run_task` |
+| | `azurpilot_run_task` | 立即执行任务：调度任务置为立即调度（支持 `start_if_stopped`，返回 `other_pending_tasks` 优先级提示），独立辅助工具在实例停止时直接拉起；更新中拒绝 |
+| 日志与诊断 | `azurpilot_get_logs` | 默认 `mode='tail'` 返回最新日志，支持 `mode='cursor'`（或传 `after > 0`）增量续读与当前实例当日磁盘日志文件兜底，摘要附带日志正文 |
+| | `azurpilot_diagnose` | 综合健康诊断：运行状态、设备租约、过期积压任务、模拟器与容错配置、近期错误与尾部日志及结构化 `findings`；可选 `include_device=true` 附带无租约只读设备探测（探测失败不中止诊断） |
+| 统计报表 | `azurpilot_get_statistics` | 读取概览与 8 类报表统计（`overview`/`resources`/`action`/`opsi`/`commission`/`ships`/`loot`/`research`/`storage`），通过 `series_options`/`research_options`/`loot_options` 结构化筛选 |
+| | `azurpilot_get_resource_flows` | 专用于资源库存与区间收支流水明细（省略 `days` 与 `start` 默认近 7 天，两者互斥）；去重表格并默认过滤零活动资源（`include_zero=true` 可看全量） |
+| | `azurpilot_get_statistics_schema` | 统计字段目录：覆盖全部 10 个分类（标明 `flows` 对应 `azurpilot_get_resource_flows`）、指标键、时间线单位、表格列与筛选参数 |
+| 设备观测 | `azurpilot_observe_device` | 支持 `source='live'`（实时截图 + `frame_id`）与 `source='preview'`（读取运行中实例缓存预览帧，不启设备进程） |
+| | `azurpilot_adb_shell` | **无需租约、不中断运行中实例**，执行白名单内的只读 ADB 诊断命令（`dumpsys`/`wm size\|density`/`pm list\|path`/`getprop`/`ps`/`pidof`/`df`/`uname`） |
 | 设备控制 | `azurpilot_acquire_device_control` / `azurpilot_release_device_control` | 调度器停止后接管设备，取得/释放 `lease_id`（默认 30 分钟，调用续期） |
-| | `azurpilot_click` / `azurpilot_swipe` / `azurpilot_long_press` | 坐标点击、滑动、长按；需 `lease_id`，返回命令下发与画面变化两个事实 |
-| | `azurpilot_input_text` / `azurpilot_press_key` | 输入文本（不自动回车）、发送按键；需 `lease_id` |
-| | `azurpilot_adb_shell` | 执行白名单内的只读 ADB 诊断命令（如 `wm size`、`dumpsys battery`） |
-| 操作查询 | `azurpilot_get_operation` | 按 operation_id 查询写操作终态 |
-| 实例生命周期 | `azurpilot_start_instance` / `azurpilot_stop_instance` | 启动/确认停止实例进程 |
+| | `azurpilot_click` / `azurpilot_swipe` / `azurpilot_long_press` | 坐标点击、滑动、长按；需 `lease_id`，返回命令下发与画面变化；`verify=true` 时通过 `ImageContent` 返回校验截图与新 `frame_id` |
+| | `azurpilot_input_text` / `azurpilot_press_key` | 输入文本（不自动回车）、发送按键；需 `lease_id`，`verify=true` 时返回 `ImageContent` 校验截图 |
+| 操作查询 | `azurpilot_get_operation` | 按 `operation_id` 查询写操作终态 |
+| 实例生命周期 | `azurpilot_start_instance` / `azurpilot_stop_instance` / `azurpilot_restart_instance` | 启动 / 停止 / 安全重启实例进程（以非关停动作停止，不关闭游戏/模拟器，支持 `running`/`error`/`stopped`，拒绝 `updating`） |
 | 设备维护 | `azurpilot_restart_emulator` / `azurpilot_restart_adb` | 重启实例模拟器 / 全局 ADB |
-| 应用更新 | `azurpilot_update_application` | 请求后台更新；accepted≠completed，终态走 operation |
+| 应用更新 | `azurpilot_update_application` | 请求后台更新；accepted≠completed，终态走 operation；非监督模式返回 `UPDATE_UNAVAILABLE` |
 
-### 统计数据（azurpilot_get_statistics）
+### 统计数据（azurpilot_get_statistics 与 azurpilot_get_resource_flows）
 
-`category` 与 WebUI 分类一一对应：`overview`（概览资源卡片）、`resources`、`action`、`opsi`、`commission`、`ships`、`loot`、`research`、`storage`、`flows`（资源流向/资源管理页）。数据直接复用 `module/api/statistics_service.py` 与 `module/api/resource_service.py`，不在这里重算口径；报表里的 `columns` 与界面列名一致。
+WebUI 统计能力由三个只读工具协同提供：
+
+- **`azurpilot_get_statistics`**：负责 `overview`（概览资源卡片，已统一解析中文资源标签）及 8 类报表（`resources`、`action`、`opsi`、`commission`、`ships`、`loot`、`research`、`storage`）。原平铺互斥参数已重构为结构化选项对象：`series_options`（`{include, max_points}`，用于时间线类）、`research_options`（`{series, scope}`，仅用于 `research`）与 `loot_options`（`{task}`，仅用于 `loot`）。
+- **`azurpilot_get_resource_flows`**：专门负责 `flows`（资源管理库存与区间收支流水明细）。省略 `days` 与 `start` 时在服务端默认查询最近 7 天，禁止同时显式传入 `days` 与 `start`（允许 `end + days`）；仅返回 `flows_detail` 与 `flows_entries` 两张业务表，默认过滤零收支、零调整且未观测的冷门资源（可通过 `include_zero=true` 查看全量，并附带 `resource_summary`）。
+- **`azurpilot_get_statistics_schema`**：返回全部 10 个分类的稳定字段目录，并明确标注每个分类应调用 `azurpilot_get_statistics` 还是 `azurpilot_get_resource_flows`。
+
+数据直接复用 `module/api/statistics_service.py` 与 `module/api/resource_service.py`，不在这里重算口径；报表里的 `columns` 与界面列名一致。
 
 统一返回结构：
 
@@ -146,28 +160,26 @@ module/runtime/mcp_auth.py     # 鉴权：凭据提取、常数时间比对、�
 | `metrics[]` | `key`（稳定机读键）、`label`（界面显示名）、`value`、`unit`、`meaning`（口径说明）、`icon` |
 | `series[]` | `key`、`label`、`unit`、`meaning`、`point_count`、`truncated`、`points[]{time,value,source}`；`max_points` 超过时等距抽样，只抽真实点，不聚合、不补零 |
 | `tables[]` | `key`、`title`、`meaning`、`columns`（界面列名）、`column_keys`（等长机读列键）、`rows`（按列键顺序的数组）、`note` |
-| `resources[]` | `overview` / `flows` 专用：概览卡片含 `value/limit/total/record/observed`，资源流向含 `group/income/expense/adjustment/records/observed_at` |
+| `resources[]` | `overview` / `flows` 专用：概览卡片含 `value/limit/total/record/observed`，资源流向含 `group/income/expense/adjustment/records/observed_at`（另附 `resource_summary`） |
 | `state` | `ready` / `empty` / `loading`；`empty` 与 `loading` 都附带 `hint`，`loading` 表示仓库扫描进行中、返回的是上次完整快照 |
 | 其它 | `window`（月份/周期/区间）、`notes[]`、`task_options[]`、`page{}`、`truncated`、`generated_at`、`data_source` |
 
-`azurpilot_get_statistics_schema` 返回同一套字段的目录，包括当前数据里尚未出现的固定指标键、动态指标规则（`item:` / `resource:`）与错误码说明；生成报表前先调用它可避免猜中文名。
-
-筛选参数按分类白名单校验，跨分类传参会直接报 `INVALID_PARAMS` 并给出 `details.field`，不会静默忽略。`loot` 与 `flows` 的 `task` 省略或留空表示全部任务（对应界面上的「全部大世界任务」）；`research` 的 `series=0` 表示最新有记录的一期。`flows` 的 `offset`/`limit` 只分页流水明细，`page` 给出 `total` 与 `has_more`。
+筛选参数按分类校验，跨分类传参或向 `azurpilot_get_statistics` 传入 `category='flows'` 会直接报 `INVALID_PARAMS` 并给出 `details.field` / `use_tool`，不会静默忽略。`loot` 与 `flows` 的 `task` 省略或留空表示全部任务（对应界面上的「全部大世界任务」）；`research` 的 `series=0` 表示最新有记录的一期。`flows` 的 `offset`/`limit`/`through_id` 只分页流水明细，`page` 给出 `total` 与 `has_more`。
 
 无数据、加载中与权限不足分别处理：所选区间没有记录时返回成功 + `state=empty` + `hint`（不当作错误，避免 AI 反复重试）；统计库被写入锁住返回 `STATISTICS_LOADING`（`retryable=true`）；库不可读返回 `STATISTICS_UNAVAILABLE`；文件权限不足返回 `PERMISSION_DENIED`；缺少或错误凭据在 SSE 端点直接 401，工具不会执行。
 
-兼容映射包括 `list_instances → azurpilot_list_instances`、`get_status/get_resources/get_current_running_task/get_scheduler_queue → azurpilot_get_context`、`get_screenshot → azurpilot_observe_device`、`list_tasks → azurpilot_search_tasks`、`get_task_help → azurpilot_get_task_schema`、`update_config → azurpilot_patch_config`、`trigger_task → azurpilot_set_task_schedule`、`update_alas → azurpilot_update_application`。`clear_scheduler_queue` 因会批量禁用多项任务，不在新默认目录中，仅保留在兼容入口。
+兼容映射包括 `list_instances → azurpilot_list_instances`、`get_status/get_resources/get_current_running_task/get_scheduler_queue → azurpilot_get_context`、`get_screenshot → azurpilot_observe_device`、`list_tasks → azurpilot_search_config`（`scope='tasks'`）、`get_task_help → azurpilot_get_config`、`update_config → azurpilot_patch_config`（转换为 `changes={path: value}` 映射）、`trigger_task → azurpilot_run_task`、`update_alas → azurpilot_update_application`。`clear_scheduler_queue` 因会批量禁用多项任务，不在新默认目录中，仅保留在兼容入口。
 
-**契约范围**：第 1 个 PR 统一的是现有能力的命名、参数与返回；设备控制能力组（租约 + 点击/滑动/输入）已包含在本轮工具集中。实例端点绑定（免传 `instance`）、管理端生命周期扩展（`create_instance` / `delete_instance` / `restart_instance` / `get_instance_config_schema`）、`get_events` / `get_error_context`、MCP Resource 与订阅，分别在后续 PR 按同一注册表追加。当前所有实例类工具仍需显式传 `instance`，工具目录不随运行时状态变化。
+**契约范围**：当前工具集已覆盖命名/契约统一、配置搜索与合并读取、立即运行任务、安全重启实例、综合诊断、结构化统计/资源流向与设备观测/控制能力组（租约 + `ImageContent` 视觉反馈 + 无租约只读 ADB）。实例端点绑定（免传 `instance`）、`create_instance` / `delete_instance`、持久化错误事件（`get_events` / `get_error_context`）、MCP Resource 与订阅，分别在后续按同一注册表追加。当前所有实例类工具仍需显式传 `instance`，工具目录常驻暴露 28 个工具，不随运行时状态变化。
 
 ### 与 module/runtime 的关系
 
 工具「作用于实例」的路径有四条，都不直接操作进程：
 
-1. **配置路径（热生效）**：`azurpilot_patch_config`、`azurpilot_set_task_schedule` 经 `ConfigService.patch(require_revision=True)` 在事务锁内校验 revision 并原子写实例 JSON。运行中的 alas worker 每个任务间用 `ConfigWatcher.should_reload()` 检查配置 mtime，发现变更后热重载——所以 MCP 改配置不需要重启实例，但生效时机是「任务之间」。
-2. **进程生命周期**：`azurpilot_start_instance`/`azurpilot_stop_instance` 经 `RuntimeService`（持有实例生命周期锁）驱动 `ProcessManager` 启停 alas 工作进程。
-3. **更新路径**：`azurpilot_update_application` 要求 `State.restart_event` 与 `State.dependency_sync_event` 非空——这两个事件只有 gui.py 以监督方式启动 WebUI 时才注入。条件不满足即拒绝（独立模式没有能安全重启它的父进程），满足则经 `update_service.start('apply')` 触发 `updater.run_update()`，由更新流程停实例、通知父进程重启。
-4. **设备路径**：设备工具完全绕开服务进程的模块导入，在子进程里为该实例构造 `AzurLaneConfig` + `Device` 后操作模拟器/ADB。
+1. **配置路径（热生效）**：`azurpilot_patch_config`、`azurpilot_set_task_schedule` 与 `azurpilot_run_task`（调度任务分支）经 `ConfigService.patch` 在事务锁内原子写实例 JSON（`patch_config` 传入 `revision` 时启用 `require_revision=True`，省略则在锁内自动基于最新快照合并）。运行中的 alas worker 每个任务间用 `ConfigWatcher.should_reload()` 检查配置 mtime，发现变更后热重载——所以 MCP 改配置不需要重启实例，但生效时机是「任务之间」。
+2. **进程生命周期**：`azurpilot_start_instance` / `azurpilot_stop_instance` / `azurpilot_restart_instance` 与 `azurpilot_run_task`（独立工具分支）经 `RuntimeService`（持有实例生命周期锁）驱动 `ProcessManager` 启停或安全重启 alas 工作进程。
+3. **更新路径**：`azurpilot_update_application` 要求 `State.restart_event` 与 `State.dependency_sync_event` 非空——这两个事件只有 gui.py 以监督方式启动 WebUI 时才注入。条件不满足即返回 `UPDATE_UNAVAILABLE`（独立模式没有能安全重启它的父进程），满足则经 `update_service.start('apply')` 触发 `updater.run_update()`，由更新流程停实例、通知父进程重启。
+4. **设备路径**：设备工具（含 `azurpilot_adb_shell` 与 `azurpilot_diagnose(include_device=true)` 的探针）完全绕开服务进程的模块导入，在子进程里为该实例构造 `AzurLaneConfig` + `Device` 后操作模拟器/ADB（其中 `azurpilot_observe_device(source='preview')` 直接读取 `RuntimeService` 的缓存预览帧，不启设备进程）。
 
 ## 6. 工作流程
 
@@ -179,7 +191,7 @@ flowchart TD
     B -->|"放行"| C["transport.connect_sse 建立 SSE 连接"]
     C --> D["嗅探 endpoint 事件中的 session_id 并登记会话"]
     D --> E["mcp_server.run 协议循环"]
-    E -->|"list_tools"| F["返回 25 个 azurpilot_ 工具定义"]
+    E -->|"list_tools"| F["返回 28 个 azurpilot_ 工具定义"]
     A -->|"POST .../messages?session_id=..."| G["authorize：凭据或已登记会话"]
     G -->|"放行"| H["transport.handle_post_message"]
     H --> I["call_tool → active_tools 绑定的 Tools.call"]
@@ -230,16 +242,16 @@ MCP 客户端 ──JSON-RPC（SSE 事件下行 / POST 上行）──> mcp_asgi
                                                           ├─ 名称解析 / inputSchema 校验 / 兼容入参适配
                                                           ├─ 写操作：OperationStore 登记或去重
                                                           └─ 分发：BoundedCalls 线程 / 设备子进程
-实例上下文：config/<instance>.json + ProcessManager ──overview──> get_context 紧凑摘要（不含截图与日志全文）
-任务发现：ConfigService.args + zh-CN translations ──> search_tasks 摘要 → get_task_schema 参数定义
-配置写入：get_config(revision) ──> patch_config(changes, revision) ──> ConfigService.patch
-          （事务锁内校验 revision → 逐项 validate → 原子落盘；dry_run 只校验不写）
+实例上下文：config/<instance>.json + ProcessManager ──overview──> get_context 完整已启用计划与中文资源（不含截图与日志全文）
+配置发现：ConfigService.args + zh-CN/en-US translations ──> search_config 精简清单 → get_config 当前值 + Schema/选项/说明
+配置写入：get_config(revision) ──> patch_config(changes={...}, revision?) ──> ConfigService.patch
+          （事务锁内按需校验 revision → 逐项 validate → 原子落盘；dry_run 只校验不写）
           ──> 返回 before/after + 新 revision；worker 经 ConfigWatcher 检测 mtime 后热重载
-日志：RuntimeService.logs(after) ──> get_logs 按游标续读（级别 / 关键词过滤）
-设备观测：spawn 子进程 ──result.json──> ImageContent + {frame_id, 尺寸, 方向, 采集时间, 缓存, 后端}
+日志与诊断：RuntimeService.logs / 当日日志文件 ──> get_logs(mode='tail'|'cursor')；diagnose 汇总状态/配置/日志 + 可选设备探针
+设备观测与控制：observe_device('live'|'preview') / adb_shell(无租约) / 输入操作(租约 + verify=true ImageContent)
 操作确认：get_operation(operation_id) ──> pending / success / failed + 已确定结果或错误
 更新：update_service.start('apply') ──> pending + operation_id ──> get_operation 查终态
-所有响应：CallToolResult { content: 简短文本, structuredContent: 状态信封, isError }
+所有响应：CallToolResult { content: 简短文本(+可选 ImageContent), structuredContent: 状态信封, isError }
 ```
 
 ## 9. 状态模型
@@ -287,7 +299,7 @@ stateDiagram-v2
 
 | 状态 | 含义 |
 | --- | --- |
-| 未接管 | 输入类工具返回 `DEVICE_NOT_ACQUIRED`；仍可截图、重启模拟器/ADB |
+| 未接管 | 输入类工具返回 `DEVICE_NOT_ACQUIRED`；仍可观测画面（`live`/`preview`）、执行 `azurpilot_adb_shell` / `azurpilot_diagnose` 只读诊断或重启模拟器/ADB |
 | 已接管 | 持 `lease_id` 的调用可执行点击/滑动/长按/文本输入/按键；`get_context` 的 `device.lease` 同步反映 |
 | 已失效 | 过期返回 `LEASE_EXPIRED`，调度器重新运行返回 `DEVICE_IN_USE`，旧租约立即作废；服务重启后租约丢失 |
 
@@ -305,7 +317,7 @@ MCP 没有自己的 `<Task>.<Group>.<Argument>` 配置，行为由部署配置�
 
 关联：密码解析统一走 `module/runtime/password_utils.ensure_password_for_host`（公网 + 未设置 + 非 demo → 生成 32 位随机密码、写 `password.txt`），因此 WebUI 与 MCP 永远是同一把密码；独立模式解析后还会回写 `State.deploy_config.Password` 落盘，避免每次重启换密码。
 
-工具操作涉及的配置路径遵循 `<Task>.<Group>.<Argument>`，写入前经 `ConfigService.validate`：路径不存在返回 `NOT_FOUND`，隐藏、只读、storage 类参数拒绝修改（`READ_ONLY`），类型/选项/正则/长度不符拒绝（`INVALID_PARAMS`）——与 WebUI 的约束完全一致，AI 不能绕过白名单改配置。MCP 侧额外启用 `require_revision=True`：revision 在文件事务锁内与最新快照比对，过期返回 `CONFLICT`；`dry_run` 与正式提交共用同一套字段与跨字段校验，摘要同时列出改动前后的值。
+工具操作涉及的配置路径遵循 `<Task>.<Group>.<Argument>`，写入前经 `ConfigService.validate`：路径不存在返回 `NOT_FOUND`，隐藏、只读、storage 类参数拒绝修改（`READ_ONLY`），类型/选项/正则/长度不符拒绝（`INVALID_PARAMS`）——与 WebUI 的约束完全一致，AI 不能绕过白名单改配置。`azurpilot_patch_config` 中 `revision` 为可选：传入时启用 `require_revision=True`，在文件事务锁内与最新快照比对（过期返回 `CONFLICT`）；省略时在事务锁内自动基于最新配置原子合并。`dry_run` 与正式提交共用同一套字段与跨字段校验，摘要同时列出改动前后的值。
 
 ## 11. 异常与错误处理
 
@@ -327,7 +339,7 @@ MCP 没有自己的 `<Task>.<Group>.<Argument>` 配置，行为由部署配置�
 | `DEVICE_IN_USE` | 设备正由实例调度器控制 | `retryable=false`；`next_step` 指向 `azurpilot_get_context`，需要接管时由管理端停止实例 |
 | `SERVICE_STOPPING` | 服务关闭中收到新调用 | 结构化错误，不隐式排队 |
 | `READ_ONLY` / `INVALID_PARAMS`（配置） | 配置白名单/类型校验拒绝 | 结构化错误；兼容入口的 `clear_scheduler_queue` 对只读任务保留并报告 |
-| `NOT_FOUND` | 任务、配置路径或 operation_id 不存在 | 结构化错误，可由 `search_tasks` / `get_config` / `get_operation` 纠正 |
+| `NOT_FOUND` | 任务、配置路径或 operation_id 不存在 | 结构化错误，可由 `search_config` / `get_config` / `get_operation` 纠正 |
 | `UPDATE_UNAVAILABLE` / `UPDATE_BUSY` / `UPDATE_FAILED` | 独立模式、监督重启未启用、更新器忙 | 结构化错误；`UPDATE_BUSY` 可重试 |
 | 客户端断连（BrokenPipe/BrokenResource/ClosedResource） | SSE 断开或宽限期外的 POST | 记 warning，不上抛，服务不崩 |
 | 未知工具名 | 名称不在当前端点注册表 | `UNKNOWN_TOOL` 结构化错误；默认端点不解析旧名称 |
@@ -394,7 +406,7 @@ MCP 没有自己的 `<Task>.<Group>.<Argument>` 配置，行为由部署配置�
 - **设备超时链路不要调松**：`DEVICE_TIMEOUTS` + 30 秒的槽超时 + join 硬超时三层是配合设计的；设备库内部可能无限重试，唯一的兜底是父进程回收进程树。
 - **密码永远复用 WebUI 体系**（`ensure_password_for_host` / `is_webui_password_set`），不要引入第二把密钥或独立生成规则。
 - **工具目录的唯一来源是 `TOOL_REGISTRY`**：`list_tools()` 只做转发，不要在入口另写一份声明。增删工具必须同步维护 `ToolSpec.handler` 对应的 `tool_*` 方法、`outputSchema`、文档计数与契约测试；旧名称只进 `LEGACY_REGISTRY`。
-- **`require_revision=True` 的校验必须留在 `config_transaction` 锁内**：先读快照再比对 revision 才会真正防止并发写入插队；`dry_run` 与提交共用同一套字段/跨字段校验，不能出现「预览通过、提交失败」。
+- **`require_revision=True` 传入 `revision` 时的校验必须留在 `config_transaction` 锁内**：先读快照再比对 revision 才会真正防止并发写入插队；`azurpilot_patch_config` 省略 `revision` 时则在锁内读取最新快照并原子合并。`dry_run` 与提交共用同一套字段/跨字段校验，不能出现「预览通过、提交失败」。
 - **属性 Schema 必须是对象**：不要用 JSON Schema 的布尔写法（`true` / `false`）表示「任意值」，也尽量不用 `const`。部分 MCP 客户端会用 Zod 之类的校验器解析 `tools/list`，遇到布尔属性 Schema 会拒绝整份工具目录（表现为连不上、报 `Invalid input`），哪怕该 Schema 本身合法。任意 JSON 值统一用 `ANY_JSON`（显式 `type` 数组），常量改用单值 `enum`；`tests/test_mcp_contract.py` 有回归守卫。
 
 ## 17. 已知限制
@@ -403,10 +415,10 @@ MCP 没有自己的 `<Task>.<Group>.<Argument>` 配置，行为由部署配置�
 - SSE 会话表（SDK 的 `session_id` → 下行队列）只存在于服务进程内存：WebUI / 独立 MCP 服务重启，或 `-r` 重建 WebUI 子进程后，原有会话全部失效；客户端若继续用旧 `session_id` POST，会收到 `404 {"error":"sse_session_not_found"}`。此时不是鉴权或工具契约问题，需在 MCP 客户端断开重连、重新握手取新的 endpoint；工具目录能被缓存，不代表当前连接仍然有效。
 - `?key=` 方式把密码暴露在 URL 中，会进入各类访问日志与浏览器历史；服务端已做日志脱敏，但传输链路上的代理/客户端历史不在控制范围内。
 - 单一共享密码，无按客户端的权限分级：任何持密码者可改配置、停实例、触发 git 更新。
-- `azurpilot_get_context` 的 `schedule` 摘要来自配置文件中的 Enable + NextRun（由 `RuntimeService.overview` 汇总），不是调度器内存里的实时队列；实例未运行时它反映的是「下次会跑什么」。`current_task` 依赖 worker 上报的 `ProcessManager.current_task`。
+- `azurpilot_get_context` 的 `schedule` 来自配置文件中的 Enable + NextRun（由 `RuntimeService.overview` 汇总，默认 `schedule_limit=0` 返回全部已启用任务），不是调度器内存里的实时队列；实例未运行时它反映的是「下次会跑什么」。`current_task` 依赖 worker 上报的 `ProcessManager.current_task`。
 - `OperationStore` 是进程内台账（容量 256）：服务重启、挂载模式多进程或台账淘汰后，`azurpilot_get_operation` 会返回 `NOT_FOUND`；此时应改用只读工具观察实际状态，而不是重放写操作。
-- 任务显示名、帮助与选项标签固定读取 zh-CN 翻译：`azurpilot_search_tasks` 与 `azurpilot_get_task_schema` 不随客户端语言变化；`azurpilot_get_logs` 的级别按 ASCII 日志标记识别。
-- 本轮已完成命名/契约统一与设备控制能力组（租约 + 输入类工具）；实例端点绑定（免传 `instance`）、管理端生命周期扩展、持久化错误事件（`get_events` / `get_error_context`）、Resource 与订阅仍属后续 PR，届时按同一注册表追加。
+- 展示名称、帮助与选项标签固定读取 zh-CN 翻译：`azurpilot_search_config` 支持可选 `en-US.json` 英文同义检索补充，但返回与 `azurpilot_get_config` 一样固定输出 zh-CN 文案，不随客户端语言变化；`azurpilot_get_logs` 的级别按 ASCII 日志标记识别，内存无缓冲时仅回退读取当前实例当日日志文件。
+- 本轮已完成命名/契约统一、配置合并读写、`run_task` / `restart_instance` / `diagnose` / `get_resource_flows` 与设备观测控制能力组（租约 + `ImageContent` 视觉反馈 + 无租约只读 ADB）；实例端点绑定（免传 `instance`）、`create_instance` / `delete_instance`、持久化错误事件（`get_events` / `get_error_context`）、Resource 与订阅仍属后续演进，届时按同一注册表追加。
 - 挂载模式下 `public_bind=bool(password)`：只有设置了密码才视为公网暴露；若有人绕过应用工厂自行 `configure_auth`，可能构造出无密码的公开监听（正常入口不受影响，独立模式的 `deny_all` 会兜底）。
 - `azurpilot_update_application` 在独立模式必然拒绝（无监督重启），这是有意为之的安全行为而非缺陷；其 `pending` 只表示请求已接受，终态必须查 `azurpilot_get_operation`。
 
@@ -433,15 +445,15 @@ MCP 客户端配置（本服务是远程 HTTP 服务的 SSE 传输，填 `url` �
 }
 ```
 
-能设置请求头时优先用 `Authorization: Bearer <密码>` 或 `X-API-Key: <密码>`，避免密码留在 URL 里。部分客户端默认先尝试 streamable HTTP，需显式声明 `"type": "sse"`；本服务端目前不提供 streamable HTTP 端点。挂载模式（随 WebUI 自动可用，无需单独启动）：SSE 端点为 `http://<webui主机>:<端口>/mcp/sse`，凭据传法相同。配置完成后让客户端拉取一次工具列表，能看到 25 个 `azurpilot_*` 工具即表示连通。
+能设置请求头时优先用 `Authorization: Bearer <密码>` 或 `X-API-Key: <密码>`，避免密码留在 URL 里。部分客户端默认先尝试 streamable HTTP，需显式声明 `"type": "sse"`；本服务端目前不提供 streamable HTTP 端点。挂载模式（随 WebUI 自动可用，无需单独启动）：SSE 端点为 `http://<webui主机>:<端口>/mcp/sse`，凭据传法相同。配置完成后让客户端拉取一次工具列表，能看到 28 个 `azurpilot_*` 工具即表示连通。
 
 一次「了解状态 → 选择操作 → 确认结果 → 处理失败」的完整链路：
 
-1. `azurpilot_list_instances` 选实例，`azurpilot_get_context` 拿到 `revision`、状态、当前任务与最近错误。
-2. `azurpilot_search_tasks` 找到任务标识 → `azurpilot_get_task_schema` 确认参数路径与可选值 → `azurpilot_get_config` 读取当前值与 `revision`。
-3. `azurpilot_set_task_schedule(enabled=true, next_run=..., request_id=...)` 或 `azurpilot_patch_config(changes=[...], revision=..., request_id=...)`；返回 `operation_id`、`scheduled` / `running` 或 before/after 与新 `revision`。`scheduled=true` 只表示已排入计划，不代表任务执行完成。
+1. `azurpilot_list_instances` 选实例，`azurpilot_get_context` 拿到 `revision`、状态、当前任务、全部已启用计划与最近错误（异常排查可直接调 `azurpilot_diagnose`）。
+2. `azurpilot_search_config` 找到目标任务或 `Task.Group.Arg` 路径 → `azurpilot_get_config` 一次合并读取当前值、选项、说明与 `revision`。
+3. `azurpilot_patch_config(changes={...}, revision=..., request_id=...)`（`revision` 可省略）原子改配，或用 `azurpilot_run_task` 立即执行任务 / `azurpilot_set_task_schedule` 定时调度；`run_task` 与 `set_task_schedule` 只表示已触发/排入计划，不代表任务执行完成。
 4. 超时或返回 `pending` 时，用同一 `request_id` 重试会命中去重（`deduplicated=true`），或用 `azurpilot_get_operation(operation_id)` 查终态；不要换 `request_id` 重放。
-5. 用 `azurpilot_get_logs` / `azurpilot_observe_device` / 再次 `azurpilot_get_context` 复核；`CONFLICT` 重取 revision，`INVALID_PARAMS` 按 `details.field` 修正，`DEVICE_IN_USE` 先查上下文、需要接管时由管理端停止实例。
+5. 用 `azurpilot_get_logs`（默认 `mode='tail'`）/ `azurpilot_observe_device`（`live` 或 `preview`）/ 再次 `azurpilot_get_context` 复核；`CONFLICT` 重取 revision，`INVALID_PARAMS` 按 `details.field` 修正，`DEVICE_IN_USE` 先查上下文、需要接管时由管理端停止实例，实例异常时可调用 `azurpilot_restart_instance` 安全重启。
 
 ## 19. 调试方法
 
@@ -461,6 +473,6 @@ MCP 客户端配置（本服务是远程 HTTP 服务的 SSE 传输，填 `url` �
 - [WebUI 启动器](gui.md)——独立服务进程的启动方式与 uvicorn 配置
 - [API 服务](../webui/api.md)——挂载 `/mcp` 的宿主应用工厂、共享的 `ConfigService`/`RuntimeService`
 - [运行时服务](../webui/runtime.md)——`State`、`ProcessManager`、更新与密码工具的运行时基础
-- [调度器（alas.py）](alas.md)——`azurpilot_start_instance` / `azurpilot_set_task_schedule` 最终作用于的调度循环与配置热重载
+- [调度器（alas.py）](alas.md)——`azurpilot_start_instance` / `azurpilot_restart_instance` / `azurpilot_run_task` / `azurpilot_set_task_schedule` 最终作用于的调度循环与配置热重载
 - [配置系统](../config.md)——`ConfigService` 校验与事务写盘背后的配置定义体系
 - [设备层](../device.md)——设备工具子进程内实际执行截图与模拟器控制的层

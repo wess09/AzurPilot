@@ -13,51 +13,72 @@ CATEGORY_ORDER = (
     'ships', 'loot', 'research', 'storage', 'flows',
 )
 
+#: ``azurpilot_get_statistics`` 接受的统计分类（``flows`` 已拆分为 ``azurpilot_get_resource_flows``）。
+STATISTICS_CATEGORIES = (
+    'overview', 'resources', 'action', 'opsi', 'commission',
+    'ships', 'loot', 'research', 'storage',
+)
+
 CATEGORY_INFO = {
     'overview': {
         'label': '概览资源',
+        'tool': 'azurpilot_get_statistics',
         'description': '概览页资源卡片：资源当前值、上限、总量与最近同步时间，'
-                       '另含本月大世界海里数与行动力资产。',
+                       '另含本月大世界海里数与行动力资产。通过 azurpilot_get_statistics 查询。',
     },
     'resources': {
         'label': '资源趋势',
+        'tool': 'azurpilot_get_statistics',
         'description': '石油、物资、钻石等九项资源的快照时间线；只返回实际写下的点，'
-                       '缺失值不补零。',
+                       '缺失值不补零。通过 azurpilot_get_statistics 查询。',
     },
     'action': {
         'label': '大世界趋势',
-        'description': '行动力、行动力资产、海里数、作战补给凭证与特别兑换凭证的时间线。',
+        'tool': 'azurpilot_get_statistics',
+        'description': '行动力、行动力资产、海里数、作战补给凭证与特别兑换凭证的时间线。'
+                       '通过 azurpilot_get_statistics 查询。',
     },
     'opsi': {
         'label': '大世界总结',
+        'tool': 'azurpilot_get_statistics',
         'description': '选定月份的战斗、出击、明石遭遇、塞壬研究装置与行动力循环指标，'
-                       '附短猫运行统计表。',
+                       '附短猫运行统计表。通过 azurpilot_get_statistics 查询。',
     },
     'commission': {
         'label': '委托收益',
-        'description': '所选汇总周期内完成的委托数量、各项资源收益与结算明细。',
+        'tool': 'azurpilot_get_statistics',
+        'description': '所选汇总周期内完成的委托数量、各项资源收益与结算明细。'
+                       '通过 azurpilot_get_statistics 查询。',
     },
     'ships': {
         'label': '舰船经验',
-        'description': '舰船经验效率、今日进度、每日经验历史与各位置升级进度。',
+        'tool': 'azurpilot_get_statistics',
+        'description': '舰船经验效率、今日进度、每日经验历史与各位置升级进度。'
+                       '通过 azurpilot_get_statistics 查询。',
     },
     'loot': {
         'label': '大世界掉落',
+        'tool': 'azurpilot_get_statistics',
         'description': '大世界任务的金色研发材料、SSR/UR 图纸、实验计划与突破部件掉落，'
-                       '含按任务筛选与短猫掉落收益。',
+                       '含按任务筛选与短猫掉落收益。通过 azurpilot_get_statistics 查询。',
     },
     'research': {
         'label': '科研掉落',
+        'tool': 'azurpilot_get_statistics',
         'description': '科研领奖获得的图纸、彩装，以及心智单元与物资；'
-                       '可分查看某一期或心智/物资口径。',
+                       '可分查看某一期或心智/物资口径。通过 azurpilot_get_statistics 查询。',
     },
     'storage': {
         'label': '仓库统计',
-        'description': '最近一次完整仓库扫描的逐物品数量与时间线；未发现的物品保持 null。',
+        'tool': 'azurpilot_get_statistics',
+        'description': '最近一次完整仓库扫描的逐物品数量与时间线；未发现的物品保持 null。'
+                       '通过 azurpilot_get_statistics 查询。',
     },
     'flows': {
         'label': '资源流向',
-        'description': '资源管理页的库存、区间收入/支出/调整与逐条流水明细，数据源为资源流水库。',
+        'tool': 'azurpilot_get_resource_flows',
+        'description': '资源管理页的库存、区间收入/支出/调整与逐条流水明细，数据源为资源流水库；'
+                       '请直接调用 azurpilot_get_resource_flows 查询（不属于 azurpilot_get_statistics）。',
     },
 }
 
@@ -69,7 +90,7 @@ CATEGORY_TABLES = {
     'ships': ('ship_progress',),
     'research': ('research_rewards', 'research_records'),
     'loot': ('loot_rewards', 'loot_records', 'meow_loot'),
-    'flows': ('flows_resources', 'flows_detail', 'flows_entries'),
+    'flows': ('flows_detail', 'flows_entries'),
 }
 
 #: 名称随数据变化的指标：键前缀与说明模板。目录里列规则，报表里列实际键。
@@ -77,6 +98,29 @@ DYNAMIC_METRICS = {
     'commission': [{'prefix': 'resource:', 'meaning': '委托获得的{名称}总量。'}],
     'research': [{'prefix': 'item:', 'meaning': '{名称} 在统计区间内的累计数量。'}],
     'loot': [{'prefix': 'item:', 'meaning': '{名称} 在统计区间内的累计数量。'}],
+}
+
+#: 标准资源键到简体中文显示名的单一来源（涵盖 Dashboard 卡片、大世界资源与资源流水）。
+RESOURCE_LABELS = {
+    'Oil': '石油',
+    'Coin': '物资',
+    'Gem': '钻石',
+    'Pt': '活动 PT',
+    'Cube': '心智魔方',
+    'ActionPoint': '行动力',
+    'YellowCoin': '作战补给凭证',
+    'PurpleCoin': '特别兑换凭证',
+    'Core': '核心数据',
+    'Medal': '荣誉勋章',
+    'Merit': '功勋',
+    'GuildCoin': '舰队币',
+    'Distance': '海里数',
+    'ActionAsset': '行动力资产',
+    'Chip': '心智单元',
+    'Food': '后宅粮食',
+    'URPt': '活动 UR 点数',
+    'FurnitureCoin': '家具币',
+    'GachaTicket': '建造券',
 }
 
 #: 概览资源卡片与资源流水的资源键说明。
@@ -98,33 +142,35 @@ RESOURCE_MEANINGS = {
 }
 
 #: 每个分类接受哪些业务筛选参数；instance 对所有分类必填，不在此列。
+#: overview..storage 由 azurpilot_get_statistics 查询，flows 由 azurpilot_get_resource_flows 查询。
 CATEGORY_FILTERS = {
     'overview': (),
-    'resources': ('month', 'days', 'period', 'include_series', 'max_points'),
-    'action': ('month', 'include_series', 'max_points'),
+    'resources': ('month', 'days', 'period', 'series_options'),
+    'action': ('month', 'series_options'),
     'opsi': ('month',),
-    'commission': ('month', 'period'),
-    'ships': (),
-    'loot': ('month', 'period', 'task'),
-    'research': ('month', 'period', 'series', 'scope'),
-    'storage': ('month', 'days', 'period', 'include_series', 'max_points'),
-    'flows': ('days', 'start', 'end', 'resource', 'task', 'offset', 'limit'),
+    'commission': ('month', 'period', 'series_options'),
+    'ships': ('series_options',),
+    'loot': ('month', 'period', 'loot_options'),
+    'research': ('month', 'period', 'research_options'),
+    'storage': ('month', 'days', 'period', 'series_options'),
+    'flows': ('days', 'start', 'end', 'resource', 'task', 'offset', 'limit', 'through_id', 'include_zero'),
 }
 
 FILTER_INFO = {
-    'month': {'type': 'string', 'description': '统计月份，YYYY-MM；period=month 时作为汇总窗口。'},
-    'days': {'type': 'integer', 'description': '趋势窗口天数（1-365），period=day 时生效。'},
-    'period': {'type': 'string', 'description': '汇总周期：day=今天、week=本周、month=选定月份。'},
-    'series': {'type': 'integer', 'description': '科研期数（1-9）；0 表示最新有记录的一期。'},
-    'scope': {'type': 'string', 'description': '科研口径：series=按期，consumable=心智/物资。'},
-    'task': {'type': 'string', 'description': '大世界任务标识（如 opsi_abyssal）或资源流水任务名；空表示全部。'},
-    'include_series': {'type': 'boolean', 'description': '是否返回时间线；关闭后响应更小。'},
-    'max_points': {'type': 'integer', 'description': '每条时间线最多返回的点数（0=全部），超过时等距抽样。'},
-    'start': {'type': 'string', 'description': '资源流水区间起点（本地时间），与 end 成对使用。'},
-    'end': {'type': 'string', 'description': '资源流水区间终点（本地时间，不含）。'},
-    'resource': {'type': 'string', 'description': '只看某个资源键（如 Oil）；空表示全部。'},
-    'offset': {'type': 'integer', 'description': '资源流水明细的起始偏移。'},
-    'limit': {'type': 'integer', 'description': '资源流水明细的页大小（1-1000）。'},
+    'month': {'type': 'string', 'description': '统计月份，YYYY-MM；period=month 时作为汇总窗口（azurpilot_get_statistics）。'},
+    'days': {'type': 'integer', 'description': '窗口天数（1-365）。在 azurpilot_get_statistics 中于 period=day 时生效；在 azurpilot_get_resource_flows 中缺省为 7，禁止与 start 同传（可与 end 同传）。'},
+    'period': {'type': 'string', 'description': '汇总周期：day=今天、week=本周、month=选定月份（azurpilot_get_statistics）。'},
+    'series_options': {'type': 'object', 'description': '时间线选项对象：{include?: boolean(默认 true), max_points?: integer(0-5000，默认 500，0=全部)}。用于 resources、action、commission、ships、storage。'},
+    'research_options': {'type': 'object', 'description': '科研掉落选项对象：{series?: integer(0-9，0=最新有记录的一期), scope?: "series"|"consumable"}。仅用于 category=research。'},
+    'loot_options': {'type': 'object', 'description': '大世界掉落选项对象：{task?: string(如 opsi_abyssal)}。仅用于 category=loot。'},
+    'start': {'type': 'string', 'description': '资源流水区间起点（本地时间）；仅用于 azurpilot_get_resource_flows，禁止与 days 同时传入。'},
+    'end': {'type': 'string', 'description': '资源流水区间终点（本地时间，不含）；仅用于 azurpilot_get_resource_flows（可与 start 或 days 搭配）。'},
+    'resource': {'type': 'string', 'description': '只看某个资源键（如 Oil）；空表示全部，仅用于 azurpilot_get_resource_flows。'},
+    'task': {'type': 'string', 'description': '资源流水任务名（如 Main）；空表示全部，仅用于 azurpilot_get_resource_flows。'},
+    'offset': {'type': 'integer', 'description': '资源流水明细的起始偏移（默认 0），仅用于 azurpilot_get_resource_flows。'},
+    'limit': {'type': 'integer', 'description': '资源流水明细的页大小（1-1000，默认 100），仅用于 azurpilot_get_resource_flows。'},
+    'through_id': {'type': 'integer', 'description': '分页锚点流水 ID（保证跨页翻页一致性），仅用于 azurpilot_get_resource_flows。'},
+    'include_zero': {'type': 'boolean', 'description': '是否包含零收支、零调整且未观测的冷门资源（默认 false），仅用于 azurpilot_get_resource_flows。'},
 }
 
 #: (分类, 指标键) -> 说明。动态指标（item:/resource:）由 metric_meaning 生成。
@@ -322,20 +368,6 @@ TABLE_INFO = {
             ('secret_per_round', '平均隐秘/轮', '每轮平均隐秘海域收益。'),
         ),
     },
-    'flows_resources': {
-        'title': '资源库存与区间收支',
-        'meaning': '资源管理页的库存与区间收支汇总；未知模板按物品归入「物品」分类。',
-        'columns': (
-            ('resource', '资源', '资源键。'),
-            ('group', '分类', '货币 / 材料 / 物品。'),
-            ('current', '当前库存', '最近一次余额记录；null 表示尚未观测。'),
-            ('income', '区间收入', '区间内正流水合计，不含手工调整。'),
-            ('expense', '区间支出', '区间内负流水合计，不含手工调整。'),
-            ('adjustment', '调整', '手工调整量。'),
-            ('records', '记录数', '区间内该资源的流水条数。'),
-            ('observed_at', '库存观测时间', '当前库存对应的时间。'),
-        ),
-    },
     'flows_detail': {
         'title': '资源流向汇总',
         'meaning': '按资源、任务、操作与证据类型汇总的区间收支。',
@@ -389,14 +421,30 @@ STATE_INFO = {
 }
 
 ERROR_INFO = {
-    'STATISTICS_UNAVAILABLE': ('统计库不可读或尚未初始化，无法生成报表。', False),
-    'STATISTICS_LOADING': ('统计库正被写入或初始化，暂时无法读取；稍后重试。', True),
+    'STATISTICS_UNAVAILABLE': ('统计库不可读或尚未初始化，无法生成报表或资源流向。', False),
+    'STATISTICS_LOADING': ('统计库正被写入或初始化，暂时无法读取；稍后重试 azurpilot_get_statistics 或 azurpilot_get_resource_flows。', True),
     'PERMISSION_DENIED': ('没有读取统计库或配置目录的权限。', False),
-    'INVALID_PARAMS': ('月份、区间或筛选参数不合法；按 details 修正后重试。', False),
-    'NOT_FOUND': ('实例或统计分类不存在；先用 list_instances 确认实例。', False),
+    'INVALID_PARAMS': ('月份、区间或筛选参数不合法；按 details 修正后重试当前工具（资源流水请用 azurpilot_get_resource_flows，其余统计请用 azurpilot_get_statistics）。', False),
+    'NOT_FOUND': ('实例或统计分类不存在；先用 azurpilot_list_instances 确认实例。', False),
     'TOOL_BUSY': ('工具执行槽已满，稍后重试。', True),
     'TOOL_TIMEOUT': ('查询超时，统计可能仍在计算；稍后重试。', True),
 }
+
+
+def resolve_resource_label(key: str, label: str = '', translations: dict = None) -> str:
+    """将资源键解析为标准简体中文名称，消除 'name' 占位符与未翻译英文键。"""
+    key_text = str(key or '')
+    label_text = str(label or '').strip()
+    if label_text and label_text not in ('name', key_text):
+        return label_text
+    if key_text in RESOURCE_LABELS:
+        return RESOURCE_LABELS[key_text]
+    if isinstance(translations, dict):
+        gui_dashboard = (translations.get('Gui') or {}).get('Dashboard') or {}
+        translated = gui_dashboard.get(key_text)
+        if isinstance(translated, str) and translated.strip():
+            return translated.strip()
+    return key_text
 
 
 def metric_meaning(category: str, key: str, label: str = '') -> str:

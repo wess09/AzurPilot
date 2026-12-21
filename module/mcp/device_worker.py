@@ -2,6 +2,7 @@
 import base64
 import json
 import os
+import re
 import subprocess
 import time
 import uuid
@@ -259,23 +260,187 @@ def dispatch_control(device, operation, params, width, height):
     raise DeviceOperationError('INVALID_PARAMS', f'未知控制动作：{operation}')
 
 
-def diagnose(device, params):
+def diagnose(device, params, instance=None):
     """
     执行受限只读诊断命令；不采集画面，也不改变设备状态。
 
     Args:
         device: 已初始化的 Device 实例。
         params (dict): 含 argv 与 timeout_ms 的参数。
+        instance (str | None): 实例名称。
 
     Returns:
-        dict: 命令输出与执行明细。
+        dict: 含 instance、argv、output 与 truncated 的结果字典。
     """
     argv = validate_shell(params['argv'])
     timeout = min(params.get('timeout_ms', 10000) / 1000, 20)
     output, clipped = truncate(device.adb_shell(argv, timeout=timeout))
-    return {'frame_id': None, 'width': None, 'height': None, 'frame_changed': None,
-            'frame_difference': None, 'observation_verified': False,
-            'detail': {'argv': argv}, 'output': output, 'truncated': clipped}
+    resolved_instance = (
+        instance
+        or getattr(getattr(device, 'config', None), 'config_name', None)
+        or os.environ.get('ALAS_CONFIG_NAME')
+    )
+    return {
+        'instance': resolved_instance,
+        'argv': argv,
+        'output': output,
+        'truncated': clipped,
+    }
+
+
+def _list_adb_devices():
+    """读取当前 ADB 设备列表；失败时返回空列表与错误信息，不抛异常。"""
+    adb = adb_executable()
+    environment = adb_environment()
+    try:
+        listing = subprocess.run(
+            [adb, 'devices'],
+            capture_output=True, text=True, timeout=10, env=environment,
+        )
+    except Exception as exc:
+        return [], {'code': 'ADB_UNAVAILABLE', 'message': str(exc) or type(exc).__name__}
+    if listing.returncode != 0:
+        message = (listing.stderr or listing.stdout or '').strip() or f'adb devices exited with {listing.returncode}'
+        return [], {'code': 'ADB_UNAVAILABLE', 'message': message}
+    devices = []
+    for line in listing.stdout.splitlines()[1:]:
+        parts = line.split()
+        if not parts:
+            continue
+        if len(parts) >= 2 and parts[1] != 'device':
+            devices.append(f'{parts[0]} ({parts[1]})')
+        else:
+            devices.append(parts[0])
+    return devices, None
+
+
+def _parse_display_size(output):
+    """从 wm size 输出中提取显示分辨率。"""
+    text = output or ''
+    for pattern in (r'Override size:\s*(\d+x\d+)', r'Physical size:\s*(\d+x\d+)', r'(\d+x\d+)'):
+        match = re.search(pattern, text)
+        if match:
+            return match.group(1)
+    return None
+
+
+def _parse_foreground_window(window_output, activity_output=None):
+    """从 dumpsys window/activity 输出中提取当前前台窗口或 Activity。"""
+    text = window_output or ''
+    for pattern in (
+        r'mCurrentFocus=Window\{[^\r\n]*?\s([^\s{}]+/[^\s{}]+)\}',
+        r'mFocusedApp=[^\r\n]*?\s([^\s{}]+/[^\s{}]+)',
+        r'mCurrentFocus=Window\{[^\r\n]*?\s([^\s{}]+)\}',
+    ):
+        match = re.search(pattern, text)
+        if match:
+            return match.group(1)
+    if activity_output:
+        match = re.search(
+            r'(?:topResumedActivity|mResumedActivity)[^\r\n]*?\s([^\s{}]+/[^\s{}]+)',
+            activity_output,
+        )
+        if match:
+            return match.group(1)
+    return None
+
+
+def diagnose_probe(device, instance, params=None):
+    """
+    只读设备健康探测（无需租约）：检查 ADB 设备列表、连接可达性、屏幕分辨率、
+    前台窗口与截图可用性；离线或单步失败时安全降级返回结构化结果。
+    """
+    adb_devices, adb_error = _list_adb_devices()
+    backend = None
+    if device is None:
+        os.environ['ALAS_CONFIG_NAME'] = instance
+        from module.config.config import AzurLaneConfig
+        from module.device.device import Device
+
+        try:
+            config = AzurLaneConfig(instance)
+            backend = str(getattr(config, 'Emulator_ScreenshotMethod', '') or '') or None
+            device = Device(config, auto_start_emulator=False, initialize_runtime=False)
+        except Exception as exc:
+            code = exc.code if isinstance(exc, DeviceOperationError) else (
+                'DEVICE_OFFLINE' if type(exc).__name__ == 'EmulatorNotRunningError' else 'DEVICE_UNREACHABLE'
+            )
+            message = str(exc) or type(exc).__name__
+            return {
+                'ok': False,
+                'reachable': False,
+                'adb_devices': adb_devices,
+                'display_size': None,
+                'foreground_window': None,
+                'screenshot_ok': False,
+                'backend': backend,
+                'error': {'code': code, 'message': message},
+            }
+    else:
+        config = getattr(device, 'config', None)
+        if config is not None:
+            backend = str(getattr(config, 'Emulator_ScreenshotMethod', '') or '') or None
+
+    reachable = False
+    display_size = None
+    foreground_window = None
+    screenshot_ok = False
+    probe_error = None
+
+    try:
+        size_output = device.adb_shell(['wm', 'size'], timeout=10)
+        reachable = True
+        display_size = _parse_display_size(size_output)
+    except Exception as exc:
+        probe_error = {
+            'code': exc.code if isinstance(exc, DeviceOperationError) else 'ADB_SHELL_FAILED',
+            'message': str(exc) or type(exc).__name__,
+        }
+
+    if reachable:
+        try:
+            window_output = device.adb_shell(['dumpsys', 'window'], timeout=10)
+            foreground_window = _parse_foreground_window(window_output)
+            if foreground_window is None:
+                activity_output = device.adb_shell(['dumpsys', 'activity', 'activities'], timeout=10)
+                foreground_window = _parse_foreground_window(window_output, activity_output)
+        except Exception as exc:
+            if probe_error is None:
+                probe_error = {
+                    'code': exc.code if isinstance(exc, DeviceOperationError) else 'FOREGROUND_PROBE_FAILED',
+                    'message': str(exc) or type(exc).__name__,
+                }
+
+        try:
+            if backend == 'auto' and hasattr(device, 'screenshot_adb'):
+                image = device.screenshot_adb()
+            else:
+                image = device.screenshot()
+            screenshot_ok = image is not None and getattr(image, 'size', 1) > 0
+            if not screenshot_ok and probe_error is None:
+                probe_error = {'code': 'SCREENSHOT_FAILED', 'message': '设备截图返回空图像'}
+        except Exception as exc:
+            screenshot_ok = False
+            if probe_error is None:
+                probe_error = {
+                    'code': exc.code if isinstance(exc, DeviceOperationError) else 'SCREENSHOT_FAILED',
+                    'message': str(exc) or type(exc).__name__,
+                }
+
+    if probe_error is None and adb_error is not None and not reachable:
+        probe_error = adb_error
+
+    ok = bool(reachable and screenshot_ok and probe_error is None)
+    return {
+        'ok': ok,
+        'reachable': reachable,
+        'adb_devices': adb_devices,
+        'display_size': display_size,
+        'foreground_window': foreground_window,
+        'screenshot_ok': screenshot_ok,
+        'backend': backend,
+        'error': probe_error,
+    }
 
 
 def perform(operation, instance, params=None):
@@ -298,9 +463,15 @@ def perform(operation, instance, params=None):
     prepare_environment()
     if operation == 'restart_adb':
         return restart_adb()
+    if operation == 'diagnose_probe':
+        return diagnose_probe(None, instance, params)
     os.environ['ALAS_CONFIG_NAME'] = instance
     from module.config.config import AzurLaneConfig
     from module.device.device import Device
+
+    if operation == 'adb_shell':
+        device = Device(AzurLaneConfig(instance), auto_start_emulator=False, initialize_runtime=False)
+        return diagnose(device, params, instance=instance)
 
     device = Device(AzurLaneConfig(instance))
     if operation == 'restart_emulator':
@@ -313,8 +484,6 @@ def perform(operation, instance, params=None):
         return capture(device, instance)
     if operation not in CONTROL_OPERATIONS:
         raise ValueError('未知设备操作')
-    if operation == 'adb_shell':
-        return diagnose(device, params)
 
     current = capture(device, instance)
     observed = params.get('frame_id')
@@ -348,6 +517,9 @@ def perform(operation, instance, params=None):
     difference = compare_signature(current['signature'], after['signature'])
     return {'frame_id': after['frame_id'], 'width': after['width'],
             'height': after['height'],
+            'orientation': after['orientation'],
+            'mime_type': after.get('mime_type', 'image/jpeg'),
+            'image': after['image'],
             'frame_changed': frame_changed(difference),
             'frame_difference': difference,
             'observation_verified': bool(observed),
