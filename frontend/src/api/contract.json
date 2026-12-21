@@ -3005,6 +3005,37 @@
       },
       "channel": "data"
     },
+    "emulator.open": {
+      "mutates": true,
+      "params": {
+        "additionalProperties": false,
+        "properties": {
+          "instance": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Instance",
+            "type": "string"
+          },
+          "nonce": {
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Nonce",
+            "type": "string"
+          },
+          "proof": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Proof",
+            "type": "string"
+          }
+        },
+        "required": [
+          "instance",
+          "nonce",
+          "proof"
+        ],
+        "title": "EmulatorOpenParams",
+        "type": "object"
+      }
+    },
     "statistics.refreshLoot": {
       "mutates": true,
       "params": {
@@ -3582,9 +3613,14 @@
       "mutates": false,
       "params": {
         "additionalProperties": false,
-        "description": "API 入参基础模型，禁止额外字段并启用严格类型校验。",
-        "properties": {},
-        "title": "Params",
+        "properties": {
+          "localOnly": {
+            "default": false,
+            "title": "Localonly",
+            "type": "boolean"
+          }
+        },
+        "title": "UpdateStatusParams",
         "type": "object"
       }
     },

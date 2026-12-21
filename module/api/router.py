@@ -116,6 +116,7 @@ class Router:
             'opsi.simulator.stop': Method(p.InstanceParams, lambda x: self.opsi_simulator.stop(x.instance), True),
             'opsi.simulator.figure': Method(p.InstanceParams, lambda x: self.opsi_simulator.figure(x.instance), data_channel=True),
             'preview.capture': Method(p.InstanceParams, lambda x: runtime.capture(x.instance), data_channel=True),
+            'emulator.open': Method(p.EmulatorOpenParams, self.open_emulator, True),
             'statistics.refreshLoot': Method(p.InstanceParams, self.refresh_loot, True),
             'statistics.report': Method(p.StatisticsReportParams, self.statistics_report, data_channel=True),
             'statistics.resourceFlows': Method(p.ResourceFlowsParams, self.resource_flows, data_channel=True),
@@ -312,6 +313,10 @@ class Router:
         """
         from module.api.meowfficer_service import clear
         return clear(self.configs, params.instance)
+
+    def open_emulator(self, params):
+        from module.runtime.emulator_remote import open_session
+        return open_session(self.runtime, params)
 
     @configured_database
     def dispatch(self, method: str, params: dict, *, local=False):
