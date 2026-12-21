@@ -12,7 +12,7 @@ from pathlib import Path
 
 from starlette.applications import Starlette
 from starlette.responses import FileResponse, JSONResponse, PlainTextResponse, Response
-from starlette.routing import Mount, Route, WebSocketRoute
+from starlette.routing import Match, Mount, Route, WebSocketRoute
 from starlette.staticfiles import StaticFiles
 
 from module.api import launcher_api, notify_api
@@ -70,7 +70,24 @@ class _LazyMcpMount:
     async def close(self):
         app = await asyncio.to_thread(self._take_for_close)
         if app is not None:
-            await app.state.tools.close()
+            try:
+                close_streamable = getattr(app.state, 'close_streamable', None)
+                if close_streamable is not None:
+                    await close_streamable()
+            finally:
+                await app.state.tools.close()
+
+
+class _McpRootMount(Mount):
+    """Match the MCP endpoint with or without a trailing slash."""
+
+    def matches(self, scope):
+        if scope.get('type') in {'http', 'websocket'} and scope.get('path') == self.path:
+            child_scope = dict(scope)
+            child_scope['path'] = '/'
+            child_scope['root_path'] = scope.get('root_path', '') + self.path
+            return Match.FULL, child_scope
+        return super().matches(scope)
 
 
 def create_app(*, root: Path = ROOT, password=None, manage_runtime=True, mount_mcp=True):
@@ -341,7 +358,7 @@ def create_app(*, root: Path = ROOT, password=None, manage_runtime=True, mount_m
         routes.append(Mount('/storage-items', StaticFiles(directory=storage_items)))
     if mount_mcp:
         mcp_app = _LazyMcpMount(configs, runtime, password)
-        routes.append(Mount('/mcp', mcp_app))
+        routes.append(_McpRootMount('/mcp', mcp_app))
     if State.frontend_dev:
         from module.api.frontend_dev import FrontendDevProxy
         routes.append(Mount('/', FrontendDevProxy()))

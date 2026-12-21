@@ -18400,7 +18400,10 @@
     ],
     "oil_at_start": 1,
     "oil_at_end": 10,
-    "max_level": 100
+    "max_level": 100,
+    "retrofit_names": [
+      "圣路易斯·改"
+    ]
   },
   "102141": {
     "name": {
@@ -57213,7 +57216,7 @@
       "en": "Glowworm (Retrofit)",
       "jp": "グローウォーム改",
       "tw": "螢火蟲.改",
-      "kr": "萤火虫.改"
+      "kr": "글로우웜·改"
     },
     "english_name": "HMS Glowworm",
     "nationality": 2,
@@ -57287,7 +57290,7 @@
       "en": "Hardy (Retrofit)",
       "jp": "勇敢.改",
       "tw": "勇敢.改",
-      "kr": "勇敢.改"
+      "kr": "하디·改"
     },
     "english_name": "HMS Hardy",
     "nationality": 2,
@@ -181828,8 +181831,8 @@
       "cn": "莫洛托夫",
       "en": "Molotov",
       "jp": "モロトフ",
-      "tw": null,
-      "kr": null
+      "tw": "莫洛托夫",
+      "kr": "몰로토프"
     },
     "english_name": "SN Molotov",
     "nationality": 7,
@@ -181902,8 +181905,8 @@
       "cn": "莫洛托夫",
       "en": "Molotov",
       "jp": "モロトフ",
-      "tw": null,
-      "kr": null
+      "tw": "莫洛托夫",
+      "kr": "몰로토프"
     },
     "english_name": "SN Molotov",
     "nationality": 7,
@@ -181976,8 +181979,8 @@
       "cn": "莫洛托夫",
       "en": "Molotov",
       "jp": "モロトフ",
-      "tw": null,
-      "kr": null
+      "tw": "莫洛托夫",
+      "kr": "몰로토프"
     },
     "english_name": "SN Molotov",
     "nationality": 7,
@@ -182050,8 +182053,8 @@
       "cn": "莫洛托夫",
       "en": "Molotov",
       "jp": "モロトフ",
-      "tw": null,
-      "kr": null
+      "tw": "莫洛托夫",
+      "kr": "몰로토프"
     },
     "english_name": "SN Molotov",
     "nationality": 7,
@@ -186338,8 +186341,8 @@
       "cn": "锡诺普",
       "en": "Sinop",
       "jp": "シノープ",
-      "tw": null,
-      "kr": null
+      "tw": "錫諾普",
+      "kr": "시노프"
     },
     "english_name": "SN Sinop",
     "nationality": 7,
@@ -186412,8 +186415,8 @@
       "cn": "锡诺普",
       "en": "Sinop",
       "jp": "シノープ",
-      "tw": null,
-      "kr": null
+      "tw": "錫諾普",
+      "kr": "시노프"
     },
     "english_name": "SN Sinop",
     "nationality": 7,
@@ -186486,8 +186489,8 @@
       "cn": "锡诺普",
       "en": "Sinop",
       "jp": "シノープ",
-      "tw": null,
-      "kr": null
+      "tw": "錫諾普",
+      "kr": "시노프"
     },
     "english_name": "SN Sinop",
     "nationality": 7,
@@ -186560,8 +186563,8 @@
       "cn": "锡诺普",
       "en": "Sinop",
       "jp": "シノープ",
-      "tw": null,
-      "kr": null
+      "tw": "錫諾普",
+      "kr": "시노프"
     },
     "english_name": "SN Sinop",
     "nationality": 7,
@@ -186634,8 +186637,8 @@
       "cn": "玛丽亚皇后",
       "en": "Imperatritsa Mariya",
       "jp": "インペラトリッツァ・マリーヤ",
-      "tw": null,
-      "kr": null
+      "tw": "瑪麗亞皇后",
+      "kr": "임페라트리차 마리야"
     },
     "english_name": "SN Empress Maria",
     "nationality": 7,
@@ -186708,8 +186711,8 @@
       "cn": "玛丽亚皇后",
       "en": "Imperatritsa Mariya",
       "jp": "インペラトリッツァ・マリーヤ",
-      "tw": null,
-      "kr": null
+      "tw": "瑪麗亞皇后",
+      "kr": "임페라트리차 마리야"
     },
     "english_name": "SN Empress Maria",
     "nationality": 7,
@@ -186782,8 +186785,8 @@
       "cn": "玛丽亚皇后",
       "en": "Imperatritsa Mariya",
       "jp": "インペラトリッツァ・マリーヤ",
-      "tw": null,
-      "kr": null
+      "tw": "瑪麗亞皇后",
+      "kr": "임페라트리차 마리야"
     },
     "english_name": "SN Empress Maria",
     "nationality": 7,
@@ -186856,8 +186859,8 @@
       "cn": "玛丽亚皇后",
       "en": "Imperatritsa Mariya",
       "jp": "インペラトリッツァ・マリーヤ",
-      "tw": null,
-      "kr": null
+      "tw": "瑪麗亞皇后",
+      "kr": "임페라트리차 마리야"
     },
     "english_name": "SN Empress Maria",
     "nationality": 7,
@@ -190172,6 +190175,302 @@
     "oil_at_end": 9,
     "max_level": 100
   },
+  "801101": {
+    "name": {
+      "cn": "空想",
+      "en": "Le Fantasque",
+      "jp": "ル・ファンタスク",
+      "tw": null,
+      "kr": null
+    },
+    "english_name": "FFNF Le Fantasque",
+    "nationality": 8,
+    "nation_name": "自由鸢尾",
+    "type": 1,
+    "type_name": "驱逐",
+    "rarity": 6,
+    "rarity_name": "UR",
+    "star": 3,
+    "star_max": 6,
+    "group_type": 80110,
+    "is_retrofit": false,
+    "retrofit_base_id": null,
+    "is_type2": false,
+    "type2_base_id": null,
+    "armor_type": 1,
+    "attrs": {
+      "durability": 338,
+      "cannon": 25,
+      "torpedo": 69,
+      "antiaircraft": 32,
+      "air": 0,
+      "reload": 83,
+      "armor": 0,
+      "hit": 77,
+      "dodge": 80,
+      "speed": 49.2,
+      "luck": 74,
+      "antisub": 51
+    },
+    "attrs_growth": {
+      "durability": 9631,
+      "cannon": 345,
+      "torpedo": 890,
+      "antiaircraft": 693,
+      "air": 0,
+      "reload": 578,
+      "armor": 0,
+      "hit": 1187,
+      "dodge": 1533,
+      "speed": 0,
+      "luck": 0,
+      "antisub": 582
+    },
+    "equip_slots": [
+      [
+        1
+      ],
+      [
+        5
+      ],
+      [
+        6
+      ],
+      [
+        10,
+        14
+      ],
+      [
+        10,
+        14
+      ]
+    ],
+    "oil_at_start": 1,
+    "oil_at_end": 12,
+    "max_level": 100
+  },
+  "801102": {
+    "name": {
+      "cn": "空想",
+      "en": "Le Fantasque",
+      "jp": "ル・ファンタスク",
+      "tw": null,
+      "kr": null
+    },
+    "english_name": "FFNF Le Fantasque",
+    "nationality": 8,
+    "nation_name": "自由鸢尾",
+    "type": 1,
+    "type_name": "驱逐",
+    "rarity": 6,
+    "rarity_name": "UR",
+    "star": 4,
+    "star_max": 6,
+    "group_type": 80110,
+    "is_retrofit": false,
+    "retrofit_base_id": null,
+    "is_type2": false,
+    "type2_base_id": null,
+    "armor_type": 1,
+    "attrs": {
+      "durability": 420,
+      "cannon": 31,
+      "torpedo": 86,
+      "antiaircraft": 40,
+      "air": 0,
+      "reload": 83,
+      "armor": 0,
+      "hit": 77,
+      "dodge": 80,
+      "speed": 49.2,
+      "luck": 74,
+      "antisub": 64
+    },
+    "attrs_growth": {
+      "durability": 9631,
+      "cannon": 345,
+      "torpedo": 890,
+      "antiaircraft": 693,
+      "air": 0,
+      "reload": 578,
+      "armor": 0,
+      "hit": 1187,
+      "dodge": 1533,
+      "speed": 0,
+      "luck": 0,
+      "antisub": 582
+    },
+    "equip_slots": [
+      [
+        1
+      ],
+      [
+        5
+      ],
+      [
+        6
+      ],
+      [
+        10,
+        14
+      ],
+      [
+        10,
+        14
+      ]
+    ],
+    "oil_at_start": 1,
+    "oil_at_end": 12,
+    "max_level": 100
+  },
+  "801103": {
+    "name": {
+      "cn": "空想",
+      "en": "Le Fantasque",
+      "jp": "ル・ファンタスク",
+      "tw": null,
+      "kr": null
+    },
+    "english_name": "FFNF Le Fantasque",
+    "nationality": 8,
+    "nation_name": "自由鸢尾",
+    "type": 1,
+    "type_name": "驱逐",
+    "rarity": 6,
+    "rarity_name": "UR",
+    "star": 5,
+    "star_max": 6,
+    "group_type": 80110,
+    "is_retrofit": false,
+    "retrofit_base_id": null,
+    "is_type2": false,
+    "type2_base_id": null,
+    "armor_type": 1,
+    "attrs": {
+      "durability": 585,
+      "cannon": 43,
+      "torpedo": 120,
+      "antiaircraft": 55,
+      "air": 0,
+      "reload": 83,
+      "armor": 0,
+      "hit": 77,
+      "dodge": 80,
+      "speed": 49.2,
+      "luck": 74,
+      "antisub": 89
+    },
+    "attrs_growth": {
+      "durability": 9631,
+      "cannon": 345,
+      "torpedo": 890,
+      "antiaircraft": 693,
+      "air": 0,
+      "reload": 578,
+      "armor": 0,
+      "hit": 1187,
+      "dodge": 1533,
+      "speed": 0,
+      "luck": 0,
+      "antisub": 582
+    },
+    "equip_slots": [
+      [
+        1
+      ],
+      [
+        5
+      ],
+      [
+        6
+      ],
+      [
+        10,
+        14
+      ],
+      [
+        10,
+        14
+      ]
+    ],
+    "oil_at_start": 1,
+    "oil_at_end": 12,
+    "max_level": 100
+  },
+  "801104": {
+    "name": {
+      "cn": "空想",
+      "en": "Le Fantasque",
+      "jp": "ル・ファンタスク",
+      "tw": null,
+      "kr": null
+    },
+    "english_name": "FFNF Le Fantasque",
+    "nationality": 8,
+    "nation_name": "自由鸢尾",
+    "type": 1,
+    "type_name": "驱逐",
+    "rarity": 6,
+    "rarity_name": "UR",
+    "star": 6,
+    "star_max": 6,
+    "group_type": 80110,
+    "is_retrofit": false,
+    "retrofit_base_id": null,
+    "is_type2": false,
+    "type2_base_id": null,
+    "armor_type": 1,
+    "attrs": {
+      "durability": 833,
+      "cannon": 62,
+      "torpedo": 172,
+      "antiaircraft": 79,
+      "air": 0,
+      "reload": 83,
+      "armor": 0,
+      "hit": 77,
+      "dodge": 80,
+      "speed": 49.2,
+      "luck": 74,
+      "antisub": 127
+    },
+    "attrs_growth": {
+      "durability": 9631,
+      "cannon": 345,
+      "torpedo": 890,
+      "antiaircraft": 693,
+      "air": 0,
+      "reload": 578,
+      "armor": 0,
+      "hit": 1187,
+      "dodge": 1533,
+      "speed": 0,
+      "luck": 0,
+      "antisub": 582
+    },
+    "equip_slots": [
+      [
+        1
+      ],
+      [
+        5
+      ],
+      [
+        6
+      ],
+      [
+        10,
+        14
+      ],
+      [
+        10,
+        14
+      ]
+    ],
+    "oil_at_start": 1,
+    "oil_at_end": 12,
+    "max_level": 100
+  },
   "802011": {
     "name": {
       "cn": "埃米尔·贝尔汀",
@@ -191357,6 +191656,302 @@
     ],
     "oil_at_start": 1,
     "oil_at_end": 10,
+    "max_level": 100
+  },
+  "802051": {
+    "name": {
+      "cn": "乔治·莱格",
+      "en": "Georges Leygues",
+      "jp": "ジョルジュ・レイグ",
+      "tw": null,
+      "kr": null
+    },
+    "english_name": "FFNF Georges Leygues",
+    "nationality": 8,
+    "nation_name": "自由鸢尾",
+    "type": 2,
+    "type_name": "轻巡",
+    "rarity": 5,
+    "rarity_name": "SSR",
+    "star": 3,
+    "star_max": 6,
+    "group_type": 80205,
+    "is_retrofit": false,
+    "retrofit_base_id": null,
+    "is_type2": false,
+    "type2_base_id": null,
+    "armor_type": 1,
+    "attrs": {
+      "durability": 601,
+      "cannon": 34,
+      "torpedo": 55,
+      "antiaircraft": 70,
+      "air": 0,
+      "reload": 71,
+      "armor": 0,
+      "hit": 60,
+      "dodge": 38,
+      "speed": 31,
+      "luck": 60,
+      "antisub": 38
+    },
+    "attrs_growth": {
+      "durability": 17124,
+      "cannon": 470,
+      "torpedo": 734,
+      "antiaircraft": 1453,
+      "air": 0,
+      "reload": 496,
+      "armor": 0,
+      "hit": 881,
+      "dodge": 736,
+      "speed": 0,
+      "luck": 0,
+      "antisub": 447
+    },
+    "equip_slots": [
+      [
+        2
+      ],
+      [
+        5
+      ],
+      [
+        6
+      ],
+      [
+        10,
+        14
+      ],
+      [
+        10,
+        14
+      ]
+    ],
+    "oil_at_start": 1,
+    "oil_at_end": 5,
+    "max_level": 100
+  },
+  "802052": {
+    "name": {
+      "cn": "乔治·莱格",
+      "en": "Georges Leygues",
+      "jp": "ジョルジュ・レイグ",
+      "tw": null,
+      "kr": null
+    },
+    "english_name": "FFNF Georges Leygues",
+    "nationality": 8,
+    "nation_name": "自由鸢尾",
+    "type": 2,
+    "type_name": "轻巡",
+    "rarity": 5,
+    "rarity_name": "SSR",
+    "star": 4,
+    "star_max": 6,
+    "group_type": 80205,
+    "is_retrofit": false,
+    "retrofit_base_id": null,
+    "is_type2": false,
+    "type2_base_id": null,
+    "armor_type": 1,
+    "attrs": {
+      "durability": 748,
+      "cannon": 42,
+      "torpedo": 69,
+      "antiaircraft": 87,
+      "air": 0,
+      "reload": 71,
+      "armor": 0,
+      "hit": 60,
+      "dodge": 38,
+      "speed": 31,
+      "luck": 60,
+      "antisub": 47
+    },
+    "attrs_growth": {
+      "durability": 17124,
+      "cannon": 470,
+      "torpedo": 734,
+      "antiaircraft": 1453,
+      "air": 0,
+      "reload": 496,
+      "armor": 0,
+      "hit": 881,
+      "dodge": 736,
+      "speed": 0,
+      "luck": 0,
+      "antisub": 447
+    },
+    "equip_slots": [
+      [
+        2
+      ],
+      [
+        5
+      ],
+      [
+        6
+      ],
+      [
+        10,
+        14
+      ],
+      [
+        10,
+        14
+      ]
+    ],
+    "oil_at_start": 1,
+    "oil_at_end": 7,
+    "max_level": 100
+  },
+  "802053": {
+    "name": {
+      "cn": "乔治·莱格",
+      "en": "Georges Leygues",
+      "jp": "ジョルジュ・レイグ",
+      "tw": null,
+      "kr": null
+    },
+    "english_name": "FFNF Georges Leygues",
+    "nationality": 8,
+    "nation_name": "自由鸢尾",
+    "type": 2,
+    "type_name": "轻巡",
+    "rarity": 5,
+    "rarity_name": "SSR",
+    "star": 5,
+    "star_max": 6,
+    "group_type": 80205,
+    "is_retrofit": false,
+    "retrofit_base_id": null,
+    "is_type2": false,
+    "type2_base_id": null,
+    "armor_type": 1,
+    "attrs": {
+      "durability": 1041,
+      "cannon": 59,
+      "torpedo": 96,
+      "antiaircraft": 121,
+      "air": 0,
+      "reload": 71,
+      "armor": 0,
+      "hit": 60,
+      "dodge": 38,
+      "speed": 31,
+      "luck": 60,
+      "antisub": 66
+    },
+    "attrs_growth": {
+      "durability": 17124,
+      "cannon": 470,
+      "torpedo": 734,
+      "antiaircraft": 1453,
+      "air": 0,
+      "reload": 496,
+      "armor": 0,
+      "hit": 881,
+      "dodge": 736,
+      "speed": 0,
+      "luck": 0,
+      "antisub": 447
+    },
+    "equip_slots": [
+      [
+        2
+      ],
+      [
+        5
+      ],
+      [
+        6
+      ],
+      [
+        10,
+        14
+      ],
+      [
+        10,
+        14
+      ]
+    ],
+    "oil_at_start": 1,
+    "oil_at_end": 9,
+    "max_level": 100
+  },
+  "802054": {
+    "name": {
+      "cn": "乔治·莱格",
+      "en": "Georges Leygues",
+      "jp": "ジョルジュ・レイグ",
+      "tw": null,
+      "kr": null
+    },
+    "english_name": "FFNF Georges Leygues",
+    "nationality": 8,
+    "nation_name": "自由鸢尾",
+    "type": 2,
+    "type_name": "轻巡",
+    "rarity": 5,
+    "rarity_name": "SSR",
+    "star": 6,
+    "star_max": 6,
+    "group_type": 80205,
+    "is_retrofit": false,
+    "retrofit_base_id": null,
+    "is_type2": false,
+    "type2_base_id": null,
+    "armor_type": 1,
+    "attrs": {
+      "durability": 1481,
+      "cannon": 84,
+      "torpedo": 136,
+      "antiaircraft": 172,
+      "air": 0,
+      "reload": 71,
+      "armor": 0,
+      "hit": 60,
+      "dodge": 38,
+      "speed": 31,
+      "luck": 60,
+      "antisub": 94
+    },
+    "attrs_growth": {
+      "durability": 17124,
+      "cannon": 470,
+      "torpedo": 734,
+      "antiaircraft": 1453,
+      "air": 0,
+      "reload": 496,
+      "armor": 0,
+      "hit": 881,
+      "dodge": 736,
+      "speed": 0,
+      "luck": 0,
+      "antisub": 447
+    },
+    "equip_slots": [
+      [
+        2
+      ],
+      [
+        5
+      ],
+      [
+        6
+      ],
+      [
+        10,
+        14
+      ],
+      [
+        10,
+        14
+      ]
+    ],
+    "oil_at_start": 1,
+    "oil_at_end": 11,
     "max_level": 100
   },
   "803011": {
@@ -193375,6 +193970,302 @@
       "reload": 445,
       "armor": 0,
       "hit": 350,
+      "dodge": 263,
+      "speed": 0,
+      "luck": 0,
+      "antisub": 0
+    },
+    "equip_slots": [
+      [
+        4
+      ],
+      [
+        1,
+        2
+      ],
+      [
+        6,
+        21
+      ],
+      [
+        10
+      ],
+      [
+        10
+      ]
+    ],
+    "oil_at_start": 1,
+    "oil_at_end": 17,
+    "max_level": 100
+  },
+  "805041": {
+    "name": {
+      "cn": "诺曼底",
+      "en": "Normandie",
+      "jp": "ノルマンディー",
+      "tw": null,
+      "kr": null
+    },
+    "english_name": "FFNF Normandie",
+    "nationality": 8,
+    "nation_name": "自由鸢尾",
+    "type": 5,
+    "type_name": "战列",
+    "rarity": 6,
+    "rarity_name": "UR",
+    "star": 3,
+    "star_max": 6,
+    "group_type": 80504,
+    "is_retrofit": false,
+    "retrofit_base_id": null,
+    "is_type2": false,
+    "type2_base_id": null,
+    "armor_type": 3,
+    "attrs": {
+      "durability": 1510,
+      "cannon": 86,
+      "torpedo": 0,
+      "antiaircraft": 55,
+      "air": 0,
+      "reload": 66,
+      "armor": 0,
+      "hit": 26,
+      "dodge": 9,
+      "speed": 32,
+      "luck": 66,
+      "antisub": 0
+    },
+    "attrs_growth": {
+      "durability": 40843,
+      "cannon": 1045,
+      "torpedo": 0,
+      "antiaircraft": 1183,
+      "air": 0,
+      "reload": 457,
+      "armor": 0,
+      "hit": 379,
+      "dodge": 263,
+      "speed": 0,
+      "luck": 0,
+      "antisub": 0
+    },
+    "equip_slots": [
+      [
+        4
+      ],
+      [
+        1,
+        2
+      ],
+      [
+        6,
+        21
+      ],
+      [
+        10
+      ],
+      [
+        10
+      ]
+    ],
+    "oil_at_start": 1,
+    "oil_at_end": 17,
+    "max_level": 100
+  },
+  "805042": {
+    "name": {
+      "cn": "诺曼底",
+      "en": "Normandie",
+      "jp": "ノルマンディー",
+      "tw": null,
+      "kr": null
+    },
+    "english_name": "FFNF Normandie",
+    "nationality": 8,
+    "nation_name": "自由鸢尾",
+    "type": 5,
+    "type_name": "战列",
+    "rarity": 6,
+    "rarity_name": "UR",
+    "star": 4,
+    "star_max": 6,
+    "group_type": 80504,
+    "is_retrofit": false,
+    "retrofit_base_id": null,
+    "is_type2": false,
+    "type2_base_id": null,
+    "armor_type": 3,
+    "attrs": {
+      "durability": 1878,
+      "cannon": 107,
+      "torpedo": 0,
+      "antiaircraft": 69,
+      "air": 0,
+      "reload": 66,
+      "armor": 0,
+      "hit": 26,
+      "dodge": 9,
+      "speed": 32,
+      "luck": 66,
+      "antisub": 0
+    },
+    "attrs_growth": {
+      "durability": 40843,
+      "cannon": 1045,
+      "torpedo": 0,
+      "antiaircraft": 1183,
+      "air": 0,
+      "reload": 457,
+      "armor": 0,
+      "hit": 379,
+      "dodge": 263,
+      "speed": 0,
+      "luck": 0,
+      "antisub": 0
+    },
+    "equip_slots": [
+      [
+        4
+      ],
+      [
+        1,
+        2
+      ],
+      [
+        6,
+        21
+      ],
+      [
+        10
+      ],
+      [
+        10
+      ]
+    ],
+    "oil_at_start": 1,
+    "oil_at_end": 17,
+    "max_level": 100
+  },
+  "805043": {
+    "name": {
+      "cn": "诺曼底",
+      "en": "Normandie",
+      "jp": "ノルマンディー",
+      "tw": null,
+      "kr": null
+    },
+    "english_name": "FFNF Normandie",
+    "nationality": 8,
+    "nation_name": "自由鸢尾",
+    "type": 5,
+    "type_name": "战列",
+    "rarity": 6,
+    "rarity_name": "UR",
+    "star": 5,
+    "star_max": 6,
+    "group_type": 80504,
+    "is_retrofit": false,
+    "retrofit_base_id": null,
+    "is_type2": false,
+    "type2_base_id": null,
+    "armor_type": 3,
+    "attrs": {
+      "durability": 2615,
+      "cannon": 150,
+      "torpedo": 0,
+      "antiaircraft": 96,
+      "air": 0,
+      "reload": 66,
+      "armor": 0,
+      "hit": 26,
+      "dodge": 9,
+      "speed": 32,
+      "luck": 66,
+      "antisub": 0
+    },
+    "attrs_growth": {
+      "durability": 40843,
+      "cannon": 1045,
+      "torpedo": 0,
+      "antiaircraft": 1183,
+      "air": 0,
+      "reload": 457,
+      "armor": 0,
+      "hit": 379,
+      "dodge": 263,
+      "speed": 0,
+      "luck": 0,
+      "antisub": 0
+    },
+    "equip_slots": [
+      [
+        4
+      ],
+      [
+        1,
+        2
+      ],
+      [
+        6,
+        21
+      ],
+      [
+        10
+      ],
+      [
+        10
+      ]
+    ],
+    "oil_at_start": 1,
+    "oil_at_end": 17,
+    "max_level": 100
+  },
+  "805044": {
+    "name": {
+      "cn": "诺曼底",
+      "en": "Normandie",
+      "jp": "ノルマンディー",
+      "tw": null,
+      "kr": null
+    },
+    "english_name": "FFNF Normandie",
+    "nationality": 8,
+    "nation_name": "自由鸢尾",
+    "type": 5,
+    "type_name": "战列",
+    "rarity": 6,
+    "rarity_name": "UR",
+    "star": 6,
+    "star_max": 6,
+    "group_type": 80504,
+    "is_retrofit": false,
+    "retrofit_base_id": null,
+    "is_type2": false,
+    "type2_base_id": null,
+    "armor_type": 3,
+    "attrs": {
+      "durability": 3719,
+      "cannon": 214,
+      "torpedo": 0,
+      "antiaircraft": 136,
+      "air": 0,
+      "reload": 66,
+      "armor": 0,
+      "hit": 26,
+      "dodge": 9,
+      "speed": 32,
+      "luck": 66,
+      "antisub": 0
+    },
+    "attrs_growth": {
+      "durability": 40843,
+      "cannon": 1045,
+      "torpedo": 0,
+      "antiaircraft": 1183,
+      "air": 0,
+      "reload": 457,
+      "armor": 0,
+      "hit": 379,
       "dodge": 263,
       "speed": 0,
       "luck": 0,
@@ -196046,6 +196937,302 @@
     "oil_at_end": 9,
     "max_level": 100
   },
+  "901151": {
+    "name": {
+      "cn": "卡萨尔",
+      "en": "Cassard",
+      "jp": "カサール",
+      "tw": null,
+      "kr": null
+    },
+    "english_name": "MNF Cassard",
+    "nationality": 9,
+    "nation_name": "维希教廷",
+    "type": 1,
+    "type_name": "驱逐",
+    "rarity": 4,
+    "rarity_name": "SR",
+    "star": 2,
+    "star_max": 5,
+    "group_type": 90115,
+    "is_retrofit": false,
+    "retrofit_base_id": null,
+    "is_type2": false,
+    "type2_base_id": null,
+    "armor_type": 1,
+    "attrs": {
+      "durability": 301,
+      "cannon": 25,
+      "torpedo": 57,
+      "antiaircraft": 30,
+      "air": 0,
+      "reload": 77,
+      "armor": 0,
+      "hit": 77,
+      "dodge": 78,
+      "speed": 43.2,
+      "luck": 50,
+      "antisub": 51
+    },
+    "attrs_growth": {
+      "durability": 8580,
+      "cannon": 342,
+      "torpedo": 756,
+      "antiaircraft": 656,
+      "air": 0,
+      "reload": 534,
+      "armor": 0,
+      "hit": 1187,
+      "dodge": 1445,
+      "speed": 0,
+      "luck": 0,
+      "antisub": 583
+    },
+    "equip_slots": [
+      [
+        1
+      ],
+      [
+        5
+      ],
+      [
+        6
+      ],
+      [
+        10,
+        14
+      ],
+      [
+        10,
+        14
+      ]
+    ],
+    "oil_at_start": 1,
+    "oil_at_end": 3,
+    "max_level": 100
+  },
+  "901152": {
+    "name": {
+      "cn": "卡萨尔",
+      "en": "Cassard",
+      "jp": "カサール",
+      "tw": null,
+      "kr": null
+    },
+    "english_name": "MNF Cassard",
+    "nationality": 9,
+    "nation_name": "维希教廷",
+    "type": 1,
+    "type_name": "驱逐",
+    "rarity": 4,
+    "rarity_name": "SR",
+    "star": 3,
+    "star_max": 5,
+    "group_type": 90115,
+    "is_retrofit": false,
+    "retrofit_base_id": null,
+    "is_type2": false,
+    "type2_base_id": null,
+    "armor_type": 1,
+    "attrs": {
+      "durability": 374,
+      "cannon": 31,
+      "torpedo": 71,
+      "antiaircraft": 37,
+      "air": 0,
+      "reload": 77,
+      "armor": 0,
+      "hit": 77,
+      "dodge": 78,
+      "speed": 43.2,
+      "luck": 50,
+      "antisub": 64
+    },
+    "attrs_growth": {
+      "durability": 8580,
+      "cannon": 342,
+      "torpedo": 756,
+      "antiaircraft": 656,
+      "air": 0,
+      "reload": 534,
+      "armor": 0,
+      "hit": 1187,
+      "dodge": 1445,
+      "speed": 0,
+      "luck": 0,
+      "antisub": 583
+    },
+    "equip_slots": [
+      [
+        1
+      ],
+      [
+        5
+      ],
+      [
+        6
+      ],
+      [
+        10,
+        14
+      ],
+      [
+        10,
+        14
+      ]
+    ],
+    "oil_at_start": 1,
+    "oil_at_end": 5,
+    "max_level": 100
+  },
+  "901153": {
+    "name": {
+      "cn": "卡萨尔",
+      "en": "Cassard",
+      "jp": "カサール",
+      "tw": null,
+      "kr": null
+    },
+    "english_name": "MNF Cassard",
+    "nationality": 9,
+    "nation_name": "维希教廷",
+    "type": 1,
+    "type_name": "驱逐",
+    "rarity": 4,
+    "rarity_name": "SR",
+    "star": 4,
+    "star_max": 5,
+    "group_type": 90115,
+    "is_retrofit": false,
+    "retrofit_base_id": null,
+    "is_type2": false,
+    "type2_base_id": null,
+    "armor_type": 1,
+    "attrs": {
+      "durability": 521,
+      "cannon": 43,
+      "torpedo": 99,
+      "antiaircraft": 52,
+      "air": 0,
+      "reload": 77,
+      "armor": 0,
+      "hit": 77,
+      "dodge": 78,
+      "speed": 43.2,
+      "luck": 50,
+      "antisub": 89
+    },
+    "attrs_growth": {
+      "durability": 8580,
+      "cannon": 342,
+      "torpedo": 756,
+      "antiaircraft": 656,
+      "air": 0,
+      "reload": 534,
+      "armor": 0,
+      "hit": 1187,
+      "dodge": 1445,
+      "speed": 0,
+      "luck": 0,
+      "antisub": 583
+    },
+    "equip_slots": [
+      [
+        1
+      ],
+      [
+        5
+      ],
+      [
+        6
+      ],
+      [
+        10,
+        14
+      ],
+      [
+        10,
+        14
+      ]
+    ],
+    "oil_at_start": 1,
+    "oil_at_end": 7,
+    "max_level": 100
+  },
+  "901154": {
+    "name": {
+      "cn": "卡萨尔",
+      "en": "Cassard",
+      "jp": "カサール",
+      "tw": null,
+      "kr": null
+    },
+    "english_name": "MNF Cassard",
+    "nationality": 9,
+    "nation_name": "维希教廷",
+    "type": 1,
+    "type_name": "驱逐",
+    "rarity": 4,
+    "rarity_name": "SR",
+    "star": 5,
+    "star_max": 5,
+    "group_type": 90115,
+    "is_retrofit": false,
+    "retrofit_base_id": null,
+    "is_type2": false,
+    "type2_base_id": null,
+    "armor_type": 1,
+    "attrs": {
+      "durability": 742,
+      "cannon": 62,
+      "torpedo": 141,
+      "antiaircraft": 74,
+      "air": 0,
+      "reload": 77,
+      "armor": 0,
+      "hit": 77,
+      "dodge": 78,
+      "speed": 43.2,
+      "luck": 50,
+      "antisub": 127
+    },
+    "attrs_growth": {
+      "durability": 8580,
+      "cannon": 342,
+      "torpedo": 756,
+      "antiaircraft": 656,
+      "air": 0,
+      "reload": 534,
+      "armor": 0,
+      "hit": 1187,
+      "dodge": 1445,
+      "speed": 0,
+      "luck": 0,
+      "antisub": 583
+    },
+    "equip_slots": [
+      [
+        1
+      ],
+      [
+        5
+      ],
+      [
+        6
+      ],
+      [
+        10,
+        14
+      ],
+      [
+        10,
+        14
+      ]
+    ],
+    "oil_at_start": 1,
+    "oil_at_end": 9,
+    "max_level": 100
+  },
   "901041": {
     "name": {
       "cn": "凯尔圣",
@@ -198412,6 +199599,302 @@
     ],
     "oil_at_start": 1,
     "oil_at_end": 10,
+    "max_level": 100
+  },
+  "901161": {
+    "name": {
+      "cn": "骑士保罗",
+      "en": "Chevalier Paul",
+      "jp": "シュヴァリエ・ポール",
+      "tw": null,
+      "kr": null
+    },
+    "english_name": "MNF Chevalier Paul",
+    "nationality": 9,
+    "nation_name": "维希教廷",
+    "type": 1,
+    "type_name": "驱逐",
+    "rarity": 4,
+    "rarity_name": "SR",
+    "star": 2,
+    "star_max": 5,
+    "group_type": 90116,
+    "is_retrofit": false,
+    "retrofit_base_id": null,
+    "is_type2": false,
+    "type2_base_id": null,
+    "armor_type": 1,
+    "attrs": {
+      "durability": 301,
+      "cannon": 25,
+      "torpedo": 57,
+      "antiaircraft": 31,
+      "air": 0,
+      "reload": 77,
+      "armor": 0,
+      "hit": 76,
+      "dodge": 78,
+      "speed": 43.2,
+      "luck": 41,
+      "antisub": 52
+    },
+    "attrs_growth": {
+      "durability": 8580,
+      "cannon": 350,
+      "torpedo": 765,
+      "antiaircraft": 673,
+      "air": 0,
+      "reload": 534,
+      "armor": 0,
+      "hit": 1163,
+      "dodge": 1445,
+      "speed": 0,
+      "luck": 0,
+      "antisub": 593
+    },
+    "equip_slots": [
+      [
+        1
+      ],
+      [
+        5
+      ],
+      [
+        6
+      ],
+      [
+        10,
+        14
+      ],
+      [
+        10,
+        14
+      ]
+    ],
+    "oil_at_start": 1,
+    "oil_at_end": 3,
+    "max_level": 100
+  },
+  "901162": {
+    "name": {
+      "cn": "骑士保罗",
+      "en": "Chevalier Paul",
+      "jp": "シュヴァリエ・ポール",
+      "tw": null,
+      "kr": null
+    },
+    "english_name": "MNF Chevalier Paul",
+    "nationality": 9,
+    "nation_name": "维希教廷",
+    "type": 1,
+    "type_name": "驱逐",
+    "rarity": 4,
+    "rarity_name": "SR",
+    "star": 3,
+    "star_max": 5,
+    "group_type": 90116,
+    "is_retrofit": false,
+    "retrofit_base_id": null,
+    "is_type2": false,
+    "type2_base_id": null,
+    "armor_type": 1,
+    "attrs": {
+      "durability": 374,
+      "cannon": 31,
+      "torpedo": 71,
+      "antiaircraft": 39,
+      "air": 0,
+      "reload": 77,
+      "armor": 0,
+      "hit": 76,
+      "dodge": 78,
+      "speed": 43.2,
+      "luck": 41,
+      "antisub": 65
+    },
+    "attrs_growth": {
+      "durability": 8580,
+      "cannon": 350,
+      "torpedo": 765,
+      "antiaircraft": 673,
+      "air": 0,
+      "reload": 534,
+      "armor": 0,
+      "hit": 1163,
+      "dodge": 1445,
+      "speed": 0,
+      "luck": 0,
+      "antisub": 593
+    },
+    "equip_slots": [
+      [
+        1
+      ],
+      [
+        5
+      ],
+      [
+        6
+      ],
+      [
+        10,
+        14
+      ],
+      [
+        10,
+        14
+      ]
+    ],
+    "oil_at_start": 1,
+    "oil_at_end": 5,
+    "max_level": 100
+  },
+  "901163": {
+    "name": {
+      "cn": "骑士保罗",
+      "en": "Chevalier Paul",
+      "jp": "シュヴァリエ・ポール",
+      "tw": null,
+      "kr": null
+    },
+    "english_name": "MNF Chevalier Paul",
+    "nationality": 9,
+    "nation_name": "维希教廷",
+    "type": 1,
+    "type_name": "驱逐",
+    "rarity": 4,
+    "rarity_name": "SR",
+    "star": 4,
+    "star_max": 5,
+    "group_type": 90116,
+    "is_retrofit": false,
+    "retrofit_base_id": null,
+    "is_type2": false,
+    "type2_base_id": null,
+    "armor_type": 1,
+    "attrs": {
+      "durability": 521,
+      "cannon": 44,
+      "torpedo": 100,
+      "antiaircraft": 54,
+      "air": 0,
+      "reload": 77,
+      "armor": 0,
+      "hit": 76,
+      "dodge": 78,
+      "speed": 43.2,
+      "luck": 41,
+      "antisub": 91
+    },
+    "attrs_growth": {
+      "durability": 8580,
+      "cannon": 350,
+      "torpedo": 765,
+      "antiaircraft": 673,
+      "air": 0,
+      "reload": 534,
+      "armor": 0,
+      "hit": 1163,
+      "dodge": 1445,
+      "speed": 0,
+      "luck": 0,
+      "antisub": 593
+    },
+    "equip_slots": [
+      [
+        1
+      ],
+      [
+        5
+      ],
+      [
+        6
+      ],
+      [
+        10,
+        14
+      ],
+      [
+        10,
+        14
+      ]
+    ],
+    "oil_at_start": 1,
+    "oil_at_end": 7,
+    "max_level": 100
+  },
+  "901164": {
+    "name": {
+      "cn": "骑士保罗",
+      "en": "Chevalier Paul",
+      "jp": "シュヴァリエ・ポール",
+      "tw": null,
+      "kr": null
+    },
+    "english_name": "MNF Chevalier Paul",
+    "nationality": 9,
+    "nation_name": "维希教廷",
+    "type": 1,
+    "type_name": "驱逐",
+    "rarity": 4,
+    "rarity_name": "SR",
+    "star": 5,
+    "star_max": 5,
+    "group_type": 90116,
+    "is_retrofit": false,
+    "retrofit_base_id": null,
+    "is_type2": false,
+    "type2_base_id": null,
+    "armor_type": 1,
+    "attrs": {
+      "durability": 742,
+      "cannon": 63,
+      "torpedo": 142,
+      "antiaircraft": 76,
+      "air": 0,
+      "reload": 77,
+      "armor": 0,
+      "hit": 76,
+      "dodge": 78,
+      "speed": 43.2,
+      "luck": 41,
+      "antisub": 130
+    },
+    "attrs_growth": {
+      "durability": 8580,
+      "cannon": 350,
+      "torpedo": 765,
+      "antiaircraft": 673,
+      "air": 0,
+      "reload": 534,
+      "armor": 0,
+      "hit": 1163,
+      "dodge": 1445,
+      "speed": 0,
+      "luck": 0,
+      "antisub": 593
+    },
+    "equip_slots": [
+      [
+        1
+      ],
+      [
+        5
+      ],
+      [
+        6
+      ],
+      [
+        10,
+        14
+      ],
+      [
+        10,
+        14
+      ]
+    ],
+    "oil_at_start": 1,
+    "oil_at_end": 9,
     "max_level": 100
   },
   "902011": {
@@ -232799,6 +234282,156 @@
     "oil_at_end": 10,
     "max_level": 100
   },
+  "900570": {
+    "name": {
+      "cn": "清除者",
+      "en": "Omitter",
+      "jp": "オミッター",
+      "tw": null,
+      "kr": null
+    },
+    "english_name": "Siren Omitter",
+    "nationality": 99,
+    "nation_name": "塞壬",
+    "type": 18,
+    "type_name": "超巡",
+    "rarity": 6,
+    "rarity_name": "UR",
+    "star": 6,
+    "star_max": 6,
+    "group_type": 10000,
+    "is_retrofit": false,
+    "retrofit_base_id": null,
+    "is_type2": false,
+    "type2_base_id": null,
+    "armor_type": 3,
+    "attrs": {
+      "durability": 0,
+      "cannon": 0,
+      "torpedo": 0,
+      "antiaircraft": 0,
+      "air": 0,
+      "reload": 0,
+      "armor": 0,
+      "hit": 0,
+      "dodge": 0,
+      "speed": 0,
+      "luck": 0,
+      "antisub": 0
+    },
+    "attrs_growth": {
+      "durability": 0,
+      "cannon": 0,
+      "torpedo": 0,
+      "antiaircraft": 0,
+      "air": 0,
+      "reload": 0,
+      "armor": 0,
+      "hit": 0,
+      "dodge": 0,
+      "speed": 0,
+      "luck": 0,
+      "antisub": 0
+    },
+    "equip_slots": [
+      [
+        3
+      ],
+      [
+        1,
+        2
+      ],
+      [
+        6,
+        21
+      ],
+      [
+        10
+      ],
+      [
+        10
+      ]
+    ],
+    "oil_at_start": 1,
+    "oil_at_end": 10,
+    "max_level": 100
+  },
+  "900571": {
+    "name": {
+      "cn": "测试者",
+      "en": "Tester",
+      "jp": "テスター",
+      "tw": null,
+      "kr": null
+    },
+    "english_name": "Siren Tester",
+    "nationality": 99,
+    "nation_name": "塞壬",
+    "type": 5,
+    "type_name": "战列",
+    "rarity": 6,
+    "rarity_name": "UR",
+    "star": 6,
+    "star_max": 6,
+    "group_type": 10000,
+    "is_retrofit": false,
+    "retrofit_base_id": null,
+    "is_type2": false,
+    "type2_base_id": null,
+    "armor_type": 3,
+    "attrs": {
+      "durability": 0,
+      "cannon": 0,
+      "torpedo": 0,
+      "antiaircraft": 0,
+      "air": 0,
+      "reload": 0,
+      "armor": 0,
+      "hit": 0,
+      "dodge": 0,
+      "speed": 0,
+      "luck": 0,
+      "antisub": 0
+    },
+    "attrs_growth": {
+      "durability": 0,
+      "cannon": 0,
+      "torpedo": 0,
+      "antiaircraft": 0,
+      "air": 0,
+      "reload": 0,
+      "armor": 0,
+      "hit": 0,
+      "dodge": 0,
+      "speed": 0,
+      "luck": 0,
+      "antisub": 0
+    },
+    "equip_slots": [
+      [
+        4
+      ],
+      [
+        1,
+        2
+      ],
+      [
+        6,
+        21
+      ],
+      [
+        10,
+        14
+      ],
+      [
+        10,
+        14
+      ]
+    ],
+    "oil_at_start": 1,
+    "oil_at_end": 10,
+    "max_level": 100
+  },
   "900801": {
     "name": {
       "cn": "白上吹雪",
@@ -233902,6 +235535,153 @@
     ],
     "oil_at_start": 1,
     "oil_at_end": 14,
+    "max_level": 100
+  },
+  "900816": {
+    "name": {
+      "cn": "空想",
+      "en": "Le Fantasque",
+      "jp": "ル・ファンタスク",
+      "tw": null,
+      "kr": null
+    },
+    "english_name": "FFNF Le Fantasque",
+    "nationality": 9,
+    "nation_name": "维希教廷",
+    "type": 1,
+    "type_name": "驱逐",
+    "rarity": 6,
+    "rarity_name": "UR",
+    "star": 6,
+    "star_max": 6,
+    "group_type": 80110,
+    "is_retrofit": false,
+    "retrofit_base_id": null,
+    "is_type2": false,
+    "type2_base_id": null,
+    "armor_type": 1,
+    "attrs": {
+      "durability": 833,
+      "cannon": 62,
+      "torpedo": 172,
+      "antiaircraft": 79,
+      "air": 0,
+      "reload": 83,
+      "armor": 0,
+      "hit": 77,
+      "dodge": 80,
+      "speed": 49.2,
+      "luck": 74,
+      "antisub": 127
+    },
+    "attrs_growth": {
+      "durability": 9631,
+      "cannon": 345,
+      "torpedo": 890,
+      "antiaircraft": 693,
+      "air": 0,
+      "reload": 578,
+      "armor": 0,
+      "hit": 1187,
+      "dodge": 1533,
+      "speed": 0,
+      "luck": 0,
+      "antisub": 582
+    },
+    "equip_slots": [
+      [
+        1
+      ],
+      [
+        5
+      ],
+      [
+        6
+      ],
+      [
+        10,
+        14
+      ],
+      [
+        10,
+        14
+      ]
+    ],
+    "oil_at_start": 1,
+    "oil_at_end": 12,
+    "max_level": 100
+  },
+  "900817": {
+    "name": {
+      "cn": "奇尔沙治",
+      "en": "Kearsage",
+      "jp": "キアサージ",
+      "tw": null,
+      "kr": null
+    },
+    "english_name": "simulation",
+    "nationality": 1,
+    "nation_name": "白鹰",
+    "type": 10,
+    "type_name": "航战",
+    "rarity": 6,
+    "rarity_name": "UR",
+    "star": 6,
+    "star_max": 6,
+    "group_type": 19904,
+    "is_retrofit": false,
+    "retrofit_base_id": null,
+    "is_type2": false,
+    "type2_base_id": null,
+    "armor_type": 3,
+    "attrs": {
+      "durability": 1571,
+      "cannon": 83,
+      "torpedo": 0,
+      "antiaircraft": 63,
+      "air": 70,
+      "reload": 56,
+      "armor": 0,
+      "hit": 28,
+      "dodge": 8,
+      "speed": 30,
+      "luck": 0,
+      "antisub": 0
+    },
+    "attrs_growth": {
+      "durability": 40236,
+      "cannon": 1695,
+      "torpedo": 0,
+      "antiaircraft": 1333,
+      "air": 1661,
+      "reload": 391,
+      "armor": 0,
+      "hit": 397,
+      "dodge": 233,
+      "speed": 0,
+      "luck": 0,
+      "antisub": 0
+    },
+    "equip_slots": [
+      [
+        4
+      ],
+      [
+        7
+      ],
+      [
+        6,
+        21
+      ],
+      [
+        10
+      ],
+      [
+        10
+      ]
+    ],
+    "oil_at_start": 1,
+    "oil_at_end": 19,
     "max_level": 100
   },
   "900907": {
@@ -247490,9 +249270,9 @@
       "en": "Kersaint META",
       "jp": "ケルサン(META)",
       "tw": null,
-      "kr": null
+      "kr": "케르생·META"
     },
-    "english_name": "Soobrazitelny.META",
+    "english_name": "Kersaint·META",
     "nationality": 97,
     "nation_name": "META",
     "type": 1,
@@ -247564,9 +249344,9 @@
       "en": "Kersaint META",
       "jp": "ケルサン(META)",
       "tw": null,
-      "kr": null
+      "kr": "케르생·META"
     },
-    "english_name": "Soobrazitelny.META",
+    "english_name": "Kersaint·META",
     "nationality": 97,
     "nation_name": "META",
     "type": 1,
@@ -247638,9 +249418,9 @@
       "en": "Kersaint META",
       "jp": "ケルサン(META)",
       "tw": null,
-      "kr": null
+      "kr": "케르생·META"
     },
-    "english_name": "Soobrazitelny.META",
+    "english_name": "Kersaint·META",
     "nationality": 97,
     "nation_name": "META",
     "type": 1,
@@ -247712,9 +249492,9 @@
       "en": "Kersaint META",
       "jp": "ケルサン(META)",
       "tw": null,
-      "kr": null
+      "kr": "케르생·META"
     },
-    "english_name": "Soobrazitelny.META",
+    "english_name": "Kersaint·META",
     "nationality": 97,
     "nation_name": "META",
     "type": 1,
@@ -247778,6 +249558,302 @@
     ],
     "oil_at_start": 1,
     "oil_at_end": 10,
+    "max_level": 100
+  },
+  "9701151": {
+    "name": {
+      "cn": "可怖·META",
+      "en": "Le Terrible META",
+      "jp": "ル・テリブル(META)",
+      "tw": null,
+      "kr": null
+    },
+    "english_name": "Le Terrible.META",
+    "nationality": 97,
+    "nation_name": "META",
+    "type": 1,
+    "type_name": "驱逐",
+    "rarity": 5,
+    "rarity_name": "SSR",
+    "star": 3,
+    "star_max": 6,
+    "group_type": 970115,
+    "is_retrofit": false,
+    "retrofit_base_id": null,
+    "is_type2": false,
+    "type2_base_id": null,
+    "armor_type": 1,
+    "attrs": {
+      "durability": 380,
+      "cannon": 33,
+      "torpedo": 51,
+      "antiaircraft": 26,
+      "air": 0,
+      "reload": 73,
+      "armor": 0,
+      "hit": 52,
+      "dodge": 83,
+      "speed": 54,
+      "luck": 75,
+      "antisub": 48
+    },
+    "attrs_growth": {
+      "durability": 7704,
+      "cannon": 419,
+      "torpedo": 690,
+      "antiaircraft": 355,
+      "air": 0,
+      "reload": 507,
+      "armor": 0,
+      "hit": 706,
+      "dodge": 1096,
+      "speed": 0,
+      "luck": 0,
+      "antisub": 641
+    },
+    "equip_slots": [
+      [
+        1
+      ],
+      [
+        5
+      ],
+      [
+        6
+      ],
+      [
+        10,
+        14
+      ],
+      [
+        10,
+        14
+      ]
+    ],
+    "oil_at_start": 1,
+    "oil_at_end": 11,
+    "max_level": 100
+  },
+  "9701152": {
+    "name": {
+      "cn": "可怖·META",
+      "en": "Le Terrible META",
+      "jp": "ル・テリブル(META)",
+      "tw": null,
+      "kr": null
+    },
+    "english_name": "Le Terrible.META",
+    "nationality": 97,
+    "nation_name": "META",
+    "type": 1,
+    "type_name": "驱逐",
+    "rarity": 5,
+    "rarity_name": "SSR",
+    "star": 4,
+    "star_max": 6,
+    "group_type": 970115,
+    "is_retrofit": false,
+    "retrofit_base_id": null,
+    "is_type2": false,
+    "type2_base_id": null,
+    "armor_type": 1,
+    "attrs": {
+      "durability": 473,
+      "cannon": 41,
+      "torpedo": 64,
+      "antiaircraft": 32,
+      "air": 0,
+      "reload": 73,
+      "armor": 0,
+      "hit": 52,
+      "dodge": 83,
+      "speed": 54,
+      "luck": 75,
+      "antisub": 60
+    },
+    "attrs_growth": {
+      "durability": 7704,
+      "cannon": 419,
+      "torpedo": 690,
+      "antiaircraft": 355,
+      "air": 0,
+      "reload": 507,
+      "armor": 0,
+      "hit": 706,
+      "dodge": 1096,
+      "speed": 0,
+      "luck": 0,
+      "antisub": 641
+    },
+    "equip_slots": [
+      [
+        1
+      ],
+      [
+        5
+      ],
+      [
+        6
+      ],
+      [
+        10,
+        14
+      ],
+      [
+        10,
+        14
+      ]
+    ],
+    "oil_at_start": 1,
+    "oil_at_end": 11,
+    "max_level": 100
+  },
+  "9701153": {
+    "name": {
+      "cn": "可怖·META",
+      "en": "Le Terrible META",
+      "jp": "ル・テリブル(META)",
+      "tw": null,
+      "kr": null
+    },
+    "english_name": "Le Terrible.META",
+    "nationality": 97,
+    "nation_name": "META",
+    "type": 1,
+    "type_name": "驱逐",
+    "rarity": 5,
+    "rarity_name": "SSR",
+    "star": 5,
+    "star_max": 6,
+    "group_type": 970115,
+    "is_retrofit": false,
+    "retrofit_base_id": null,
+    "is_type2": false,
+    "type2_base_id": null,
+    "armor_type": 1,
+    "attrs": {
+      "durability": 658,
+      "cannon": 58,
+      "torpedo": 89,
+      "antiaircraft": 45,
+      "air": 0,
+      "reload": 73,
+      "armor": 0,
+      "hit": 52,
+      "dodge": 83,
+      "speed": 54,
+      "luck": 75,
+      "antisub": 84
+    },
+    "attrs_growth": {
+      "durability": 7704,
+      "cannon": 419,
+      "torpedo": 690,
+      "antiaircraft": 355,
+      "air": 0,
+      "reload": 507,
+      "armor": 0,
+      "hit": 706,
+      "dodge": 1096,
+      "speed": 0,
+      "luck": 0,
+      "antisub": 641
+    },
+    "equip_slots": [
+      [
+        1
+      ],
+      [
+        5
+      ],
+      [
+        6
+      ],
+      [
+        10,
+        14
+      ],
+      [
+        10,
+        14
+      ]
+    ],
+    "oil_at_start": 1,
+    "oil_at_end": 11,
+    "max_level": 100
+  },
+  "9701154": {
+    "name": {
+      "cn": "可怖·META",
+      "en": "Le Terrible META",
+      "jp": "ル・テリブル(META)",
+      "tw": null,
+      "kr": null
+    },
+    "english_name": "Le Terrible.META",
+    "nationality": 97,
+    "nation_name": "META",
+    "type": 1,
+    "type_name": "驱逐",
+    "rarity": 5,
+    "rarity_name": "SSR",
+    "star": 6,
+    "star_max": 6,
+    "group_type": 970115,
+    "is_retrofit": false,
+    "retrofit_base_id": null,
+    "is_type2": false,
+    "type2_base_id": null,
+    "armor_type": 1,
+    "attrs": {
+      "durability": 936,
+      "cannon": 83,
+      "torpedo": 126,
+      "antiaircraft": 64,
+      "air": 0,
+      "reload": 73,
+      "armor": 0,
+      "hit": 52,
+      "dodge": 83,
+      "speed": 54,
+      "luck": 75,
+      "antisub": 119
+    },
+    "attrs_growth": {
+      "durability": 7704,
+      "cannon": 419,
+      "torpedo": 690,
+      "antiaircraft": 355,
+      "air": 0,
+      "reload": 507,
+      "armor": 0,
+      "hit": 706,
+      "dodge": 1096,
+      "speed": 0,
+      "luck": 0,
+      "antisub": 641
+    },
+    "equip_slots": [
+      [
+        1
+      ],
+      [
+        5
+      ],
+      [
+        6
+      ],
+      [
+        10,
+        14
+      ],
+      [
+        10,
+        14
+      ]
+    ],
+    "oil_at_start": 1,
+    "oil_at_end": 11,
     "max_level": 100
   },
   "9702011": {
@@ -258041,6 +260117,302 @@
       "armor": 0,
       "hit": 237,
       "dodge": 191,
+      "speed": 0,
+      "luck": 0,
+      "antisub": 0
+    },
+    "equip_slots": [
+      [
+        4
+      ],
+      [
+        1,
+        2
+      ],
+      [
+        6,
+        21
+      ],
+      [
+        10
+      ],
+      [
+        10
+      ]
+    ],
+    "oil_at_start": 1,
+    "oil_at_end": 16,
+    "max_level": 100
+  },
+  "9705111": {
+    "name": {
+      "cn": "克莱蒙梭·META",
+      "en": "Clemenceau META",
+      "jp": "クレマンソー(META)",
+      "tw": null,
+      "kr": null
+    },
+    "english_name": "Clemenceau.META",
+    "nationality": 97,
+    "nation_name": "META",
+    "type": 5,
+    "type_name": "战列",
+    "rarity": 5,
+    "rarity_name": "SSR",
+    "star": 3,
+    "star_max": 6,
+    "group_type": 970511,
+    "is_retrofit": false,
+    "retrofit_base_id": null,
+    "is_type2": false,
+    "type2_base_id": null,
+    "armor_type": 3,
+    "attrs": {
+      "durability": 1334,
+      "cannon": 89,
+      "torpedo": 0,
+      "antiaircraft": 49,
+      "air": 0,
+      "reload": 64,
+      "armor": 0,
+      "hit": 19,
+      "dodge": 7,
+      "speed": 32,
+      "luck": 60,
+      "antisub": 0
+    },
+    "attrs_growth": {
+      "durability": 25156,
+      "cannon": 1017,
+      "torpedo": 0,
+      "antiaircraft": 664,
+      "air": 0,
+      "reload": 446,
+      "armor": 0,
+      "hit": 291,
+      "dodge": 226,
+      "speed": 0,
+      "luck": 0,
+      "antisub": 0
+    },
+    "equip_slots": [
+      [
+        4
+      ],
+      [
+        1,
+        2
+      ],
+      [
+        6,
+        21
+      ],
+      [
+        10
+      ],
+      [
+        10
+      ]
+    ],
+    "oil_at_start": 1,
+    "oil_at_end": 16,
+    "max_level": 100
+  },
+  "9705112": {
+    "name": {
+      "cn": "克莱蒙梭·META",
+      "en": "Clemenceau META",
+      "jp": "クレマンソー(META)",
+      "tw": null,
+      "kr": null
+    },
+    "english_name": "Clemenceau.META",
+    "nationality": 97,
+    "nation_name": "META",
+    "type": 5,
+    "type_name": "战列",
+    "rarity": 5,
+    "rarity_name": "SSR",
+    "star": 4,
+    "star_max": 6,
+    "group_type": 970511,
+    "is_retrofit": false,
+    "retrofit_base_id": null,
+    "is_type2": false,
+    "type2_base_id": null,
+    "armor_type": 3,
+    "attrs": {
+      "durability": 1659,
+      "cannon": 111,
+      "torpedo": 0,
+      "antiaircraft": 61,
+      "air": 0,
+      "reload": 64,
+      "armor": 0,
+      "hit": 19,
+      "dodge": 7,
+      "speed": 32,
+      "luck": 60,
+      "antisub": 0
+    },
+    "attrs_growth": {
+      "durability": 25156,
+      "cannon": 1017,
+      "torpedo": 0,
+      "antiaircraft": 664,
+      "air": 0,
+      "reload": 446,
+      "armor": 0,
+      "hit": 291,
+      "dodge": 226,
+      "speed": 0,
+      "luck": 0,
+      "antisub": 0
+    },
+    "equip_slots": [
+      [
+        4
+      ],
+      [
+        1,
+        2
+      ],
+      [
+        6,
+        21
+      ],
+      [
+        10
+      ],
+      [
+        10
+      ]
+    ],
+    "oil_at_start": 1,
+    "oil_at_end": 16,
+    "max_level": 100
+  },
+  "9705113": {
+    "name": {
+      "cn": "克莱蒙梭·META",
+      "en": "Clemenceau META",
+      "jp": "クレマンソー(META)",
+      "tw": null,
+      "kr": null
+    },
+    "english_name": "Clemenceau.META",
+    "nationality": 97,
+    "nation_name": "META",
+    "type": 5,
+    "type_name": "战列",
+    "rarity": 5,
+    "rarity_name": "SSR",
+    "star": 5,
+    "star_max": 6,
+    "group_type": 970511,
+    "is_retrofit": false,
+    "retrofit_base_id": null,
+    "is_type2": false,
+    "type2_base_id": null,
+    "armor_type": 3,
+    "attrs": {
+      "durability": 2310,
+      "cannon": 155,
+      "torpedo": 0,
+      "antiaircraft": 85,
+      "air": 0,
+      "reload": 64,
+      "armor": 0,
+      "hit": 19,
+      "dodge": 7,
+      "speed": 32,
+      "luck": 60,
+      "antisub": 0
+    },
+    "attrs_growth": {
+      "durability": 25156,
+      "cannon": 1017,
+      "torpedo": 0,
+      "antiaircraft": 664,
+      "air": 0,
+      "reload": 446,
+      "armor": 0,
+      "hit": 291,
+      "dodge": 226,
+      "speed": 0,
+      "luck": 0,
+      "antisub": 0
+    },
+    "equip_slots": [
+      [
+        4
+      ],
+      [
+        1,
+        2
+      ],
+      [
+        6,
+        21
+      ],
+      [
+        10
+      ],
+      [
+        10
+      ]
+    ],
+    "oil_at_start": 1,
+    "oil_at_end": 16,
+    "max_level": 100
+  },
+  "9705114": {
+    "name": {
+      "cn": "克莱蒙梭·META",
+      "en": "Clemenceau META",
+      "jp": "クレマンソー(META)",
+      "tw": null,
+      "kr": null
+    },
+    "english_name": "Clemenceau.META",
+    "nationality": 97,
+    "nation_name": "META",
+    "type": 5,
+    "type_name": "战列",
+    "rarity": 5,
+    "rarity_name": "SSR",
+    "star": 6,
+    "star_max": 6,
+    "group_type": 970511,
+    "is_retrofit": false,
+    "retrofit_base_id": null,
+    "is_type2": false,
+    "type2_base_id": null,
+    "armor_type": 3,
+    "attrs": {
+      "durability": 3286,
+      "cannon": 221,
+      "torpedo": 0,
+      "antiaircraft": 122,
+      "air": 0,
+      "reload": 64,
+      "armor": 0,
+      "hit": 19,
+      "dodge": 7,
+      "speed": 32,
+      "luck": 60,
+      "antisub": 0
+    },
+    "attrs_growth": {
+      "durability": 25156,
+      "cannon": 1017,
+      "torpedo": 0,
+      "antiaircraft": 664,
+      "air": 0,
+      "reload": 446,
+      "armor": 0,
+      "hit": 291,
+      "dodge": 226,
       "speed": 0,
       "luck": 0,
       "antisub": 0
