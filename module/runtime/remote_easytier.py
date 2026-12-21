@@ -17,7 +17,7 @@ from module.runtime.remote_direct import DirectAccessServer
 # a community node. Per-session network secrets still authenticate the data path.
 SEEDS = ('106.15.105.212',)
 PARALLEL_PATHS = 4
-# Android waits up to 90 seconds after receiving the answer. Allow time for
+# Android waits up to 20 seconds after receiving the answer. Allow time for
 # polling, native process startup and the WebSocket handshake as well.
 CONNECT_TIMEOUT = 40
 DISCOVERY_LOG_DELAY = 5
@@ -110,21 +110,19 @@ async def answer(server, signal_id, offer):
     loop = asyncio.get_running_loop()
     started = loop.time()
 
-    def direct(port):
-        # A shared discovery node also appears in peers(), under a foreign network name.
-        return port in nodes and any(
-            conn.get('network_name') == networks[port] for peer in nodes[port].peers() for conn in peer['conns']
-        )
+    def reachable(port):
+        # The session-specific ACL admits only the mobile address, including relayed traffic.
+        return port in nodes and any(route.get('hostname') == 'AOS' for route in nodes[port].routes())
 
     async def health(request):
-        if not direct(request.transport.get_extra_info('sockname')[1]):
+        if not reachable(request.transport.get_extra_info('sockname')[1]):
             raise web.HTTPServiceUnavailable()
         return await proxy.health(request)
 
     async def websocket(request):
         nonlocal winner
         port = request.transport.get_extra_info('sockname')[1]
-        if winner is not None or not direct(port) or request.headers.get('Upgrade', '').lower() != 'websocket':
+        if winner is not None or not reachable(port) or request.headers.get('Upgrade', '').lower() != 'websocket':
             raise web.HTTPServiceUnavailable()
         winner = port
         node, network = nodes[port], networks[port]

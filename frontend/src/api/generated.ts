@@ -51,6 +51,7 @@ export interface Parameters {
   "opsi.simulator.stop": { instance: string }
   "opsi.simulator.figure": { instance: string }
   "preview.capture": { instance: string }
+  "emulator.open": { instance: string; nonce: string; proof: string }
   "statistics.refreshLoot": { instance: string }
   "statistics.report": { instance: string; category?: "resources" | "action" | "opsi" | "commission" | "ships" | "loot" | "research" | "storage"; month?: string | null; days?: number; period?: "day" | "week" | "month"; series?: number; scope?: "series" | "consumable"; task?: string | null; include_series?: boolean; storage_item?: string | null }
   "statistics.resourceFlows": { instance: string; days?: number; start?: string | null; end?: string | null; resource?: string | null; task?: string | null; offset?: number; limit?: number; through_id?: number | null }
@@ -67,7 +68,7 @@ export interface Parameters {
   "startup.set": { instance: string; enabled?: boolean | null; remember?: boolean | null }
   "accounts.status": { instance: string }
   "accounts.manage": { instance: string; action: "create" | "unlock" | "lock" | "list" | "capture" | "select" | "enable" | "password" | "delete" | "bind_tpm" | "unbind_tpm" | "bind_local" | "unbind_local"; password?: string; new_password?: string; label?: string; profile?: string; enabled?: boolean }
-  "updater.status": Record<string, never>
+  "updater.status": { localOnly?: boolean }
   "updater.commits": { offset?: number; limit?: number }
   "updater.fetch": Record<string, never>
   "updater.apply": Record<string, never>

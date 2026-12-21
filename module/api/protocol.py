@@ -129,6 +129,11 @@ class InstanceParams(Params):
     instance: StrictStr = Field(min_length=1, max_length=64)
 
 
+class EmulatorOpenParams(InstanceParams):
+    nonce: StrictStr = Field(pattern=r'^[0-9a-f]{32}$')
+    proof: StrictStr = Field(pattern=r'^[0-9a-f]{64}$')
+
+
 def _partial_update_schema(schema):
     """局部更新的缺失字段必须保持缺失，禁止客户端填入默认 null。"""
     for field in schema.get('properties', {}).values():
