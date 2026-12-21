@@ -56,7 +56,13 @@ class InstanceLogPathTests(unittest.TestCase):
             root = Path(directory)
             default = logging_module.get_log_file_path('alas', root)
             default.parent.mkdir()
-            default.write_text('默认实例私有日志', encoding='utf-8')
+            default.write_text('2026-12-21 09:00:00.000 | ERROR | 默认实例私有日志\n', encoding='utf-8')
+            account_full = logging_module.get_log_file_path('account_a', root)
+            account_full.write_text(
+                '2026-12-21 09:01:00.000 | INFO | account_a 磁盘日志\n'
+                'Traceback line 2\n',
+                encoding='utf-8',
+            )
             configs = SimpleNamespace(directory=root / 'config', path=lambda name: root / 'config' / f'{name}.json')
             runtime = RuntimeService(configs)
             tools = Tools(configs=configs, runtime=runtime)
@@ -64,7 +70,19 @@ class InstanceLogPathTests(unittest.TestCase):
                 'alas': SimpleNamespace(renderables=['默认实例私有日志']),
             }):
                 missing = tools.tool_get_logs({'instance': 'account_b'}).payload
+                self.assertEqual(missing['source'], 'none')
                 self.assertEqual(missing['entries'], [])
+
+                # account 不可读取 account_a 或 alas 的磁盘日志
+                prefix_missing = tools.tool_get_logs({'instance': 'account'}).payload
+                self.assertEqual(prefix_missing['source'], 'none')
+                self.assertEqual(prefix_missing['entries'], [])
+
+                own_disk = tools.tool_get_logs({'instance': 'account_a'}).payload
+                self.assertEqual(own_disk['source'], 'file')
+                self.assertEqual(1, len(own_disk['entries']))
+                self.assertIn('account_a 磁盘日志\nTraceback line 2', own_disk['entries'][0]['text'])
+
                 ProcessManager._processes['account_b'] = SimpleNamespace(renderables=['B 的日志'])
                 own = tools.tool_get_logs({'instance': 'account_b'}).payload
                 self.assertEqual([entry['text'] for entry in own['entries']], ['B 的日志'])

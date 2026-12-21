@@ -80,7 +80,7 @@ DEVICE_TIMEOUTS = {
     'get_screenshot': 45, 'restart_emulator': 150, 'restart_adb': 50,
     # 控制类动作包含一次动作前校验帧与一次动作后验证帧，留给设备初始化的余量更多。
     'click': 75, 'swipe': 75, 'long_press': 75,
-    'input_text': 60, 'press_key': 60, 'adb_shell': 45,
+    'input_text': 60, 'press_key': 60, 'adb_shell': 45, 'diagnose_probe': 45,
 }
 
 
@@ -125,6 +125,7 @@ def run_device(operation, instance, params=None):
     """
     from module.mcp.device_worker import execute
 
+    timeout = DEVICE_TIMEOUTS[operation]
     with tempfile.TemporaryDirectory(prefix='azurpilot-mcp-') as directory:
         result_path = Path(directory) / 'result.json'
         process = multiprocessing.get_context('spawn').Process(
@@ -132,7 +133,7 @@ def run_device(operation, instance, params=None):
             name='mcp-device')
         process.start()
         try:
-            process.join(DEVICE_TIMEOUTS[operation])
+            process.join(timeout)
             if process.is_alive():
                 raise ApiError('DEVICE_TIMEOUT', '设备操作超时，已请求终止；请检查设备状态后重试')
             if process.exitcode != 0 or not result_path.is_file():

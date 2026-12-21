@@ -261,7 +261,7 @@ flowchart TD
 | `module/base` ModuleBase | 业务模块经继承链调用 `device.screenshot()/click()`；每次检测调 `stuck_record_add` |
 | `module/handler` LoginHandler | 登录等待期间用 `stuck_timeout_override` 放宽卡死阈值 |
 | `module/runtime/scheduler_stop.py` | WebUI 停止收尾用 `Device.for_existing_device` 执行关游戏/回主页/关模拟器 |
-| `module/mcp/device_worker.py` | MCP 的 `azurpilot_observe_device` / `azurpilot_click` / `azurpilot_swipe` / `azurpilot_long_press` / `azurpilot_input_text` / `azurpilot_press_key` / `azurpilot_adb_shell` / `azurpilot_restart_emulator` / `azurpilot_restart_adb` 在独立 spawn 进程中构造 `Device` 执行 |
+| `module/mcp/device_worker.py` | MCP 的 `azurpilot_observe_device`（`source='live'`） / `azurpilot_click` / `azurpilot_swipe` / `azurpilot_long_press` / `azurpilot_input_text` / `azurpilot_press_key` / `azurpilot_adb_shell` / `azurpilot_diagnose`（`include_device=true` 探针） / `azurpilot_restart_emulator` / `azurpilot_restart_adb` 在独立 spawn 进程中构造 `Device` 执行 |
 | `module/daemon/benchmark.py` | 消费 Device 的各后端方法跑基准（截图方式 auto 的实现者） |
 
 ### 下游
@@ -436,7 +436,7 @@ device.emulator_start()   # 深度重启等参数同样委托 platform
 image = device.screenshot()
 ```
 
-MCP 坐标与输入类工具（`azurpilot_click` / `azurpilot_swipe` / `azurpilot_long_press` / `azurpilot_input_text` / `azurpilot_press_key`）在同一个 worker 内调用 `Device` 的对应方法，用操作前后的帧指纹差异回报「画面是否变化」；设备租约只存在于 MCP 服务进程，设备层不感知接管状态。
+MCP 坐标与输入类工具（`azurpilot_click` / `azurpilot_swipe` / `azurpilot_long_press` / `azurpilot_input_text` / `azurpilot_press_key`）在同一个 worker 内调用 `Device` 的对应方法，用操作前后的帧指纹差异回报「画面是否变化」，并在 `verify=true` 时通过 `ImageContent` 直接返回动作后截图与新 `frame_id`；设备租约（`lease_id`）只存在于 MCP 服务进程，设备层不感知接管状态。只读诊断工具 `azurpilot_adb_shell` 与 `azurpilot_diagnose(include_device=true)` 无需持有租约，也不中断运行中实例。
 
 ## 19. 调试方法
 
@@ -453,5 +453,5 @@ MCP 坐标与输入类工具（`azurpilot_click` / `azurpilot_swipe` / `azurpilo
 - [基础层 module/base](base/index.md)——消费 `Device.screenshot()/click()` 的上层原语；`appear()` 每次检测都会登记卡死记录。
 - [OCR 系统](ocr.md)——`Optimization_OcrDevice` 基准决定 OCR 跑在 GPU 还是 CPU。
 - [WebUI 总览](webui/index.md)——手动停止后的 `close_game`/`close_emulator` 收尾与实时截图预览都走设备层。
-- [MCP SSE 服务器](entry/mcp-server.md)——`azurpilot_observe_device`、坐标/文本输入类工具与 `azurpilot_restart_emulator` / `azurpilot_restart_adb` 的底层实现（`module/mcp/device_worker.py`）。
+- [MCP SSE 服务器](entry/mcp-server.md)——`azurpilot_observe_device`、坐标/文本输入类工具、`azurpilot_adb_shell`、`azurpilot_diagnose` 设备探针与 `azurpilot_restart_emulator` / `azurpilot_restart_adb` 的底层实现（`module/mcp/device_worker.py`）。
 - [配置系统](config.md)——`Emulator.*`、`EmulatorInfo.*`、`Optimization.*` 的定义与写回。

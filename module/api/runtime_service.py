@@ -253,6 +253,75 @@ class RuntimeService:
         self._record_running_now()
         return self.overview(instance)
 
+    def restart(self, instance: str) -> dict:
+        """安全重启指定实例（不触发关闭游戏/模拟器等手动停止收尾动作）。
+
+        Args:
+            instance: 实例名称。
+
+        Returns:
+            dict: 重启后的实例总览数据，附带 ``was_running`` 与 ``previous_status``。
+
+        Raises:
+            ApiError: 更新中 (UPDATE_BUSY)、停止失败 (STOP_FAILED) 或启动失败 (START_FAILED)。
+        """
+        with ProcessManager._get_lifecycle_lock(instance):
+            manager = self.manager(instance)
+            if isinstance(manager, ProcessManager):
+                state = self._display_state(instance, manager)
+                previous_status = STATES.get(state, 'stopped')
+            else:
+                raw_state = getattr(manager, 'state', None)
+                if raw_state in STATES:
+                    previous_status = STATES[raw_state]
+                else:
+                    previous_status = 'running' if getattr(manager, 'alive', False) else 'stopped'
+
+            if previous_status == 'updating':
+                raise ApiError(
+                    'UPDATE_BUSY',
+                    '实例正在更新中，请等待更新完成后再重启',
+                    {'instance': instance, 'instance_status': 'updating'},
+                )
+
+            was_running = bool(previous_status == 'running' or getattr(manager, 'alive', False))
+            if getattr(manager, 'alive', False):
+                if not manager.stop():
+                    raise ApiError('STOP_FAILED', '尚未确认全部工作进程停止，请检查日志后重试')
+
+            from module.runtime.updater import updater
+            try:
+                manager.start('alas', ev=updater.event)
+            except ApiError:
+                if was_running:
+                    self._record_running_now()
+                raise
+            except Exception as exc:
+                if was_running:
+                    self._record_running_now()
+                raise ApiError(
+                    'START_FAILED',
+                    '重启启动失败，当前实例处于停止状态',
+                    {'previous_status': previous_status, 'instance_status': 'stopped'},
+                ) from exc
+
+            if not manager.alive:
+                if was_running:
+                    self._record_running_now()
+                message = (
+                    '原进程已停止，但重启启动失败，当前实例处于停止状态'
+                    if was_running
+                    else '重启启动失败，当前实例处于停止状态'
+                )
+                raise ApiError(
+                    'START_FAILED',
+                    message,
+                    {'previous_status': previous_status, 'instance_status': 'stopped'},
+                )
+
+        self._record_running_now()
+        return {**self.overview(instance), 'was_running': was_running, 'previous_status': previous_status}
+
     def logs(self, instance: str, after: int = 0) -> dict:
         """获取指定实例增量日志记录。
 

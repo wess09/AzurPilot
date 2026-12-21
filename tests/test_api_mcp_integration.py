@@ -100,6 +100,18 @@ class ApiMcpIntegrationTests(unittest.IsolatedAsyncioTestCase):
                 pass
             factory.assert_not_called()
 
+    async def test_mounted_mcp_exposes_all_28_tools_against_app_config(self):
+        with tempfile.TemporaryDirectory() as directory:
+            app = create_app(root=fixture(directory), password='', manage_runtime=False)
+            tools = mounted_mcp(app)._load().state.tools
+            async with app.router.lifespan_context(app):
+                definitions = tools.definitions()
+                self.assertEqual(28, len(definitions))
+                self.assertTrue(all(tool.name.startswith('azurpilot_') for tool in definitions))
+                res = await tools.call('azurpilot_list_instances', {})
+                self.assertFalse(res.isError)
+                self.assertEqual(1, res.structuredContent['counts']['total'])
+
 
 class ApiMcpCleanupTests(unittest.TestCase):
     def test_mcp_drains_before_shared_runtime_cleanup(self):
