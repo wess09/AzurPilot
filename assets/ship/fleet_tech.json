@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "source_commit": "1281be75769565d9463125c03cc007a69c189606",
-  "updated_at": "2026-12-01",
+  "source_commit": "94f79f4afe1b7705fcf2f748614efeee2925cb4c",
+  "updated_at": "2026-12-21",
   "ships": [
     {
       "group_type": 10000,
@@ -16519,6 +16519,132 @@
       }
     },
     {
+      "group_type": 80504,
+      "code": 769,
+      "handbook_type": 0,
+      "blueprint": false,
+      "technology": {
+        "pt_get": 56,
+        "pt_upgrage": 114,
+        "pt_level": 86,
+        "max_star": 6,
+        "add_get_shiptype": [
+          4,
+          5,
+          10
+        ],
+        "add_get_attr": 1,
+        "add_get_value": 2,
+        "add_level_shiptype": [
+          4,
+          5,
+          10
+        ],
+        "add_level_attr": 2,
+        "add_level_value": 1
+      }
+    },
+    {
+      "group_type": 80110,
+      "code": 770,
+      "handbook_type": 0,
+      "blueprint": false,
+      "technology": {
+        "pt_get": 32,
+        "pt_upgrage": 66,
+        "pt_level": 50,
+        "max_star": 6,
+        "add_get_shiptype": [
+          1,
+          20,
+          21
+        ],
+        "add_get_attr": 9,
+        "add_get_value": 1,
+        "add_level_shiptype": [
+          1,
+          20,
+          21
+        ],
+        "add_level_attr": 2,
+        "add_level_value": 1
+      }
+    },
+    {
+      "group_type": 80205,
+      "code": 771,
+      "handbook_type": 0,
+      "blueprint": false,
+      "technology": {
+        "pt_get": 18,
+        "pt_upgrage": 38,
+        "pt_level": 28,
+        "max_star": 6,
+        "add_get_shiptype": [
+          2
+        ],
+        "add_get_attr": 1,
+        "add_get_value": 2,
+        "add_level_shiptype": [
+          2
+        ],
+        "add_level_attr": 2,
+        "add_level_value": 1
+      }
+    },
+    {
+      "group_type": 90115,
+      "code": 772,
+      "handbook_type": 0,
+      "blueprint": false,
+      "technology": {
+        "pt_get": 16,
+        "pt_upgrage": 32,
+        "pt_level": 24,
+        "max_star": 5,
+        "add_get_shiptype": [
+          1,
+          20,
+          21
+        ],
+        "add_get_attr": 1,
+        "add_get_value": 1,
+        "add_level_shiptype": [
+          1,
+          20,
+          21
+        ],
+        "add_level_attr": 2,
+        "add_level_value": 1
+      }
+    },
+    {
+      "group_type": 90116,
+      "code": 773,
+      "handbook_type": 0,
+      "blueprint": false,
+      "technology": {
+        "pt_get": 16,
+        "pt_upgrage": 32,
+        "pt_level": 24,
+        "max_star": 5,
+        "add_get_shiptype": [
+          1,
+          20,
+          21
+        ],
+        "add_get_attr": 1,
+        "add_get_value": 1,
+        "add_level_shiptype": [
+          1,
+          20,
+          21
+        ],
+        "add_level_attr": 2,
+        "add_level_value": 1
+      }
+    },
+    {
       "group_type": 1010001,
       "code": 10001,
       "handbook_type": 1,
@@ -19993,6 +20119,58 @@
         ],
         "add_level_attr": 2,
         "add_level_value": 1
+      }
+    },
+    {
+      "group_type": 970115,
+      "code": 30068,
+      "handbook_type": 3,
+      "blueprint": false,
+      "technology": {
+        "pt_get": 13,
+        "pt_upgrage": 26,
+        "pt_level": 19,
+        "max_star": 6,
+        "add_get_shiptype": [
+          1,
+          20,
+          21
+        ],
+        "add_get_attr": 9,
+        "add_get_value": 1,
+        "add_level_shiptype": [
+          1,
+          20,
+          21
+        ],
+        "add_level_attr": 2,
+        "add_level_value": 1
+      }
+    },
+    {
+      "group_type": 970511,
+      "code": 30069,
+      "handbook_type": 3,
+      "blueprint": false,
+      "technology": {
+        "pt_get": 24,
+        "pt_upgrage": 48,
+        "pt_level": 36,
+        "max_star": 6,
+        "add_get_shiptype": [
+          4,
+          5,
+          10
+        ],
+        "add_get_attr": 1,
+        "add_get_value": 1,
+        "add_level_shiptype": [
+          4,
+          5,
+          10
+        ],
+        "add_level_attr": 2,
+        "add_level_value": 2
       }
     }
   ],
