@@ -699,6 +699,7 @@ class Island(SelectCharacter):
                 return (
                     ISLAND_MAP_PORT,
                     ISLAND_MAP_PORT_ALT,
+                    ISLAND_MAP_PORT_EVENT,
                 ), ISLAND_MAP_PORT_CHECK
             if name == 'port_business':
                 return (ISLAND_MAP_PORT_BUSINESS,), ISLAND_MAP_PORT_BUSINESS_CHECK
