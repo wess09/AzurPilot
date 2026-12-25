@@ -61,7 +61,7 @@ def _local_names(language):
 class FleetTechIdentity:
     """按群组建立多值名称索引，图标只消除有正向依据的舰种歧义。"""
     # 只在实机核对过船坞名称条的服务器上加入本服名称
-    LOCAL_LANGUAGES = ('en',)
+    LOCAL_LANGUAGES = ('en', 'jp')
 
     def __init__(self, language=None):
         if language is None:

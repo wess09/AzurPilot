@@ -196,10 +196,10 @@ describe('EN server support', () => {
     expect(screen.getByRole('heading', {name: /贝尔法斯特·改/})).toBeTruthy()
   })
 
-  it('allows scanning on CN and EN instances only', () => {
+  it('allows scanning on CN, EN and JP instances only', () => {
     const blocked = translateUi('zh-CN', 'mind.scanUnsupported')
     const scan = () => screen.getByRole<HTMLButtonElement>('button', {name: translateUi('zh-CN', 'analysis.scan')})
-    for (const [region, allowed] of [['cn', true], ['en', true], ['jp', false]] as const) {
+    for (const [region, allowed] of [['cn', true], ['en', true], ['jp', true], ['tw', false]] as const) {
       app.instances = [{name: 'test', status: 'stopped', region}]
       const view = page(report)
       expect(scan().disabled).toBe(!allowed)
