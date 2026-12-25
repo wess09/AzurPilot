@@ -1,7 +1,8 @@
 {
   "version": 2,
   "servers": [
-    "cn"
+    "cn",
+    "jp"
   ],
   "items": [
     {

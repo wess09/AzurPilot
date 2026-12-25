@@ -134,6 +134,23 @@ class RecognitionTests(unittest.TestCase):
                 icon[99:126, 25:127] = samples[start:start + 27]
                 self.assertEqual(self.catalog.read_amount(icon), case['amount'])
 
+    def test_wide_highlight_filter_keeps_normal_height_prefix_for_rejection(self):
+        # live_digits 第 87 组（881）前两位合成 30×19 正常字高宽块、保留个位：
+        # 宽块不能当图标高光跳过，否则会静默读成 1，必须报不确定。
+        samples = load_image(str(FIXTURES / 'live_digits.png'))
+        cases = json.loads((FIXTURES / 'live_digits.json').read_text(encoding='utf-8'))
+        case = cases[87]
+        start = case['row'] * 27
+        crop = samples[start:start + 27].copy()
+        icon = np.zeros((128, 128, 3), dtype=np.uint8)
+        icon[99:126, 25:127] = crop
+        self.assertEqual(self.catalog.read_amount(icon), 881)
+        crop[4:23, 56:86] = 255
+        icon = np.zeros((128, 128, 3), dtype=np.uint8)
+        icon[99:126, 25:127] = crop
+        with self.assertRaises(StorageRecognitionError):
+            self.catalog.read_amount(icon)
+
     def test_vertical_scroll_offset_and_clipped_rows(self):
         image = self.images[3].copy()
         image[65:637] = (32, 36, 50)
@@ -215,11 +232,28 @@ class RecognitionTests(unittest.TestCase):
             with self.subTest(amount=amount):
                 self.assertEqual(self.catalog.read_amount(rows[row][column].image), amount)
 
-    def test_other_items_with_connected_icon_debris_are_rejected(self):
+    def test_other_items_keep_rejecting_ambiguous_icon_debris_and_skip_wide_highlights(self):
         rows = detect_rows(self.images[1])
-        for column in [2, 6]:
-            with self.subTest(column=column), self.assertRaises(StorageRecognitionError):
-                self.catalog.read_amount(rows[1][column].image)
+        # 页 2 行 1 列 2 的粘连亮点仍按不确定拒绝保存；列 6 的图纸纸张高光宽过两位粘连数字（39px），
+        # 按图标光效跳过，右侧 56 两个字形各自完整，仍可读出完整数量。
+        with self.assertRaises(StorageRecognitionError):
+            self.catalog.read_amount(rows[1][2].image)
+        self.assertEqual(self.catalog.read_amount(rows[1][6].image), 56)
+
+    @unittest.skipUnless((FIXTURES / 'jp_material_page.png').exists(), '日服截图夹具含个人库存信息，不入库，仅本地私有留存')
+    def test_japanese_material_page_reads_same_catalog_and_amounts(self):
+        self.assertIn('jp', self.catalog.servers)
+        image = load_image(str(FIXTURES / 'jp_material_page.png'))
+        rows = detect_rows(image)
+        self.assertEqual([len(row) for row in rows], [7, 7, 7])
+        recognized = recognize_rows(image, self.catalog, target_only=True)
+        self.assertTrue(all(card.error is None for row in recognized for card in row))
+        self.assertEqual(sum(card.identifier is not None for row in recognized for card in row), 19)
+        self.assertEqual(sum(card.identifier is None for row in recognized for card in row), 2)
+        identities = {card.identifier for row in recognized for card in row if card.identifier}
+        self.assertTrue({'PrototypeGearPartsT5', 'GearDesignPlanGunT5', 'GearDesignPlanTorpedoT5',
+                         'GearDesignPlanAntiAirT5', 'GearDesignPlanPlaneT5', 'SecretDesignPlanT5'} <= identities)
+        self.assertEqual(sum(card.identifier is None for row in recognized for card in row), 2)
 
     def test_128_pixel_contour_at_bottom_is_still_a_clipped_row(self):
         device = InventoryDevice()
