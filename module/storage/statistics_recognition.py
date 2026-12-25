@@ -295,9 +295,10 @@ class StorageCatalog:
             if abs(part[2] + part[4] - baseline) > 2:
                 continue
             gap = selected[-1][1] - part[1] - part[3]
-            # 数字字形之间不会横向重叠，也不会宽过两位粘连数字（实测上限 23px）；
-            # 卡片图标的亮边、光斑和印字会以这两种形态伸进数量区，跳过而不是当作残缺首位。
-            if gap < 0 or part[3] > 26:
+            # 数字字形之间不会横向重叠；宽过两位粘连数字（实测上限 23px）的块
+            # 只有字高异常（正常数字字高 17–21px）时才像图标亮边/光斑，跳过；
+            # 正常字高的宽块可能是残缺前缀，保留它进入下面的歧义校验，不能静默丢位。
+            if gap < 0 or (part[3] > 26 and not 17 <= part[4] <= 21):
                 continue
             part_top = part[2]
             part_bottom = part_top + part[4]

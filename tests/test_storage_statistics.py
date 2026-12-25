@@ -134,6 +134,23 @@ class RecognitionTests(unittest.TestCase):
                 icon[99:126, 25:127] = samples[start:start + 27]
                 self.assertEqual(self.catalog.read_amount(icon), case['amount'])
 
+    def test_wide_highlight_filter_keeps_normal_height_prefix_for_rejection(self):
+        # live_digits 第 87 组（881）前两位合成 30×19 正常字高宽块、保留个位：
+        # 宽块不能当图标高光跳过，否则会静默读成 1，必须报不确定。
+        samples = load_image(str(FIXTURES / 'live_digits.png'))
+        cases = json.loads((FIXTURES / 'live_digits.json').read_text(encoding='utf-8'))
+        case = cases[87]
+        start = case['row'] * 27
+        crop = samples[start:start + 27].copy()
+        icon = np.zeros((128, 128, 3), dtype=np.uint8)
+        icon[99:126, 25:127] = crop
+        self.assertEqual(self.catalog.read_amount(icon), 881)
+        crop[4:23, 56:86] = 255
+        icon = np.zeros((128, 128, 3), dtype=np.uint8)
+        icon[99:126, 25:127] = crop
+        with self.assertRaises(StorageRecognitionError):
+            self.catalog.read_amount(icon)
+
     def test_vertical_scroll_offset_and_clipped_rows(self):
         image = self.images[3].copy()
         image[65:637] = (32, 36, 50)
