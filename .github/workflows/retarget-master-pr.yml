@@ -1,0 +1,28 @@
+name: Retarget master PRs to dev
+
+on:
+  pull_request_target:
+    branches: [master]
+    types: [opened, reopened, edited, synchronize]
+
+permissions:
+  pull-requests: write
+
+jobs:
+  retarget:
+    runs-on: ubuntu-latest
+    steps:
+      # 允许处理 fork PR，只访问 GitHub API，不检出或执行 PR 代码。
+      - uses: actions/github-script@v9
+        with:
+          script: |
+            const request = { ...context.repo, pull_number: context.payload.number };
+            // 排队期间 PR 可能已关闭或改了目标分支。
+            const { data: pr } = await github.rest.pulls.get(request);
+            if (pr.state !== 'open' || pr.base.ref !== 'master') return;
+
+            // 仅放行本仓库的 dev → master，fork 的同名分支仍需改向。
+            if (pr.head.ref === 'dev' && pr.head.repo?.id === pr.base.repo.id) return;
+
+            await github.rest.pulls.update({ ...request, base: 'dev' });
+            core.info(`Retargeted PR #${pr.number} from master to dev`);
