@@ -574,6 +574,17 @@ class UI(InfoHandler):
         if self.handle_guild_popup_cancel():
             return True
 
+        # 国服限时换装展示仅用于浏览，三个固定底栏特征同时命中后才关闭。
+        # 不点击换装卡片或“不再提醒”，避免误购或修改提醒偏好。
+        if self.config.SERVER == 'cn':
+            if (self.appear(SKIN_PROMOTION_REWARD_MARKER, offset=(5, 5), similarity=0.90)
+                    and self.appear(SKIN_PROMOTION_NO_REMINDER, offset=(5, 5), similarity=0.90)
+                    and self.match_template_color(
+                        SKIN_PROMOTION_DISMISS, offset=(5, 5), similarity=0.90, interval=3)):
+                logger.info('[UI-额外] 关闭限时换装展示弹窗')
+                self.device.click(SKIN_PROMOTION_DISMISS)
+                return True
+
         # 自选轻量复刻会在登录后反复展示，确认页面后复用白色返回箭头退出。
         if self.appear(CAPSULE_RERUN_CHECK, offset=(5, 5)):
             if self.appear_then_click(BACK_ARROW_WHITE, offset=(30, 30), interval=3):

@@ -287,7 +287,7 @@ class StorageStatistics(StorageUI):
                 raise StorageRecognitionError('仓库统计运行间隔必须为 1–3650 的整数天数')
             catalog = StorageCatalog()
             if server.server not in catalog.servers:
-                raise StorageRecognitionError('当前仓库模板仅经国服截图验证，尚不支持此服务器')
+                raise StorageRecognitionError('当前仓库模板仅经国服、日服截图验证，尚不支持此服务器')
             if self._supports_continuous_capture(catalog):
                 self.device.screenshot()
                 if self.ui_page_appear(page_storage):
