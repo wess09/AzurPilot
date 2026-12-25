@@ -699,7 +699,6 @@ class Island(SelectCharacter):
                 return (
                     ISLAND_MAP_PORT,
                     ISLAND_MAP_PORT_ALT,
-                    ISLAND_MAP_PORT_EVENT,
                 ), ISLAND_MAP_PORT_CHECK
             if name == 'port_business':
                 return (ISLAND_MAP_PORT_BUSINESS,), ISLAND_MAP_PORT_BUSINESS_CHECK
@@ -719,9 +718,7 @@ class Island(SelectCharacter):
 
         def click_destination(interval=1):
             for button in destination_buttons:
-                # Match the seasonal icon by shape; other markers use their sampled color.
-                offset = (5, 5) if button is ISLAND_MAP_PORT_EVENT else 0
-                if self.appear_then_click(button, offset=offset, interval=interval):
+                if self.appear_then_click(button, interval=interval):
                     return True
             return False
 

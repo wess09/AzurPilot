@@ -399,9 +399,7 @@ class IslandPearlSell(Island):
         for _ in self.loop(timeout=15):
             if self.appear(check_button, offset=(20, 20)):
                 return True
-            # Seasonal NPC menu entries shift the pearl purchase row vertically.
-            offset = (35, 200) if enter_button == ISLAND_PEARL_SHOP_BUY_ENTER else (20, 20)
-            if self.appear_then_click(enter_button, offset=offset, interval=2):
+            if self.appear_then_click(enter_button, offset=(20, 20), interval=2):
                 continue
             if self.ui_additional():
                 continue
