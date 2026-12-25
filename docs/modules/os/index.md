@@ -105,7 +105,7 @@ flowchart BT
     Map[Map] --> OSMap
     StorageHandler[StorageHandler] --> OSMap
     StrategicSearchHandler --> OSMap
-    OSMap --> CoinTaskMixin 组合的各任务
+    OSMap --> CoinTaskMixin[CoinTaskMixin 组合的各任务]
     OSMap --> OperationSiren[OperationSiren<br>全部任务组合]
 ```
 
