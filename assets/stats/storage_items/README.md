@@ -16,4 +16,4 @@
 uv run python -m unittest tests.test_storage_statistics
 ```
 
-当前资源只经过国服截图验证，其他服务器在进入仓库前报错并保留旧快照。
+当前资源经过国服与日服截图验证（`servers: ['cn', 'jp']`）。日服仓库素材页复用同一套卡片/字形模板，离线验证 `tests/fixtures/storage_statistics/jp_material_page.png`（7 列 3 行）：网格、卡片身份与右下角数量全部读出，只有 2 个物品不在目录中（`identify` 返回 `None`，不计入统计）。日服截图中卡片彩色高光/光斑比国服更多，`_amount_parts` 会跳过横向重叠或宽过两位粘连数字的亮块，避免把图标亮边误当数字。其他服务器在进入仓库前报错并保留旧快照。

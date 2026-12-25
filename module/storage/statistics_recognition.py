@@ -281,6 +281,11 @@ class StorageCatalog:
         parts.sort(key=lambda part: part[1] + part[3])
         if not parts:
             raise StorageItemRecognitionError('仓库数量字形无法确认')
+        while parts and parts[-1][3] <= 4 and parts[-1][4] <= 8:
+            # 卡片角标的点状亮点会排在个位右侧；宽度不足 5px 的碎点不可能来自数字。
+            parts.pop()
+        if not parts:
+            raise StorageItemRecognitionError('仓库数量字形无法确认')
         last = parts[-1]
         baseline = last[2] + last[4]
         if not 3 <= binary.shape[1] - last[1] - last[3] <= 10 or not 21 <= baseline <= 26:
@@ -290,7 +295,10 @@ class StorageCatalog:
             if abs(part[2] + part[4] - baseline) > 2:
                 continue
             gap = selected[-1][1] - part[1] - part[3]
-            # 图标本身的亮边有时会连进数字区域左侧，如果是明显宽于单个数字且超出字高的杂块就剔除，同高度的残缺数字则保留校验。
+            # 数字字形之间不会横向重叠，也不会宽过两位粘连数字（实测上限 23px）；
+            # 卡片图标的亮边、光斑和印字会以这两种形态伸进数量区，跳过而不是当作残缺首位。
+            if gap < 0 or part[3] > 26:
+                continue
             part_top = part[2]
             part_bottom = part_top + part[4]
             if (len(selected) >= 2 and part[3] >= 20 and gap >= -1

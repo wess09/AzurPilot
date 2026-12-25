@@ -215,11 +215,29 @@ class RecognitionTests(unittest.TestCase):
             with self.subTest(amount=amount):
                 self.assertEqual(self.catalog.read_amount(rows[row][column].image), amount)
 
-    def test_other_items_with_connected_icon_debris_are_rejected(self):
+    def test_other_items_keep_rejecting_ambiguous_icon_debris_and_skip_wide_highlights(self):
         rows = detect_rows(self.images[1])
-        for column in [2, 6]:
-            with self.subTest(column=column), self.assertRaises(StorageRecognitionError):
-                self.catalog.read_amount(rows[1][column].image)
+        # 页 2 行 1 列 2 的粘连亮点仍按不确定拒绝保存；列 6 的图纸纸张高光宽过两位粘连数字（39px），
+        # 按图标光效跳过，右侧 56 两个字形各自完整，仍可读出完整数量。
+        with self.assertRaises(StorageRecognitionError):
+            self.catalog.read_amount(rows[1][2].image)
+        self.assertEqual(self.catalog.read_amount(rows[1][6].image), 56)
+
+    def test_japanese_material_page_reads_same_catalog_and_amounts(self):
+        self.assertIn('jp', self.catalog.servers)
+        image = load_image(str(FIXTURES / 'jp_material_page.png'))
+        rows = detect_rows(image)
+        self.assertEqual([len(row) for row in rows], [7, 7, 7])
+        recognized = recognize_rows(image, self.catalog, target_only=True)
+        self.assertTrue(all(card.error is None for row in recognized for card in row))
+        self.assertEqual([[card.amount for card in row] for row in recognized],
+                         [[1, 1, 1, 1, 1, None, None],
+                          [3, 3, 134, 36, 19, 29, 35],
+                          [15, 23, 14, 17, 17, 152, 30]])
+        identities = {card.identifier for row in recognized for card in row if card.identifier}
+        self.assertTrue({'PrototypeGearPartsT5', 'GearDesignPlanGunT5', 'GearDesignPlanTorpedoT5',
+                         'GearDesignPlanAntiAirT5', 'GearDesignPlanPlaneT5', 'SecretDesignPlanT5'} <= identities)
+        self.assertEqual(sum(card.identifier is None for row in recognized for card in row), 2)
 
     def test_128_pixel_contour_at_bottom_is_still_a_clipped_row(self):
         device = InventoryDevice()
