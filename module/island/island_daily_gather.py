@@ -7,6 +7,7 @@ from module.island.island import *
 from datetime import timedelta
 
 from module.config.time_source import now as current_time
+from module.exception import GameStuckError
 from module.logger import logger
 
 # 采集安全区域（无截图，固定坐标点击用于关闭弹窗）
@@ -486,9 +487,10 @@ class IslandDailyGather(Island):
         Returns:
             bool: True 表示成功选择目标可继续，False 表示已全部采集需退出。
         """
-        # 点击"选择采集目标"按钮
+        # 点击"选择采集目标"按钮；超时属于打开失败，不能按「已全部采集」正常退出，
+        # 抛出 GameStuckError 让调度进入失败恢复
         if not self._click_select_target():
-            return False
+            raise GameStuckError("[岛屿-每日采集] 选择采集目标弹窗出现超时")
 
         # 在弹窗中将两个toggle开关切换至激活状态
         self._toggle_switches()
