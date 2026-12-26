@@ -797,6 +797,9 @@ class Island(SelectCharacter):
         post_manage_button = POST_MANAGE_BUSINESS if post_manage_mode == POST_MANAGE_PRODUCTION else POST_MANAGE_PRODUCTION
         direct_click_timer = Timer(1)
         for _ in self.loop(timeout=15, skip_first=False):
+            if self.appear(ISLAND_ITEM_GET, offset=30):
+                self.device.click(ISLAND_POST_SAFE_AREA)
+                continue
             if self.appear_then_click(post_manage_button, interval=1):
                 continue
             elif self.appear(post_manage_mode):
@@ -887,6 +890,9 @@ class Island(SelectCharacter):
             bool: 关闭成功返回 True，超时返回 False。
         """
         for _ in self.loop(timeout=15, skip_first=False):
+            if self.appear(ISLAND_ITEM_GET, offset=30):
+                self.device.click(ISLAND_POST_SAFE_AREA)
+                continue
             if self.ui_page_appear(page_island_postmanage) and not self.is_post_detail_visible():
                 return True
             if self.appear(ISLAND_GET, offset=30):
@@ -919,8 +925,12 @@ class Island(SelectCharacter):
         Returns:
             bool: 收取并关闭成功返回 True，超时返回 False。
         """
+        clicked_get = False
         for _ in self.loop(timeout=20, skip_first=False):
-            if self.ui_page_appear(page_island_postmanage) and not self.is_post_detail_visible():
+            # 点击领取后有一秒左右的转场动画：此间岗位详情模板不命中，
+            # 但岗位管理页标题仍在（page_island_postmanage 为真），
+            # 不能在转场期间误判为「弹窗已关闭」提前返回
+            if not clicked_get and self.ui_page_appear(page_island_postmanage) and not self.is_post_detail_visible():
                 return True
             if self.appear(ERROR1, offset=30):
                 self.device.click(POST_CLOSE)
@@ -931,13 +941,13 @@ class Island(SelectCharacter):
                 self.device.sleep(0.5)
                 continue
             if self.appear_then_click(POST_GET, offset=(50, 0)):
-                self.device.sleep(0.5)
-                self.device.click(ISLAND_POST_SAFE_AREA)
-                self.device.sleep(0.5)
-                self.device.click(ISLAND_POST_SAFE_AREA)
+                # 点击领取后不盲点安全区：领取后可能转入空闲详情（有「配置キャラ選択」按钮），
+                # 盲点会误触。是否还需点空白关闭由下一轮 ISLAND_GET(アイテム入手) 分支判断
+                clicked_get = True
                 self.device.sleep(0.5)
                 continue
             if self.is_post_detail_visible() and not self.appear(POST_GET, offset=(50, 0)):
+                clicked_get = False
                 self.device.click(POST_CLOSE)
                 continue
         logger.warning("[岛屿] 收取并关闭岗位详情超时")
@@ -949,6 +959,7 @@ class Island(SelectCharacter):
         Returns:
             bool: 收取成功返回 True，超时返回 False。
         """
+        clicked_get = False
         for _ in self.loop(timeout=20, skip_first=False):
             if self.appear(ERROR1, offset=30):
                 self.device.click(POST_CLOSE)
@@ -959,13 +970,14 @@ class Island(SelectCharacter):
                 self.device.sleep(0.5)
                 continue
             if self.appear_then_click(POST_GET, offset=(50, 0)):
-                self.device.sleep(0.5)
-                self.device.click(ISLAND_POST_SAFE_AREA)
-                self.device.sleep(0.5)
-                self.device.click(ISLAND_POST_SAFE_AREA)
+                clicked_get = True
                 self.device.sleep(0.5)
                 continue
-            if (self.is_post_detail_visible() or self.ui_page_appear(page_island_postmanage)):
+            if self.is_post_detail_visible():
+                return True
+            # 仅在未处于「领取后转场」时才接受列表页判定，避免转场动画期间提前返回、
+            # 把随后弹出的アイテム入手弹窗丢在界面上
+            if not clicked_get and self.ui_page_appear(page_island_postmanage):
                 return True
         logger.warning("[岛屿] 收取当前岗位产物超时")
         return False
@@ -991,10 +1003,6 @@ class Island(SelectCharacter):
             if self.appear_then_click(POST_ADD,offset=1):
                 continue
             if self.appear_then_click(POST_GET,offset=(50,0)):
-                self.device.sleep(0.5)
-                self.device.click(ISLAND_POST_SAFE_AREA)
-                self.device.sleep(0.5)
-                self.device.click(ISLAND_POST_SAFE_AREA)
                 self.device.sleep(0.5)
                 continue
             if self.appear_then_click(ISLAND_POST_SELECT,offset=1):
@@ -1314,6 +1322,9 @@ class Island(SelectCharacter):
         for image in self.loop(timeout=90, skip_first=False):
             # 上一个岗位收取后，「获得物品」弹窗（如矿山的额外掉落）可能晚一点才弹出，
             # 盖住岗位列表；不关掉它，目标岗位一直识别不到，等到卡死超时
+            if self.appear(ISLAND_ITEM_GET, offset=30):
+                self.device.click(ISLAND_POST_SAFE_AREA)
+                continue
             if self.appear(ISLAND_GET, offset=1):
                 if self.appear(ISLAND_GET, offset=1, interval=1):
                     self.device.click(ISLAND_POST_SAFE_AREA)

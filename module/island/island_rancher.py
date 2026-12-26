@@ -427,10 +427,6 @@ class IslandRancher(Island, WarehouseOCR, LoginHandler):
                 continue
             if self.appear_then_click(POST_GET, offset=(50, 0)):
                 self.device.sleep(0.3)
-                self.device.click(ISLAND_POST_SAFE_AREA)
-                self.device.sleep(0.3)
-                self.device.click(ISLAND_POST_SAFE_AREA)
-                self.device.sleep(0.3)
                 continue
             if self.appear_then_click(POST_ADD):
                 add_opened = True
@@ -486,10 +482,6 @@ class IslandRancher(Island, WarehouseOCR, LoginHandler):
                 self.device.click(ISLAND_POST_SAFE_AREA)
                 continue
             if self.appear_then_click(POST_GET, offset=(50, 0)):
-                self.device.sleep(0.3)
-                self.device.click(ISLAND_POST_SAFE_AREA)
-                self.device.sleep(0.3)
-                self.device.click(ISLAND_POST_SAFE_AREA)
                 self.device.sleep(0.3)
                 continue
             can_add = not self.direct_production or self.appear(ISLAND_WORK_COMPLETE, offset=1)

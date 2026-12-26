@@ -135,8 +135,6 @@ class IslandDailyGather(Island):
                 continue
             if self.appear_then_click(POST_GET, offset=(50, 0)):
                 self.device.sleep(0.5)
-                self.device.click(ISLAND_POST_SAFE_AREA)
-                self.device.sleep(0.5)
                 continue
             # 不再有可领取内容
             break
