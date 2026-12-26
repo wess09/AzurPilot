@@ -413,21 +413,31 @@ class IslandRancher(Island, WarehouseOCR, LoginHandler):
             logger.info(f"[岛屿-牧场] 牧场岗位{post_id}未开放，无法通过派遣详情进入磨坊")
             return False
         add_opened = False
+        clicked_get = False
+        settle_timer = Timer(1.5)
+        banner_click_timer = Timer(2)
+        get_click_timer = Timer(2)
         for _ in self.loop(timeout=30, skip_first=False):
             if self.appear(ERROR1, offset=30):
                 self.device.click(POST_CLOSE)
                 self.island_error = True
                 return False
+            if self.dismiss_item_get_banner(banner_click_timer, offset=1):
+                settle_timer.reset()
+                continue
+            if self.appear(POST_GET, offset=(50, 0)):
+                settle_timer.reset()
+                if get_click_timer.reached():
+                    self.device.click(POST_GET)
+                    clicked_get = True
+                    get_click_timer.reset()
+                continue
+            if clicked_get and not settle_timer.reached():
+                continue
             if self.appear(ISLAND_WORKING):
                 logger.info(f"[岛屿-牧场] 牧场岗位{post_id}正在工作，无法通过派遣详情进入磨坊")
                 self.device.click(POST_CLOSE)
                 return False
-            if self.appear(ISLAND_GET, offset=1):
-                self.device.click(ISLAND_POST_SAFE_AREA)
-                continue
-            if self.appear_then_click(POST_GET, offset=(50, 0)):
-                self.device.sleep(0.3)
-                continue
             if self.appear_then_click(POST_ADD):
                 add_opened = True
                 continue
@@ -471,6 +481,10 @@ class IslandRancher(Island, WarehouseOCR, LoginHandler):
             bool: 操作是否成功。
         """
         add_opened = False
+        clicked_get = False
+        settle_timer = Timer(1.5)
+        banner_click_timer = Timer(2)
+        get_click_timer = Timer(2)
         self.ranch_dispatch_confirmed = False
         self.ranch_last_finish_time = None
         for _ in self.loop(timeout=40, skip_first=False):
@@ -478,11 +492,17 @@ class IslandRancher(Island, WarehouseOCR, LoginHandler):
                 self.device.click(POST_CLOSE)
                 self.island_error = True
                 return False
-            if self.appear(ISLAND_GET, offset=1):
-                self.device.click(ISLAND_POST_SAFE_AREA)
+            if self.dismiss_item_get_banner(banner_click_timer, offset=1):
+                settle_timer.reset()
                 continue
-            if self.appear_then_click(POST_GET, offset=(50, 0)):
-                self.device.sleep(0.3)
+            if self.appear(POST_GET, offset=(50, 0)):
+                settle_timer.reset()
+                if get_click_timer.reached():
+                    self.device.click(POST_GET)
+                    clicked_get = True
+                    get_click_timer.reset()
+                continue
+            if clicked_get and not settle_timer.reached():
                 continue
             can_add = not self.direct_production or self.appear(ISLAND_WORK_COMPLETE, offset=1)
             if can_add and self.appear_then_click(POST_ADD):

@@ -124,34 +124,46 @@ class IslandDailyGather(Island):
     # ==================== 步骤方法 ====================
 
     def _claim_existing_rewards(self):
-        """检查并领取已完成的前次采集奖励。"""
-        max_attempts = 5
-        for _ in range(max_attempts):
-            self.device.screenshot()
-            if self.appear(ISLAND_GET, offset=30):
-                logger.info("[岛屿-每日采集] 检测到可领取的奖励，正在领取")
-                self.device.click(ISLAND_POST_SAFE_AREA)
-                self.device.sleep(0.5)
+        """检查并领取已完成的前次采集奖励，并等到领取转场与奖励横幅结束。"""
+        settle_timer = Timer(1.5)
+        banner_click_timer = Timer(2)
+        get_click_timer = Timer(2)
+        for _ in self.loop(timeout=15, skip_first=False):
+            # 领取后会弹出「アイテム入手」横幅（可能延迟 0.5~1s 才出现），不关掉它，
+            # 后续 _click_select_target 等步骤会一直被遮挡
+            if self.dismiss_item_get_banner(banner_click_timer):
+                settle_timer.reset()
                 continue
-            if self.appear_then_click(POST_GET, offset=(50, 0)):
-                self.device.sleep(0.5)
+            if self.appear(POST_GET, offset=(50, 0)):
+                settle_timer.reset()
+                if get_click_timer.reached():
+                    logger.info("[岛屿-每日采集] 检测到可领取的奖励，正在领取")
+                    self.device.click(POST_GET)
+                    get_click_timer.reset()
                 continue
-            # 不再有可领取内容
-            break
+            # 从最后一次看到领取按钮或横幅起算稳定满 1.5s，才认为没有可领取内容
+            if settle_timer.reached():
+                break
 
     def _click_select_target(self):
-        """点击「选择采集目标」按钮并等待目标配置弹窗出现。"""
-        while True:
-            self.device.screenshot()
+        """点击「选择采集目标」按钮并等待目标配置弹窗出现。
+
+        Returns:
+            bool: 目标配置弹窗出现返回 True，超时返回 False。
+        """
+        banner_click_timer = Timer(2)
+        for _ in self.loop(timeout=15, skip_first=False):
             # 检查弹窗是否已经出现
             if self.appear(ISLAND_GATHER_TARGET_POPUP, offset=30):
                 logger.info("[岛屿-每日采集] 选择采集目标弹窗已出现")
-                break
+                return True
+            if self.dismiss_item_get_banner(banner_click_timer):
+                continue
             # 点击选择采集目标按钮
             if self.appear_then_click(ISLAND_GATHER_SELECT_TARGET, offset=30):
-                self.device.sleep(0.5)
                 continue
-            self.device.sleep(0.3)
+        logger.warning("[岛屿-每日采集] 选择采集目标弹窗未出现")
+        return False
 
     def _toggle_switches(self):
         """将采集目标配置弹窗中的两个分类开关切换至激活状态。"""
@@ -475,7 +487,8 @@ class IslandDailyGather(Island):
             bool: True 表示成功选择目标可继续，False 表示已全部采集需退出。
         """
         # 点击"选择采集目标"按钮
-        self._click_select_target()
+        if not self._click_select_target():
+            return False
 
         # 在弹窗中将两个toggle开关切换至激活状态
         self._toggle_switches()
