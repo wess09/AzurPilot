@@ -128,7 +128,7 @@ class IslandFishery(Island, WarehouseOCR, LoginHandler, IslandFishMeatExchange):
              'shop': SHOP_FRY_CATFISH, 'tab': 'freshwater', 'yield': 2, 'buy_max': 4},
             {'cn_name': '鲤鱼', 'name': 'koi_carp', 'template': TEMPLATE_KOI_CARP, 'var_name': 'koi_carp',
              'selection': SELECT_KOI_CARP, 'selection_check': SELECT_KOI_CARP_CHECK,
-             'post_action': None, 'category': 'fishery',
+             'post_action': POST_KOI_CARP, 'category': 'fishery',
              'shop': SHOP_FRY_KOI_CARP, 'tab': 'freshwater', 'yield': 4, 'buy_max': 4},
             {'cn_name': '鲫鱼', 'name': 'common_carp', 'template': TEMPLATE_COMMON_CARP, 'var_name': 'common_carp',
              'selection': SELECT_COMMON_CARP, 'selection_check': SELECT_COMMON_CARP_CHECK,
