@@ -115,7 +115,8 @@ class IslandFishery(Island, WarehouseOCR, LoginHandler, IslandFishMeatExchange):
 
         # 产品配置
         # 顺序与游戏内渔场产品列表一致。鲶鱼、鲫鱼、鲤鱼、马鲛鱼、金枪鱼、三文鱼、红鲷鱼的识别图取自国际服截图
-        # （国服同名图为同一截图，供 button_extract 识别）；尚无岗位“生产中”图，工作中的岗位按未知产品处理。
+        # （国服同名图为同一截图，供 button_extract 识别）。岗位“生产中”图目前只有鲤鱼（POST_KOI_CARP），
+        # 其余鱼种尚无该图，工作中的岗位按未知产品处理。
         # 黑鲷鱼该账号未解锁、没有截图，暂不支持
         self.FISHERY_ITEMS = [
             {'cn_name': '贝壳', 'name': 'shell', 'template': TEMPLATE_SHELL, 'var_name': 'shell',
