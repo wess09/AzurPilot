@@ -557,6 +557,38 @@ class UI(InfoHandler):
 
     _opsi_reset_fleet_preparation_click = 0
 
+    _event_list_action_timer = Timer(3)
+
+    def handle_event_list_page(self):
+        """处理日服新版白底活动一览页：先勾「今日はこれ以上表示しない」，再点「戻る」退出。
+
+        每帧读取一次页面状态，点击动作按 _event_list_action_timer 节流：
+        已勾选直接点「戻る」；未勾选只点复选框，等勾选生效后下一轮再点「戻る」。
+        两种状态都没识别到时不盲点，等下一帧再判断。
+
+        Returns:
+            bool: 是否处理了该页面。
+        """
+        if self.config.SERVER != 'jp':
+            return False
+        if not self.appear(EVENT_LIST_CHECK_WHITE, offset=(30, 30)):
+            self._event_list_action_timer.clear()
+            return False
+        if not self._event_list_action_timer.reached():
+            return True
+        if self.appear(EVENT_LIST_NO_REMINDER_CHECKED_WHITE, offset=(30, 30)):
+            logger.info(f'[UI-额外] {EVENT_LIST_CHECK_WHITE} -> {EVENT_LIST_BACK_WHITE}')
+            self.device.click(EVENT_LIST_BACK_WHITE)
+            self._event_list_action_timer.reset()
+            return True
+        if self.appear(EVENT_LIST_NO_REMINDER_WHITE, offset=(30, 30)):
+            logger.info(f'[UI-额外] 勾选活动一览 {EVENT_LIST_NO_REMINDER_WHITE}')
+            self.device.click(EVENT_LIST_NO_REMINDER_WHITE)
+            self._event_list_action_timer.reset()
+            return True
+        logger.info(f'[UI-额外] {EVENT_LIST_CHECK_WHITE} 未识别到勾选状态，等待下一帧')
+        return True
+
     def ui_page_main_popups(self, get_ship=True):
         """处理主界面和奖励页面出现的弹窗。
 
@@ -604,6 +636,8 @@ class UI(InfoHandler):
             if self.appear_then_click(GET_SHIP, offset=(20, 20), interval=5):
                 return True
         if self.appear_then_click(LOGIN_RETURN_SIGN, offset=(30, 30), interval=3):
+            return True
+        if self.handle_event_list_page():
             return True
         if self.appear(EVENT_LIST_CHECK, offset=(30, 30), interval=5):
             logger.info(f'[UI-额外] {EVENT_LIST_CHECK} -> {GOTO_MAIN}')
