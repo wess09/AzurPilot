@@ -93,17 +93,19 @@ class MultipleSorties:
         if not self._multiple_sorties_wait.started():
             self._multiple_sorties_wait.start()
         if self._multiple_sorties_wait.reached():
+            self._multiple_sorties_abort = ScriptEnd('[连续作战] 设置面板长时间无法设置次数或油耗')
             logger.warning(f'[连续作战] 设置面板 {MULTIPLE_SORTIES_PREPARE_TIMEOUT}s 没有进展，'
                            f'关闭面板并放弃本批')
-            self._multiple_sorties_abort = ScriptEnd('[连续作战] 设置面板长时间无法设置次数或油耗')
-            return self.appear_then_click(MULTIPLE_SORTIES_CLOSE, offset=(20, 20), interval=2)
+            self.appear_then_click(MULTIPLE_SORTIES_CLOSE, offset=(20, 20), interval=2)
+            # 不等待面板关闭 / FLEET_PREPARATION 出现：关面板失败时那样会继续原地等，
+            # 直接把 ScriptEnd 抛给上层（CampaignRun 会接住并结束本次任务）。
+            raise self._multiple_sorties_abort
         phase = self._multiple_sorties_phase
         if phase == 'max':
             if self.appear_then_click(MULTIPLE_SORTIES_COUNT_MAX, offset=(20, 20), interval=2):
                 self._multiple_sorties_phase = 'limit'
                 self._multiple_sorties_stable = Timer(0.6, count=2).start()
                 self._multiple_sorties_last_count = None
-                self._multiple_sorties_wait.reset()
                 return True
             return False
 
@@ -114,6 +116,8 @@ class MultipleSorties:
         if current != self._multiple_sorties_last_count:
             self._multiple_sorties_last_count = current
             self._multiple_sorties_stable.reset()
+            # 只有读到次数真正变化才算有进展；点了按钮但界面没反应不算，否则超时永远不触发。
+            self._multiple_sorties_wait.reset()
             return False
         if not self._multiple_sorties_stable.reached():
             return False
@@ -126,7 +130,6 @@ class MultipleSorties:
             button = MULTIPLE_SORTIES_COUNT_PLUS if current < target else MULTIPLE_SORTIES_COUNT_MINUS
             if self.appear_then_click(button, offset=(20, 20), interval=0.3):
                 self._multiple_sorties_stable.reset()
-                self._multiple_sorties_wait.reset()
                 return True
             return False
 
@@ -135,7 +138,6 @@ class MultipleSorties:
             button = MULTIPLE_SORTIES_BOOK_ON if book_on else MULTIPLE_SORTIES_BOOK
             if self.appear_then_click(button, offset=(3, 3), interval=2):
                 self._multiple_sorties_stable.reset()
-                self._multiple_sorties_wait.reset()
                 return True
             return False
         cost = OCR_MULTIPLE_OIL.ocr(self.device.image)
@@ -155,7 +157,6 @@ class MultipleSorties:
         if self.appear_then_click(MULTIPLE_SORTIES_START, offset=(20, 20), interval=3):
             logger.attr('连续作战次数', target)
             logger.attr('连续作战预计油耗', cost)
-            self._multiple_sorties_wait.reset()
             return True
         return False
 

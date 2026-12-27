@@ -2,8 +2,8 @@
 
 `MULTIPLE_SORTIES_OIL_OCR` 恒读 0 时，`handle_multiple_sorties_preparation` 永远
 return False，`enter_map` 的截图循环就会在面板上原地忙等（#1627）。
-面板阶段现在有无进展超时：超过 MULTIPLE_SORTIES_PREPARE_TIMEOUT 秒没有任何点击就
-设置 `_multiple_sorties_abort` 并点关闭，由 `enter_map` 抛出 ScriptEnd。
+面板阶段现在有无进展超时：超过 MULTIPLE_SORTIES_PREPARE_TIMEOUT 秒没有确认到进展就
+抛出 ScriptEnd 结束本次任务，不再等面板关闭；读到的次数真正变化才算进展。
 """
 
 import unittest
@@ -47,31 +47,44 @@ class MultipleSortiesTimeoutTest(unittest.TestCase):
         return SimpleNamespace(
             _multiple_sorties_abort=None,
             _multiple_sorties_wait=timer,
+            device=SimpleNamespace(image=None),
             appear_then_click=Mock(return_value=True),
         )
 
-    def test_panel_timeout_aborts_and_closes(self):
+    def test_panel_timeout_raises_script_end(self):
         context = self.make_context(FakeTimer(reached=True))
-        self.assertTrue(MultipleSorties.handle_multiple_sorties_preparation(context))
+        with self.assertRaises(ScriptEnd):
+            MultipleSorties.handle_multiple_sorties_preparation(context)
         self.assertIsInstance(context._multiple_sorties_abort, ScriptEnd)
         context.appear_then_click.assert_called_once_with(
             MULTIPLE_SORTIES_CLOSE, offset=(20, 20), interval=2)
 
-    def test_after_abort_only_keeps_closing_panel(self):
-        context = self.make_context(FakeTimer(reached=True))
-        MultipleSorties.handle_multiple_sorties_preparation(context)
-        context.appear_then_click.reset_mock()
+    def test_after_abort_keeps_closing_panel(self):
+        context = self.make_context(FakeTimer())
+        context._multiple_sorties_abort = ScriptEnd('aborted')
         self.assertTrue(MultipleSorties.handle_multiple_sorties_preparation(context))
         context.appear_then_click.assert_called_once_with(
             MULTIPLE_SORTIES_CLOSE, offset=(20, 20), interval=2)
 
-    def test_progress_click_resets_wait_timer(self):
-        timer = FakeTimer(reached=False)
+    def test_click_without_visible_progress_does_not_reset_wait(self):
+        timer = FakeTimer()
         context = self.make_context(timer)
         context._multiple_sorties_phase = 'max'
         self.assertTrue(MultipleSorties.handle_multiple_sorties_preparation(context))
+        self.assertEqual(timer.reset_count, 0)
+
+    def test_count_change_resets_wait_timer(self):
+        timer = FakeTimer()
+        context = self.make_context(timer)
+        context._multiple_sorties_phase = 'limit'
+        context._multiple_sorties_last_count = None
+        context._multiple_sorties_stable = Mock()
+        with patch('module.campaign.multiple_sorties.OCR_MULTIPLE_COUNT') as ocr:
+            ocr.ocr.return_value = 7
+            ocr.last_valid = True
+            self.assertFalse(MultipleSorties.handle_multiple_sorties_preparation(context))
         self.assertEqual(timer.reset_count, 1)
-        self.assertIsNone(context._multiple_sorties_abort)
+        self.assertEqual(context._multiple_sorties_last_count, 7)
 
     def test_timeout_is_positive(self):
         self.assertGreater(MULTIPLE_SORTIES_PREPARE_TIMEOUT, 0)
