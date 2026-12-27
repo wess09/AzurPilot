@@ -46,6 +46,8 @@ from datetime import datetime, timedelta, timezone
 import cv2
 import numpy as np
 
+from adbutils.errors import AdbTimeout
+
 from module.base import http
 
 from deploy.api_endpoints import MAINTENANCE_API_URL
@@ -950,9 +952,16 @@ class OperationHandover(CampaignRun):
 
         text = str(count)
         clear = ' '.join(['KEYCODE_DEL'] * (len(text) + 10))
-        self.device.adb_shell(f'input keyevent KEYCODE_MOVE_END {clear}', timeout=5)
-        self.device.adb_shell(f'input text {text}', timeout=5)
-        self.device.adb_shell('input keyevent KEYCODE_ENTER', timeout=1)
+        try:
+            # 模拟器上 input keyevent 本身就要跑几秒，原来的 5/5/1 秒在雷电上必超时。
+            # 超时按「本次设置失败」处理，交由调用方关面板并延迟重试，
+            # 不要升级成未处理异常去重启游戏。
+            self.device.adb_shell(f'input keyevent KEYCODE_MOVE_END {clear}', timeout=20)
+            self.device.adb_shell(f'input text {text}', timeout=20)
+            self.device.adb_shell('input keyevent KEYCODE_ENTER', timeout=10)
+        except AdbTimeout:
+            logger.warning(f'[作战委托] 设置作战次数超时（目标 {count}），本次设置失败')
+            return False
 
         # 等输入法收起来再核对，最多等 5 秒
         timeout = Timer(5).start()
