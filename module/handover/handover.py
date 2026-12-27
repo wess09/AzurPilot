@@ -47,8 +47,6 @@ import cv2
 import numpy as np
 import requests
 
-from adbutils.errors import AdbTimeout
-
 from module.base import http
 
 from deploy.api_endpoints import MAINTENANCE_API_URL
@@ -953,6 +951,9 @@ class OperationHandover(CampaignRun):
 
         text = str(count)
         clear = ' '.join(['KEYCODE_DEL'] * (len(text) + 10))
+        # 延迟导入：adbutils 依赖 module.device 初始化时注册的 pkg_resources 兼容层，
+        # 不能在 module.device 之前于模块顶层导入。
+        from adbutils.errors import AdbTimeout
         try:
             # 模拟器上 input keyevent 本身就要跑几秒，原来的 5/5/1 秒在雷电上必超时。
             # 超时按「本次设置失败」处理，交由调用方关面板并延迟重试，

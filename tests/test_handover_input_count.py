@@ -9,8 +9,10 @@ import unittest
 from unittest.mock import Mock, patch
 
 import requests
-from adbutils.errors import AdbTimeout
 
+# Device 导入先安装项目的 pkg_resources 兼容补丁，之后才能导入 adbutils。
+from module.device.device import Device  # noqa: F401
+from adbutils.errors import AdbTimeout
 from module.handover import handover as handover_module
 from module.handover.handover import OperationHandover
 
