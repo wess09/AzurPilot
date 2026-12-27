@@ -45,6 +45,7 @@ from datetime import datetime, timedelta, timezone
 
 import cv2
 import numpy as np
+import requests
 
 from adbutils.errors import AdbTimeout
 
@@ -959,7 +960,7 @@ class OperationHandover(CampaignRun):
             self.device.adb_shell(f'input keyevent KEYCODE_MOVE_END {clear}', timeout=20)
             self.device.adb_shell(f'input text {text}', timeout=20)
             self.device.adb_shell('input keyevent KEYCODE_ENTER', timeout=10)
-        except AdbTimeout:
+        except (AdbTimeout, requests.exceptions.Timeout):
             logger.warning(f'[作战委托] 设置作战次数超时（目标 {count}），本次设置失败')
             return False
 

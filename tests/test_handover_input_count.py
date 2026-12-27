@@ -8,6 +8,7 @@
 import unittest
 from unittest.mock import Mock, patch
 
+import requests
 from adbutils.errors import AdbTimeout
 
 from module.handover import handover as handover_module
@@ -17,9 +18,10 @@ from module.handover.handover import OperationHandover
 class FakeDevice:
     """只实现 handover_input_count 用到的 device 接口。"""
 
-    def __init__(self, fail_on=None):
+    def __init__(self, fail_on=None, error=None):
         self.image = None
         self.fail_on = fail_on
+        self.error = error or AdbTimeout('adb read timeout')
         self.calls = []
         self.screenshot = Mock()
         self.sleep = Mock()
@@ -28,7 +30,7 @@ class FakeDevice:
     def _adb_shell(self, cmd, timeout=10):
         self.calls.append((cmd, timeout))
         if self.fail_on == len(self.calls):
-            raise AdbTimeout('adb read timeout')
+            raise self.error
         return ''
 
 
@@ -41,12 +43,14 @@ class HandoverInputCountTest(unittest.TestCase):
         return handover
 
     def test_adb_timeout_returns_false_instead_of_raising(self):
-        for fail_on in (1, 2, 3):
-            with self.subTest(fail_on=fail_on):
-                device = FakeDevice(fail_on=fail_on)
-                handover = self.make_handover(device)
-                self.assertFalse(handover.handover_input_count(3))
-                self.assertEqual(len(device.calls), fail_on)
+        # 直连 ADB 抛 AdbTimeout；HTTP 设备走 uiautomator2，超时是 requests 的 Timeout。
+        for error in (AdbTimeout('adb read timeout'), requests.exceptions.ReadTimeout('read timeout')):
+            for fail_on in (1, 2, 3):
+                with self.subTest(error=type(error).__name__, fail_on=fail_on):
+                    device = FakeDevice(fail_on=fail_on, error=error)
+                    handover = self.make_handover(device)
+                    self.assertFalse(handover.handover_input_count(3))
+                    self.assertEqual(len(device.calls), fail_on)
 
     def test_adb_timeouts_are_long_enough_for_emulators(self):
         device = FakeDevice()
@@ -54,6 +58,9 @@ class HandoverInputCountTest(unittest.TestCase):
         with patch.object(handover_module.OCR_HANDOVER_COUNT, 'ocr', return_value=3):
             self.assertTrue(handover.handover_input_count(3))
         self.assertEqual([timeout for _, timeout in device.calls], [20, 20, 10])
+        self.assertIn('KEYCODE_MOVE_END', device.calls[0][0])
+        self.assertEqual(device.calls[1][0], 'input text 3')
+        self.assertEqual(device.calls[2][0], 'input keyevent KEYCODE_ENTER')
 
 
 if __name__ == '__main__':
