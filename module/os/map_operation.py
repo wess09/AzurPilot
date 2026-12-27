@@ -220,6 +220,8 @@ class OSMapOperation(MapOrderHandler, MissionHandler, PortHandler, StorageHandle
                 name,
                 ('安全海域', '隱秘海域', '深淵海域', '塞壬要塞海域', '安全', '隱秘', '深淵'),
             )
+        # 「海域」的「域」常被台服 OCR 识别成「或」，如 NA海域西南B -> NA海或西南B
+        name = name.replace('海或', '海域')
         return name
 
     @Config.when(SERVER=None)
