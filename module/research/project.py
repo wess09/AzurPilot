@@ -767,7 +767,7 @@ class ResearchProject:
                     yield data
 
         # 仅当编号在当前科研系列中唯一时，忽略类型和后缀进行兜底匹配
-        match = re.search(r'(?:^|-)(\d{3})(?:-|$)', name)
+        match = re.match(r'^[A-Z]-(\d{3})', name) or re.match(r'^(\d{3})(?=\D|$)', name)
         if match:
             number = match.group(1)
             candidates = [
@@ -780,10 +780,13 @@ class ResearchProject:
 
         stripped_name = name.rstrip('MIRFUL-')
         if stripped_name and '-' in stripped_name:
-            for data in LIST_RESEARCH_PROJECT:
-                if (data['series'] == series) and (data['name'].rstrip('MIRFUL-') == stripped_name):
-                    self.name = data['name']
-                    yield data
+            candidates = [
+                data for data in LIST_RESEARCH_PROJECT
+                if (data['series'] == series) and (data['name'].rstrip('MIRFUL-') == stripped_name)
+            ]
+            if len(candidates) == 1:
+                self.name = candidates[0]['name']
+                yield candidates[0]
 
         return False
 

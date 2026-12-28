@@ -43,6 +43,22 @@ class ResearchProjectFallbackTests(unittest.TestCase):
         self.assertEqual(p.name, 'D-037-UL')
         self.assertEqual(p.duration, '0.5')
 
+    def test_missing_second_hyphen_number_fallback_preserved(self):
+        for raw_name in ('D-037ULC', 'D-0370C'):
+            with self.subTest(raw_name=raw_name):
+                p = ResearchProject(raw_name, 9)
+                self.assertTrue(p.valid)
+                self.assertEqual(p.name, 'D-037-UL')
+                self.assertEqual(p.duration, '0.5')
+
+    def test_suffix_stripped_fallback_requires_unique_match(self):
+        ambiguous = ResearchProject('Q-002', 1)
+        self.assertFalse(ambiguous.valid)
+
+        unique = ResearchProject('D-037', 9)
+        self.assertTrue(unique.valid)
+        self.assertEqual(unique.name, 'D-037-UL')
+
     def test_ambiguous_collisions_and_garbage_stay_invalid(self):
         invalid_cases = (
             ('063-UL', 4),  # D-063-UL vs H-063-UL
@@ -188,6 +204,12 @@ class ResearchStartStateMachineTests(unittest.TestCase):
             research._research_project_offset = 0
             research.projects = list(state['carousel'])
 
+        def appear_then_click(btn, screenshot=False, genre='items', offset=0, interval=0, similarity=0.85, threshold=30):
+            if appear(btn, offset=offset, interval=interval, similarity=similarity, threshold=threshold):
+                click(btn)
+                return True
+            return False
+
         research.device = SimpleNamespace(
             image=np.zeros((720, 1280, 3), dtype=np.uint8),
             click=click,
@@ -197,6 +219,10 @@ class ResearchStartStateMachineTests(unittest.TestCase):
         research.image_crop = lambda *args, **kwargs: np.full((10, 10, 3), state['max_rgb'], dtype=np.uint8)
         research.is_in_research = lambda: True
         research.appear = appear
+        research.appear_then_click = appear_then_click
+        research.get_interval_timer = lambda button, interval=3, renew=True: SimpleNamespace(
+            reached=lambda: state['start_interval_ready']
+        )
         research.handle_popup_confirm = lambda name: False
         research.ensure_research_stable = lambda: None
         research.interval_clear = lambda buttons: state.__setitem__('start_interval_ready', True)
@@ -418,6 +444,79 @@ class ResearchStartStateMachineTests(unittest.TestCase):
         with patch('module.research.research.get_detail_series', return_value=9), \
              patch('module.research.research.OCR_DETAIL_DURATION.ocr', return_value=SimpleNamespace(total_seconds=lambda: 7200)):
             self.assertTrue(research._verify_research_detail(target))
+
+        # 优先使用 project.data['time'] 原始秒数，避免 duration 格式化截断末尾零
+        long_project = SimpleNamespace(raw_series=9, series='S9', duration='1', data={'time': 36000})
+        with patch('module.research.research.get_detail_series', return_value=9), \
+             patch('module.research.research.OCR_DETAIL_DURATION.ocr', return_value=SimpleNamespace(total_seconds=lambda: 36000)):
+            self.assertTrue(research._verify_research_detail(long_project))
+
+    def test_third_entrance_click_in_detail_does_not_abort(self):
+        projects = self.sample_projects()
+        target = projects[1]
+        research, state = self.make_harness(projects)
+        attempts = {'n': 0}
+
+        def on_entrance(slot, clicked_proj, st):
+            attempts['n'] += 1
+            if attempts['n'] < 3:
+                return
+            shift = (slot - 2) % 5
+            st['carousel'] = st['carousel'][shift:] + st['carousel'][:shift]
+            st['in_detail'] = True
+            st['detail_project'] = st['carousel'][2]
+            st['start_visible'] = False
+
+        ticks = {'n': 0}
+
+        def on_screenshot(st):
+            if st['in_detail']:
+                ticks['n'] += 1
+                if ticks['n'] == 2:
+                    st['start_visible'] = True
+
+        state['on_entrance'] = on_entrance
+        state['on_screenshot'] = on_screenshot
+        state['on_start'] = lambda st: st.__setitem__('stop_visible', True)
+        research._verify_research_detail = lambda p: True
+
+        with patch('module.research.research.Timer', lambda limit: _FakeTimer(limit)):
+            result = research.research_project_start(target, add_queue=False)
+
+        self.assertTrue(result)
+        self.assertEqual(len(state['entrance_clicks']), 3)
+        self.assertEqual(state['start_clicks'], ['S9 Q-251-MI'])
+
+    def test_research_stop_on_mismatched_project_resyncs_instead_of_accepting(self):
+        projects = self.sample_projects()
+        target = projects[1]  # S9 Q-251-MI
+        wrong = projects[0]   # S8 C-153-MI
+        research, state = self.make_harness(projects)
+        # 首次错位：slot 1 实际是已在运行的错卡
+        state['carousel'] = [projects[4], wrong, target, projects[2], projects[3]]
+        research._verify_research_detail = lambda p: str(state['detail_project']) == str(p)
+
+        def on_entrance(slot, clicked_proj, st):
+            shift = (slot - 2) % 5
+            st['carousel'] = st['carousel'][shift:] + st['carousel'][:shift]
+            st['in_detail'] = True
+            st['detail_project'] = st['carousel'][2]
+            if st['detail_project'] is wrong:
+                st['stop_visible'] = True
+                st['start_visible'] = False
+            else:
+                st['start_visible'] = True
+                st['stop_visible'] = False
+
+        state['on_entrance'] = on_entrance
+        state['on_start'] = lambda st: st.__setitem__('stop_visible', True)
+
+        with patch('module.research.research.Timer', lambda limit: _FakeTimer(limit)):
+            result = research.research_project_start(target, add_queue=False)
+
+        self.assertTrue(result)
+        self.assertEqual(state['list_inits'], 1)
+        self.assertEqual(state['start_clicks'], ['S9 Q-251-MI'])
 
 
 if __name__ == '__main__':
