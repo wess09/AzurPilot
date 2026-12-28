@@ -334,7 +334,9 @@ class RewardResearch(ResearchSelector, ResearchQueue, StorageHandler):
 
             # 结束条件优先检查，避免超限后误触发点击
             if self.appear(RESEARCH_STOP, offset=(20, 20)):
-                if not self._verify_research_detail(project):
+                # 仅在尚未点击 RESEARCH_START 时校对详情页：若已通过启动前校验并点击启动，
+                # 说明游戏已接受启动，不能因启动后瞬间 OCR 抖动把已启动项目当未启动丢弃
+                if not available and not self._verify_research_detail(project):
                     if _handle_detail_mismatch():
                         continue
                     return None

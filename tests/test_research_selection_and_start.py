@@ -44,7 +44,7 @@ class ResearchProjectFallbackTests(unittest.TestCase):
         self.assertEqual(p.duration, '0.5')
 
     def test_missing_second_hyphen_number_fallback_preserved(self):
-        for raw_name in ('D-037ULC', 'D-0370C'):
+        for raw_name in ('D-037ULC', 'D-0370C', '0-037ULC', '0-0370C'):
             with self.subTest(raw_name=raw_name):
                 p = ResearchProject(raw_name, 9)
                 self.assertTrue(p.valid)
@@ -517,6 +517,24 @@ class ResearchStartStateMachineTests(unittest.TestCase):
         self.assertTrue(result)
         self.assertEqual(state['list_inits'], 1)
         self.assertEqual(state['start_clicks'], ['S9 Q-251-MI'])
+
+    def test_post_start_ocr_flicker_on_research_stop_does_not_abandon_started_project(self):
+        projects = self.sample_projects()
+        target = projects[1]
+        research, state = self.make_harness(projects)
+        verify_results = iter([True, False])
+        research._verify_research_detail = lambda p: next(verify_results)
+        state['on_start'] = lambda st: st.__setitem__('stop_visible', True)
+
+        with patch('module.research.research.Timer', lambda limit: _FakeTimer(limit)), \
+             patch('module.statistics.resource_tracking.record_research_cost') as mock_cost:
+            result = research.research_project_start(target, add_queue=False)
+
+        self.assertTrue(result)
+        self.assertIs(research.research_project_started, target)
+        self.assertEqual(state['list_inits'], 0)
+        self.assertEqual(state['start_clicks'], ['S9 Q-251-MI'])
+        mock_cost.assert_called_once_with(research.config, target)
 
 
 if __name__ == '__main__':

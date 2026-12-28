@@ -767,7 +767,7 @@ class ResearchProject:
                     yield data
 
         # 仅当编号在当前科研系列中唯一时，忽略类型和后缀进行兜底匹配
-        match = re.match(r'^[A-Z]-(\d{3})', name) or re.match(r'^(\d{3})(?=\D|$)', name)
+        match = re.match(r'^[A-Z0-9]-(\d{3})', name) or re.match(r'^(\d{3})(?=\D|$)', name)
         if match:
             number = match.group(1)
             candidates = [
