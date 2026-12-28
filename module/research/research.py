@@ -33,6 +33,7 @@ from module.ocr.ocr import Duration, Ocr
 from module.research.assets import *
 from module.research.project import (
     ResearchProject,
+    get_research_cost_jp,
     get_research_finished,
     get_research_genre_jp,
     get_research_ship_jp,
@@ -285,8 +286,8 @@ class RewardResearch(ResearchSelector, ResearchQueue, StorageHandler):
 
         Returns:
             str:
-                'match': 期数/时长匹配，且当同期同时长存在多候选时已核实编号或舰船身份；
-                'mismatch': 识别到与目标明确冲突的期数、时长、名称、编号、舰船或类型；
+                'match': 期数/时长匹配，且当同期同时长存在多候选时已核实编号、舰船蓝图或 Q 类消耗特征（无明确冲突）；
+                'mismatch': 识别到与目标明确冲突的期数、时长、名称、编号、舰船蓝图（即使名称 OCR 已匹配仍否决）、Q 类消耗图标或类型；
                 'unverified': 关键字段未识别出来，或同期同时长存在多候选且未能确认身份。
         """
         if isinstance(project, int):
@@ -366,7 +367,7 @@ class RewardResearch(ResearchSelector, ResearchQueue, StorageHandler):
                 if len(same_number) == 1:
                     identity_confirmed = True
 
-        if expected_ship and not identity_confirmed:
+        if expected_ship:
             detected_ship = str(get_research_ship_jp(self.device.image) or '').lower()
             if detected_ship:
                 if detected_ship != expected_ship:
@@ -374,6 +375,18 @@ class RewardResearch(ResearchSelector, ResearchQueue, StorageHandler):
                         f'[科研-启动] 详情页舰船蓝图不匹配: 目标={expected_ship}, 实际={detected_ship}，取消启动'
                     )
                     return 'mismatch'
+                identity_confirmed = True
+
+        if expected_genre == 'Q':
+            expected_need_coin = bool(getattr(project, 'need_coin', False))
+            detected_cost = get_research_cost_jp(self.device.image) or {}
+            if detected_cost.get('need_cube') or (not expected_need_coin and detected_cost.get('need_coin')):
+                logger.warning(
+                    f'[科研-启动] 详情页消耗图标与 Q 类项目冲突: 目标={project}, '
+                    f'消耗={detected_cost}，取消启动'
+                )
+                return 'mismatch'
+            if detected_cost.get('need_part') and not detected_cost.get('need_cube'):
                 identity_confirmed = True
 
         if not identity_confirmed and not expected_number and not expected_ship:

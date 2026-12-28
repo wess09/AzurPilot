@@ -445,7 +445,8 @@ class ResearchStartStateMachineTests(unittest.TestCase):
         # 同期同时长存在多候选时，仅匹配期数和时长不足以放行，需进一步核实名称/编号或舰船
         with patch('module.research.research.get_detail_series', return_value=9), \
              patch('module.research.research.OCR_DETAIL_DURATION.ocr', return_value=SimpleNamespace(total_seconds=lambda: 7200)), \
-             patch('module.research.research.OCR_DETAIL_NAME.ocr', return_value='Q-251-MI'):
+             patch('module.research.research.OCR_DETAIL_NAME.ocr', return_value='Q-251-MI'), \
+             patch('module.research.research.get_research_cost_jp', return_value={'need_coin': False, 'need_cube': False, 'need_part': True}):
             self.assertEqual(research._inspect_research_detail(target), 'match')
             self.assertTrue(research._verify_research_detail(target))
 
@@ -560,7 +561,8 @@ class ResearchStartStateMachineTests(unittest.TestCase):
         with patch('module.research.research.Timer', lambda limit: _FakeTimer(limit)), \
              patch('module.research.research.get_detail_series', side_effect=lambda _: next(series_seq)), \
              patch('module.research.research.OCR_DETAIL_DURATION.ocr', side_effect=lambda _: SimpleNamespace(total_seconds=lambda v=next(dur_seq): v)), \
-             patch('module.research.research.OCR_DETAIL_NAME.ocr', return_value='D-037-UL'):
+             patch('module.research.research.OCR_DETAIL_NAME.ocr', return_value='D-037-UL'), \
+             patch('module.research.research.get_research_ship_jp', return_value='valparaiso'):
             result = research.research_project_start(target, add_queue=False)
 
         self.assertTrue(result)
@@ -676,6 +678,117 @@ class ResearchStartStateMachineTests(unittest.TestCase):
         self.assertEqual(state['list_inits'], 0)
         self.assertEqual(state['start_clicks'], ['S9 Q-251-MI'])
         mock_cost.assert_called_once_with(research.config, target)
+
+    def test_blueprint_mismatch_vetoes_even_when_detail_name_matches(self):
+        d037 = ResearchProject('D-037-UL', 9)
+        d081 = ResearchProject('D-081-UL', 9)
+        research = object.__new__(RewardResearch)
+        research.device = SimpleNamespace(image=np.zeros((720, 1280, 3), dtype=np.uint8))
+
+        # 名称 OCR 误读为 D-037-UL，但蓝图识别为 maximmelmann，仍必须否决
+        with patch('module.research.research.get_detail_series', return_value=9), \
+             patch('module.research.research.OCR_DETAIL_DURATION.ocr', return_value=SimpleNamespace(total_seconds=lambda: 1800)), \
+             patch('module.research.research.OCR_DETAIL_NAME.ocr', return_value='D-037-UL'), \
+             patch('module.research.research.get_research_ship_jp', return_value='maximmelmann'):
+            self.assertEqual(research._inspect_research_detail(d037), 'mismatch')
+            self.assertFalse(research._verify_research_detail(d037))
+
+        # 蓝图无法识别时，保留名称确认结果
+        with patch('module.research.research.get_detail_series', return_value=9), \
+             patch('module.research.research.OCR_DETAIL_DURATION.ocr', return_value=SimpleNamespace(total_seconds=lambda: 1800)), \
+             patch('module.research.research.OCR_DETAIL_NAME.ocr', return_value='D-037-UL'), \
+             patch('module.research.research.get_research_ship_jp', return_value=''):
+            self.assertEqual(research._inspect_research_detail(d037), 'match')
+            self.assertTrue(research._verify_research_detail(d037))
+
+        # 状态机端到端：名称误读匹配但蓝图冲突时不得点击 RESEARCH_START
+        projects = [d081, d037, ResearchProject('C-153-MI', 8), ResearchProject('G-236-MI', 7), ResearchProject('Q-289-MI', 9)]
+        sm_research, state = self.make_harness(projects)
+        state['in_detail'] = True
+        state['detail_project'] = d081
+        state['start_visible'] = True
+
+        def on_entrance(slot, clicked_proj, st):
+            st['in_detail'] = True
+            st['detail_project'] = d081
+            st['start_visible'] = True
+
+        state['on_entrance'] = on_entrance
+        with patch('module.research.research.Timer', lambda limit: _FakeTimer(limit)), \
+             patch('module.research.research.get_detail_series', return_value=9), \
+             patch('module.research.research.OCR_DETAIL_DURATION.ocr', return_value=SimpleNamespace(total_seconds=lambda: 1800)), \
+             patch('module.research.research.OCR_DETAIL_NAME.ocr', return_value='D-037-UL'), \
+             patch('module.research.research.get_research_ship_jp', return_value='maximmelmann'):
+            result = sm_research.research_project_start(d037, add_queue=False)
+
+        self.assertIsNone(result)
+        self.assertEqual(state['start_clicks'], [])
+        self.assertEqual(state['list_inits'], 1)
+
+    def test_q_cost_icon_fallback_and_conflict_veto(self):
+        q051 = ResearchProject('Q-051-UL', 9)  # need_coin=True, need_part=True
+        q251 = ResearchProject('Q-251-MI', 9)  # need_coin=False, need_part=True
+        research = object.__new__(RewardResearch)
+        research.device = SimpleNamespace(image=np.zeros((720, 1280, 3), dtype=np.uint8))
+
+        # Q-0.5h 名称 OCR 为空，但消耗为金币+部件（无魔方） -> 放行
+        with patch('module.research.research.get_detail_series', return_value=9), \
+             patch('module.research.research.OCR_DETAIL_DURATION.ocr', return_value=SimpleNamespace(total_seconds=lambda: 1800)), \
+             patch('module.research.research.OCR_DETAIL_NAME.ocr', return_value=''), \
+             patch('module.research.research.get_research_cost_jp', return_value={'need_coin': True, 'need_cube': False, 'need_part': True}):
+            self.assertEqual(research._inspect_research_detail(q051), 'match')
+
+        # 检测到魔方消耗（D/H 特征）时，即使名称 OCR 误读为 Q-051-UL 或为空也必须否决
+        for ocr_name in ('Q-051-UL', ''):
+            with self.subTest(ocr_name=ocr_name):
+                with patch('module.research.research.get_detail_series', return_value=9), \
+                     patch('module.research.research.OCR_DETAIL_DURATION.ocr', return_value=SimpleNamespace(total_seconds=lambda: 1800)), \
+                     patch('module.research.research.OCR_DETAIL_NAME.ocr', return_value=ocr_name), \
+                     patch('module.research.research.get_research_cost_jp', return_value={'need_coin': True, 'need_cube': True, 'need_part': False}):
+                    self.assertEqual(research._inspect_research_detail(q051), 'mismatch')
+
+        # 名称为空且未识别到部件消耗 -> unverified
+        for cost in (
+            {'need_coin': True, 'need_cube': False, 'need_part': False},
+            {'need_coin': False, 'need_cube': False, 'need_part': False},
+        ):
+            with self.subTest(cost=cost):
+                with patch('module.research.research.get_detail_series', return_value=9), \
+                     patch('module.research.research.OCR_DETAIL_DURATION.ocr', return_value=SimpleNamespace(total_seconds=lambda: 1800)), \
+                     patch('module.research.research.OCR_DETAIL_NAME.ocr', return_value=''), \
+                     patch('module.research.research.get_research_cost_jp', return_value=cost):
+                    self.assertEqual(research._inspect_research_detail(q051), 'unverified')
+
+        # 不耗金币的 Q-251-MI 检测到金币消耗 -> mismatch
+        with patch('module.research.research.get_detail_series', return_value=9), \
+             patch('module.research.research.OCR_DETAIL_DURATION.ocr', return_value=SimpleNamespace(total_seconds=lambda: 7200)), \
+             patch('module.research.research.OCR_DETAIL_NAME.ocr', return_value=''), \
+             patch('module.research.research.get_research_cost_jp', return_value={'need_coin': True, 'need_cube': False, 'need_part': False}):
+            self.assertEqual(research._inspect_research_detail(q251), 'mismatch')
+
+        # 状态机端到端：Q 目标遇到魔方消耗冲突时不得点击 RESEARCH_START
+        projects = [q051, ResearchProject('D-037-UL', 9), ResearchProject('C-153-MI', 8), ResearchProject('G-236-MI', 7), ResearchProject('Q-289-MI', 9)]
+        sm_research, state = self.make_harness(projects)
+        state['in_detail'] = True
+        state['detail_project'] = projects[1]
+        state['start_visible'] = True
+
+        def on_entrance(slot, clicked_proj, st):
+            st['in_detail'] = True
+            st['detail_project'] = projects[1]
+            st['start_visible'] = True
+
+        state['on_entrance'] = on_entrance
+        with patch('module.research.research.Timer', lambda limit: _FakeTimer(limit)), \
+             patch('module.research.research.get_detail_series', return_value=9), \
+             patch('module.research.research.OCR_DETAIL_DURATION.ocr', return_value=SimpleNamespace(total_seconds=lambda: 1800)), \
+             patch('module.research.research.OCR_DETAIL_NAME.ocr', return_value='Q-051-UL'), \
+             patch('module.research.research.get_research_cost_jp', return_value={'need_coin': True, 'need_cube': True, 'need_part': False}):
+            result = sm_research.research_project_start(q051, add_queue=False)
+
+        self.assertIsNone(result)
+        self.assertEqual(state['start_clicks'], [])
+        self.assertEqual(state['list_inits'], 1)
 
 
 if __name__ == '__main__':
