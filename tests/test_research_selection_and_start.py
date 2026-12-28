@@ -790,6 +790,87 @@ class ResearchStartStateMachineTests(unittest.TestCase):
         self.assertEqual(state['start_clicks'], [])
         self.assertEqual(state['list_inits'], 1)
 
+    def test_unavailable_on_mismatched_card_resyncs_and_starts_target(self):
+        q051 = ResearchProject('Q-051-UL', 9)
+        d037 = ResearchProject('D-037-UL', 9)
+        projects = [q051, d037, ResearchProject('C-153-MI', 8), ResearchProject('G-236-MI', 7), ResearchProject('Q-289-MI', 9)]
+        research, state = self.make_harness(projects)
+        # 轮播错位：slot 0 实际是资源不足置灰的 D-037-UL，而不是目标 Q-051-UL
+        state['carousel'] = [d037, q051, projects[2], projects[3], projects[4]]
+        research._inspect_research_detail = lambda p: 'match' if str(state['detail_project']) == str(p) else 'mismatch'
+
+        def on_entrance(slot, clicked_proj, st):
+            shift = (slot - 2) % 5
+            st['carousel'] = st['carousel'][shift:] + st['carousel'][:shift]
+            st['in_detail'] = True
+            st['detail_project'] = st['carousel'][2]
+            if st['detail_project'] is d037:
+                st['unavailable_visible'] = True
+                st['max_rgb'] = 200
+                st['start_visible'] = False
+            else:
+                st['unavailable_visible'] = False
+                st['max_rgb'] = 255
+                st['start_visible'] = True
+
+        state['on_entrance'] = on_entrance
+        state['on_start'] = lambda st: st.__setitem__('stop_visible', True)
+
+        with patch('module.research.research.Timer', lambda limit: _FakeTimer(limit)):
+            result = research.research_project_start(q051, add_queue=False)
+
+        self.assertTrue(result)
+        self.assertEqual(state['list_inits'], 1)
+        self.assertEqual(state['start_clicks'], ['S9 Q-051-UL'])
+
+        # 若确实是目标项目本身资源不足，则直接返回 False，不做多余重识别
+        research2, state2 = self.make_harness(projects)
+        state2['in_detail'] = True
+        state2['detail_project'] = q051
+        state2['unavailable_visible'] = True
+        state2['max_rgb'] = 200
+        state2['start_visible'] = False
+        research2._inspect_research_detail = lambda p: 'match'
+
+        with patch('module.research.research.Timer', lambda limit: _FakeTimer(limit)):
+            result2 = research2.research_project_start(q051, add_queue=False)
+
+        self.assertFalse(result2)
+        self.assertEqual(state2['list_inits'], 0)
+        self.assertEqual(state2['start_clicks'], [])
+
+    def test_mismatch_after_three_entrance_clicks_still_allows_single_resync(self):
+        target = ResearchProject('D-037-UL', 9)
+        wrong = ResearchProject('C-153-MI', 8)
+        projects = [wrong, target, ResearchProject('G-236-MI', 7), ResearchProject('Q-251-MI', 9), ResearchProject('Q-289-MI', 9)]
+        research, state = self.make_harness(projects)
+        # 初始错位：slot 1 实际为 wrong
+        state['carousel'] = [projects[4], wrong, target, projects[2], projects[3]]
+        attempts = {'n': 0}
+
+        def on_entrance(slot, clicked_proj, st):
+            attempts['n'] += 1
+            if attempts['n'] < 3:
+                # 前两次入口点击被吞，第 3 次才打开错卡（此时 click_count == 3）
+                return
+            shift = (slot - 2) % 5
+            st['carousel'] = st['carousel'][shift:] + st['carousel'][:shift]
+            st['in_detail'] = True
+            st['detail_project'] = st['carousel'][2]
+            st['start_visible'] = True
+
+        state['on_entrance'] = on_entrance
+        state['on_start'] = lambda st: st.__setitem__('stop_visible', True)
+        research._inspect_research_detail = lambda p: 'match' if str(state['detail_project']) == str(p) else 'mismatch'
+
+        with patch('module.research.research.Timer', lambda limit: _FakeTimer(limit)):
+            result = research.research_project_start(target, add_queue=False)
+
+        self.assertTrue(result)
+        self.assertEqual(state['list_inits'], 1)
+        self.assertEqual(attempts['n'], 4)
+        self.assertEqual(state['start_clicks'], ['S9 D-037-UL'])
+
 
 if __name__ == '__main__':
     unittest.main()

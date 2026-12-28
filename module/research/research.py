@@ -449,7 +449,7 @@ class RewardResearch(ResearchSelector, ResearchQueue, StorageHandler):
         mismatch_retried = False
 
         def _handle_detail_mismatch():
-            nonlocal index, mismatch_retried, verify_fail_count
+            nonlocal index, mismatch_retried, verify_fail_count, click_count
             verify_fail_count = 0
             self.research_detail_quit()
             self.research_project_started = None
@@ -458,6 +458,7 @@ class RewardResearch(ResearchSelector, ResearchQueue, StorageHandler):
                 self.research_project_list_init(from_queue=True)
                 if project in self.projects:
                     index = self.projects.index(project)
+                    click_count = 0
                     self.interval_clear([RESEARCH_START])
                     click_timer.clear()
                     return True
@@ -472,6 +473,16 @@ class RewardResearch(ResearchSelector, ResearchQueue, StorageHandler):
             logger.warning(f'[科研-启动] 连续 {verify_fail_count} 次无法确认详情页项目，退出详情并重新识别列表')
             return 'retry' if _handle_detail_mismatch() else 'abort'
 
+        def _verify_detail_or_recover():
+            nonlocal verify_fail_count
+            status = self._inspect_research_detail(project)
+            if status == 'mismatch':
+                return 'retry' if _handle_detail_mismatch() else 'abort'
+            if status == 'unverified':
+                return _handle_unverified()
+            verify_fail_count = 0
+            return 'match'
+
         while 1:
             if skip_first_screenshot:
                 skip_first_screenshot = False
@@ -485,16 +496,11 @@ class RewardResearch(ResearchSelector, ResearchQueue, StorageHandler):
                 # 仅在尚未点击 RESEARCH_START 时校对详情页：若已通过启动前校验并点击启动，
                 # 说明游戏已接受启动，不能因启动后瞬间 OCR 抖动把已启动项目当未启动丢弃
                 if not available:
-                    status = self._inspect_research_detail(project)
-                    if status == 'mismatch':
-                        if _handle_detail_mismatch():
-                            continue
+                    action = _verify_detail_or_recover()
+                    if action == 'retry':
+                        continue
+                    if action == 'abort':
                         return None
-                    if status == 'unverified':
-                        if _handle_unverified() == 'retry':
-                            continue
-                        return None
-                    verify_fail_count = 0
                 # RESEARCH_STOP 是半透明按钮，颜色会随背景变化
                 if available:
                     from module.statistics.resource_tracking import record_research_cost
@@ -512,6 +518,11 @@ class RewardResearch(ResearchSelector, ResearchQueue, StorageHandler):
                 return True
             if not available and max_rgb <= 235 \
                     and self.appear(RESEARCH_UNAVAILABLE, offset=(5, 20)):
+                action = _verify_detail_or_recover()
+                if action == 'retry':
+                    continue
+                if action == 'abort':
+                    return None
                 logger.info('[科研-启动] 资源不足，无法启动此项目')
                 self.research_detail_quit()
                 self.research_project_started = None
@@ -548,16 +559,11 @@ class RewardResearch(ResearchSelector, ResearchQueue, StorageHandler):
                                  '可能是因为已有科研在运行但条件未满足，'
                                  '或科研已完成')
                     raise GameTooManyClickError
-                status = self._inspect_research_detail(project)
-                if status == 'mismatch':
-                    if _handle_detail_mismatch():
-                        continue
+                action = _verify_detail_or_recover()
+                if action == 'retry':
+                    continue
+                if action == 'abort':
                     return None
-                if status == 'unverified':
-                    if _handle_unverified() == 'retry':
-                        continue
-                    return None
-                verify_fail_count = 0
                 if self.appear_then_click(RESEARCH_START, offset=(5, 20), interval=10):
                     available = True
                     start_click_count += 1
