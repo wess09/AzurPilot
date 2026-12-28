@@ -260,7 +260,7 @@ class ResearchStartStateMachineTests(unittest.TestCase):
                 st['stop_visible'] = True
 
         state['on_screenshot'] = on_screenshot
-        research._verify_research_detail = lambda p: str(state['detail_project']) == str(p)
+        research._inspect_research_detail = lambda p: 'match' if str(state['detail_project']) == str(p) else 'mismatch'
 
         with patch('module.research.research.Timer', lambda limit: _FakeTimer(limit)):
             result = research.research_project_start(target, add_queue=False)
@@ -292,7 +292,7 @@ class ResearchStartStateMachineTests(unittest.TestCase):
 
         state['on_entrance'] = on_entrance
         state['on_start'] = on_start
-        research._verify_research_detail = lambda p: True
+        research._inspect_research_detail = lambda p: 'match'
 
         with patch('module.research.research.Timer', lambda limit: _FakeTimer(limit)):
             result = research.research_project_start(target, add_queue=False)
@@ -313,7 +313,7 @@ class ResearchStartStateMachineTests(unittest.TestCase):
                 st['stop_visible'] = True
 
         state['on_screenshot'] = on_screenshot
-        research._verify_research_detail = lambda p: True
+        research._inspect_research_detail = lambda p: 'match'
 
         with patch('module.research.research.Timer', lambda limit: _FakeTimer(limit)):
             result = research.research_project_start(target, add_queue=False)
@@ -348,7 +348,7 @@ class ResearchStartStateMachineTests(unittest.TestCase):
         state['detail_project'] = target
         state['start_visible'] = True
         state['on_screenshot'] = lambda st: st.__setitem__('start_interval_ready', True)
-        research._verify_research_detail = lambda p: True
+        research._inspect_research_detail = lambda p: 'match'
 
         with patch('module.research.research.Timer', lambda limit: _FakeTimer(limit)):
             with self.assertRaises(GameTooManyClickError):
@@ -364,7 +364,7 @@ class ResearchStartStateMachineTests(unittest.TestCase):
         # 初始轮播已错位：C-153-MI 被放在了 slot 1
         state['carousel'] = [projects[4], wrong, target, projects[2], projects[3]]
         state['on_start'] = lambda st: st.__setitem__('stop_visible', True)
-        research._verify_research_detail = lambda p: str(state['detail_project']) == str(p)
+        research._inspect_research_detail = lambda p: 'match' if str(state['detail_project']) == str(p) else 'mismatch'
 
         with patch('module.research.research.Timer', lambda limit: _FakeTimer(limit)):
             result = research.research_project_start(target, add_queue=False)
@@ -382,7 +382,7 @@ class ResearchStartStateMachineTests(unittest.TestCase):
         state['in_detail'] = True
         state['detail_project'] = wrong
         state['start_visible'] = True
-        research._verify_research_detail = lambda p: False
+        research._inspect_research_detail = lambda p: 'mismatch'
 
         def on_entrance(slot, clicked_proj, st):
             st['in_detail'] = True
@@ -436,20 +436,161 @@ class ResearchStartStateMachineTests(unittest.TestCase):
              patch('module.research.research.OCR_DETAIL_DURATION.ocr', return_value=SimpleNamespace(total_seconds=lambda: 7200)):
             self.assertFalse(research._verify_research_detail(target))
 
-        # 识别失败（返回 0）时不误拦
+        # 两项均未识别（0 / 0）时不得放行
         with patch('module.research.research.get_detail_series', return_value=0), \
              patch('module.research.research.OCR_DETAIL_DURATION.ocr', return_value=SimpleNamespace(total_seconds=lambda: 0)):
+            self.assertEqual(research._inspect_research_detail(target), 'unverified')
+            self.assertFalse(research._verify_research_detail(target))
+
+        # 同期同时长存在多候选时，仅匹配期数和时长不足以放行，需进一步核实名称/编号或舰船
+        with patch('module.research.research.get_detail_series', return_value=9), \
+             patch('module.research.research.OCR_DETAIL_DURATION.ocr', return_value=SimpleNamespace(total_seconds=lambda: 7200)), \
+             patch('module.research.research.OCR_DETAIL_NAME.ocr', return_value='Q-251-MI'):
+            self.assertEqual(research._inspect_research_detail(target), 'match')
             self.assertTrue(research._verify_research_detail(target))
 
+        # 唯一（期数, 时长）项目无需额外二次识别
+        unique_project = ResearchProject('G-412-MI', 9)
         with patch('module.research.research.get_detail_series', return_value=9), \
-             patch('module.research.research.OCR_DETAIL_DURATION.ocr', return_value=SimpleNamespace(total_seconds=lambda: 7200)):
-            self.assertTrue(research._verify_research_detail(target))
+             patch('module.research.research.OCR_DETAIL_DURATION.ocr', return_value=SimpleNamespace(total_seconds=lambda: 5400)):
+            self.assertEqual(research._inspect_research_detail(unique_project), 'match')
 
         # 优先使用 project.data['time'] 原始秒数，避免 duration 格式化截断末尾零
         long_project = SimpleNamespace(raw_series=9, series='S9', duration='1', data={'time': 36000})
         with patch('module.research.research.get_detail_series', return_value=9), \
              patch('module.research.research.OCR_DETAIL_DURATION.ocr', return_value=SimpleNamespace(total_seconds=lambda: 36000)):
-            self.assertTrue(research._verify_research_detail(long_project))
+            self.assertEqual(research._inspect_research_detail(long_project), 'match')
+
+    def test_ambiguous_series_duration_checks_number_and_ship(self):
+        research = object.__new__(RewardResearch)
+        research.device = SimpleNamespace(image=np.zeros((720, 1280, 3), dtype=np.uint8))
+        target = ResearchProject('D-037-UL', 9)  # S9, 1800s, valparaiso
+
+        # D-081-UL 也是 S9 / 1800s，但名称不同
+        with patch('module.research.research.get_detail_series', return_value=9), \
+             patch('module.research.research.OCR_DETAIL_DURATION.ocr', return_value=SimpleNamespace(total_seconds=lambda: 1800)), \
+             patch('module.research.research.OCR_DETAIL_NAME.ocr', return_value='D-081-UL'), \
+             patch('module.research.research.get_research_ship_jp', return_value=''):
+            self.assertEqual(research._inspect_research_detail(target), 'mismatch')
+            self.assertFalse(research._verify_research_detail(target))
+
+        # 名称未读出但舰船蓝图冲突（maximmelmann != valparaiso）
+        with patch('module.research.research.get_detail_series', return_value=9), \
+             patch('module.research.research.OCR_DETAIL_DURATION.ocr', return_value=SimpleNamespace(total_seconds=lambda: 1800)), \
+             patch('module.research.research.OCR_DETAIL_NAME.ocr', return_value=''), \
+             patch('module.research.research.get_research_ship_jp', return_value='maximmelmann'):
+            self.assertEqual(research._inspect_research_detail(target), 'mismatch')
+            self.assertFalse(research._verify_research_detail(target))
+
+        # 名称和舰船均未读出时返回 unverified，不直接放行
+        with patch('module.research.research.get_detail_series', return_value=9), \
+             patch('module.research.research.OCR_DETAIL_DURATION.ocr', return_value=SimpleNamespace(total_seconds=lambda: 1800)), \
+             patch('module.research.research.OCR_DETAIL_NAME.ocr', return_value=''), \
+             patch('module.research.research.get_research_ship_jp', return_value=''):
+            self.assertEqual(research._inspect_research_detail(target), 'unverified')
+            self.assertFalse(research._verify_research_detail(target))
+
+        # 名称未读出但舰船蓝图匹配（valparaiso）则放行
+        with patch('module.research.research.get_detail_series', return_value=9), \
+             patch('module.research.research.OCR_DETAIL_DURATION.ocr', return_value=SimpleNamespace(total_seconds=lambda: 1800)), \
+             patch('module.research.research.OCR_DETAIL_NAME.ocr', return_value=''), \
+             patch('module.research.research.get_research_ship_jp', return_value='valparaiso'):
+            self.assertEqual(research._inspect_research_detail(target), 'match')
+            self.assertTrue(research._verify_research_detail(target))
+
+        # S4 063-UL 同期同编号存在 D-063-UL / H-063-UL，仅凭编号不足以确认，需舰船蓝图确认
+        s4_target = ResearchProject('D-063-UL', 4)
+        with patch('module.research.research.get_detail_series', return_value=4), \
+             patch('module.research.research.OCR_DETAIL_DURATION.ocr', return_value=SimpleNamespace(total_seconds=lambda: 1800)), \
+             patch('module.research.research.OCR_DETAIL_NAME.ocr', return_value='063-UL'), \
+             patch('module.research.research.get_research_ship_jp', return_value=''):
+            self.assertEqual(research._inspect_research_detail(s4_target), 'unverified')
+            self.assertFalse(research._verify_research_detail(s4_target))
+
+        with patch('module.research.research.get_detail_series', return_value=4), \
+             patch('module.research.research.OCR_DETAIL_DURATION.ocr', return_value=SimpleNamespace(total_seconds=lambda: 1800)), \
+             patch('module.research.research.OCR_DETAIL_NAME.ocr', return_value='063-UL'), \
+             patch('module.research.research.get_research_ship_jp', return_value='hakuryu'):
+            self.assertEqual(research._inspect_research_detail(s4_target), 'match')
+            self.assertTrue(research._verify_research_detail(s4_target))
+
+    def test_same_series_duration_wrong_ship_never_clicks_start(self):
+        d037 = ResearchProject('D-037-UL', 9)
+        d081 = ResearchProject('D-081-UL', 9)
+        projects = [d081, d037, ResearchProject('C-153-MI', 8), ResearchProject('G-236-MI', 7), ResearchProject('Q-289-MI', 9)]
+        research, state = self.make_harness(projects)
+        state['in_detail'] = True
+        state['detail_project'] = d081
+        state['start_visible'] = True
+
+        def on_entrance(slot, clicked_proj, st):
+            st['in_detail'] = True
+            st['detail_project'] = d081
+            st['start_visible'] = True
+
+        state['on_entrance'] = on_entrance
+        with patch('module.research.research.Timer', lambda limit: _FakeTimer(limit)), \
+             patch('module.research.research.get_detail_series', return_value=9), \
+             patch('module.research.research.OCR_DETAIL_DURATION.ocr', return_value=SimpleNamespace(total_seconds=lambda: 1800)), \
+             patch('module.research.research.OCR_DETAIL_NAME.ocr', return_value='D-081-UL'), \
+             patch('module.research.research.get_research_ship_jp', return_value='maximmelmann'):
+            result = research.research_project_start(d037, add_queue=False)
+
+        self.assertIsNone(result)
+        self.assertEqual(state['start_clicks'], [])
+        self.assertEqual(state['list_inits'], 1)
+
+    def test_unreadable_detail_re_screenshots_and_recovers(self):
+        projects = self.sample_projects()
+        target = projects[2]  # S9 D-037-UL
+        research, state = self.make_harness(projects)
+        state['in_detail'] = True
+        state['detail_project'] = target
+        state['start_visible'] = True
+        state['on_start'] = lambda st: st.__setitem__('stop_visible', True)
+
+        series_seq = iter([0, 0, 9])
+        dur_seq = iter([0, 0, 1800])
+        screenshots = {'n': 0}
+
+        def on_screenshot(st):
+            screenshots['n'] += 1
+
+        state['on_screenshot'] = on_screenshot
+        with patch('module.research.research.Timer', lambda limit: _FakeTimer(limit)), \
+             patch('module.research.research.get_detail_series', side_effect=lambda _: next(series_seq)), \
+             patch('module.research.research.OCR_DETAIL_DURATION.ocr', side_effect=lambda _: SimpleNamespace(total_seconds=lambda v=next(dur_seq): v)), \
+             patch('module.research.research.OCR_DETAIL_NAME.ocr', return_value='D-037-UL'):
+            result = research.research_project_start(target, add_queue=False)
+
+        self.assertTrue(result)
+        self.assertEqual(screenshots['n'], 3)  # 2 次重截 + 1 次点击后确认 RESEARCH_STOP
+        self.assertEqual(state['list_inits'], 0)
+        self.assertEqual(state['start_clicks'], ['S9 D-037-UL'])
+
+    def test_persistent_unreadable_detail_exits_and_never_clicks_start(self):
+        projects = self.sample_projects()
+        target = projects[2]  # S9 D-037-UL
+        research, state = self.make_harness(projects)
+        state['in_detail'] = True
+        state['detail_project'] = target
+        state['start_visible'] = True
+
+        def on_entrance(slot, clicked_proj, st):
+            st['in_detail'] = True
+            st['detail_project'] = target
+            st['start_visible'] = True
+
+        state['on_entrance'] = on_entrance
+        with patch('module.research.research.Timer', lambda limit: _FakeTimer(limit)), \
+             patch('module.research.research.get_detail_series', return_value=0), \
+             patch('module.research.research.OCR_DETAIL_DURATION.ocr', return_value=SimpleNamespace(total_seconds=lambda: 0)):
+            result = research.research_project_start(target, add_queue=False)
+
+        self.assertIsNone(result)
+        self.assertEqual(state['start_clicks'], [])
+        self.assertEqual(state['list_inits'], 1)
+        self.assertEqual(state['detail_quits'], 2)
 
     def test_third_entrance_click_in_detail_does_not_abort(self):
         projects = self.sample_projects()
@@ -478,7 +619,7 @@ class ResearchStartStateMachineTests(unittest.TestCase):
         state['on_entrance'] = on_entrance
         state['on_screenshot'] = on_screenshot
         state['on_start'] = lambda st: st.__setitem__('stop_visible', True)
-        research._verify_research_detail = lambda p: True
+        research._inspect_research_detail = lambda p: 'match'
 
         with patch('module.research.research.Timer', lambda limit: _FakeTimer(limit)):
             result = research.research_project_start(target, add_queue=False)
@@ -494,7 +635,7 @@ class ResearchStartStateMachineTests(unittest.TestCase):
         research, state = self.make_harness(projects)
         # 首次错位：slot 1 实际是已在运行的错卡
         state['carousel'] = [projects[4], wrong, target, projects[2], projects[3]]
-        research._verify_research_detail = lambda p: str(state['detail_project']) == str(p)
+        research._inspect_research_detail = lambda p: 'match' if str(state['detail_project']) == str(p) else 'mismatch'
 
         def on_entrance(slot, clicked_proj, st):
             shift = (slot - 2) % 5
@@ -522,8 +663,8 @@ class ResearchStartStateMachineTests(unittest.TestCase):
         projects = self.sample_projects()
         target = projects[1]
         research, state = self.make_harness(projects)
-        verify_results = iter([True, False])
-        research._verify_research_detail = lambda p: next(verify_results)
+        verify_results = iter(['match', 'mismatch'])
+        research._inspect_research_detail = lambda p: next(verify_results)
         state['on_start'] = lambda st: st.__setitem__('stop_visible', True)
 
         with patch('module.research.research.Timer', lambda limit: _FakeTimer(limit)), \

@@ -18,18 +18,26 @@
     第 6 个项目: 不在队列中、直接运行的额外科研项目
     强制模式(enforce): 当筛选结果为空时，放宽条件选择项目
 """
+import re
 from datetime import timedelta
 
 import numpy as np
 
+from module.base.button import Button
 from module.base.timer import Timer
 from module.base.utils import rgb2gray
 from module.config.time_source import now as current_time
 from module.exception import GameTooManyClickError
 from module.logger import logger
-from module.ocr.ocr import Duration
+from module.ocr.ocr import Duration, Ocr
 from module.research.assets import *
-from module.research.project import get_research_finished
+from module.research.project import (
+    ResearchProject,
+    get_research_finished,
+    get_research_genre_jp,
+    get_research_ship_jp,
+)
+from module.research.project_data import LIST_RESEARCH_PROJECT
 from module.research.rqueue import ResearchQueue
 from module.research.selector import RESEARCH_ENTRANCE, ResearchSelector
 from module.research.series import get_detail_series
@@ -40,6 +48,18 @@ from module.ui.page import page_research
 OCR_DURATION = Duration(RESEARCH_LAB_DURATION_REMAIN, letter=(255, 255, 255), threshold=64,
                         name='RESEARCH_LAB_DURATION_REMAIN')
 OCR_DETAIL_DURATION = Duration(DURATION_DETAIL, name='DURATION_DETAIL')
+DETAIL_NAME = Button(
+    area=(285, 290, 545, 350),
+    color=(200, 200, 200),
+    button=(285, 290, 545, 350),
+    name='DETAIL_NAME',
+)
+OCR_DETAIL_NAME = Ocr(
+    DETAIL_NAME,
+    name='DETAIL_NAME',
+    threshold=64,
+    alphabet='0123456789BCDEGHQTMIULRF-',
+)
 
 
 class RewardResearch(ResearchSelector, ResearchQueue, StorageHandler):
@@ -238,9 +258,39 @@ class RewardResearch(ResearchSelector, ResearchQueue, StorageHandler):
             or self.appear(RESEARCH_UNAVAILABLE, offset=(20, 20))
         )
 
-    def _verify_research_detail(self, project):
+    @staticmethod
+    def _matching_series_duration_projects(series, duration_sec):
+        return [
+            data for data in LIST_RESEARCH_PROJECT
+            if data['series'] == series and abs(data['time'] - duration_sec) <= 60
+        ]
+
+    def _get_detail_name_and_number(self, series):
+        raw = OCR_DETAIL_NAME.ocr(self.device.image)
+        if isinstance(raw, list):
+            raw = raw[0] if raw else ''
+        raw = str(raw).strip()
+        if not raw:
+            return '', ''
+
+        parsed = ResearchProject(raw, series)
+        if parsed.valid:
+            return parsed.name, parsed.number
+
+        match = re.match(r'^[A-Z0-9]-(\d{3})', parsed.name) or re.match(r'^(\d{3})(?=\D|$)', parsed.name)
+        return '', match.group(1) if match else ''
+
+    def _inspect_research_detail(self, project):
+        """校验当前展开的详情页是否与目标项目一致。
+
+        Returns:
+            str:
+                'match': 期数/时长匹配，且当同期同时长存在多候选时已核实编号或舰船身份；
+                'mismatch': 识别到与目标明确冲突的期数、时长、名称、编号、舰船或类型；
+                'unverified': 关键字段未识别出来，或同期同时长存在多候选且未能确认身份。
+        """
         if isinstance(project, int):
-            return True
+            return 'match'
 
         expected_series = getattr(project, 'raw_series', 0) or 0
         if not expected_series:
@@ -257,6 +307,11 @@ class RewardResearch(ResearchSelector, ResearchQueue, StorageHandler):
             except (TypeError, ValueError):
                 expected_duration_sec = 0.0
 
+        expected_name = str(getattr(project, 'name', '') or '')
+        expected_number = str(getattr(project, 'number', '') or '')
+        expected_ship = str(getattr(project, 'ship', '') or '').lower()
+        expected_genre = str(getattr(project, 'genre', '') or '').upper()
+
         detected_series = get_detail_series(self.device.image)
         detected_duration_sec = OCR_DETAIL_DURATION.ocr(self.device.image).total_seconds()
 
@@ -272,8 +327,76 @@ class RewardResearch(ResearchSelector, ResearchQueue, StorageHandler):
                 f'(S{expected_series}, {getattr(project, "duration", "")}h), '
                 f'实际=(S{detected_series}, {detected_duration_sec / 3600:g}h)，取消启动'
             )
-            return False
-        return True
+            return 'mismatch'
+
+        if (expected_series > 0 and detected_series <= 0) or (
+            expected_duration_sec > 0 and detected_duration_sec <= 0
+        ):
+            logger.info(
+                f'[科研-启动] 详情页期数或时长未识别完整: 目标={project} '
+                f'(S{expected_series}, {expected_duration_sec / 3600:g}h), '
+                f'实际=(S{detected_series}, {detected_duration_sec / 3600:g}h)'
+            )
+            return 'unverified'
+
+        candidates = self._matching_series_duration_projects(expected_series, expected_duration_sec)
+        if len(candidates) <= 1:
+            return 'match'
+
+        identity_confirmed = False
+        if expected_number:
+            detected_name, detected_number = self._get_detail_name_and_number(detected_series)
+            if detected_name and expected_name:
+                if detected_name != expected_name:
+                    logger.warning(
+                        f'[科研-启动] 详情页项目名称不匹配: 目标={expected_name}, 实际={detected_name}，取消启动'
+                    )
+                    return 'mismatch'
+                identity_confirmed = True
+            elif detected_number:
+                if detected_number != expected_number:
+                    logger.warning(
+                        f'[科研-启动] 详情页项目编号不匹配: 目标={expected_number}, 实际={detected_number}，取消启动'
+                    )
+                    return 'mismatch'
+                same_number = [
+                    item for item in candidates
+                    if item['name'][2:5] == detected_number
+                ]
+                if len(same_number) == 1:
+                    identity_confirmed = True
+
+        if expected_ship and not identity_confirmed:
+            detected_ship = str(get_research_ship_jp(self.device.image) or '').lower()
+            if detected_ship:
+                if detected_ship != expected_ship:
+                    logger.warning(
+                        f'[科研-启动] 详情页舰船蓝图不匹配: 目标={expected_ship}, 实际={detected_ship}，取消启动'
+                    )
+                    return 'mismatch'
+                identity_confirmed = True
+
+        if not identity_confirmed and not expected_number and not expected_ship:
+            if getattr(getattr(self, 'config', None), 'SERVER', None) == 'jp' and expected_genre:
+                detected_genre = str(get_research_genre_jp(self.device.image) or '').upper()
+                if detected_genre:
+                    if detected_genre != expected_genre:
+                        logger.warning(
+                            f'[科研-启动] 详情页项目类型不匹配: 目标={expected_genre}, 实际={detected_genre}，取消启动'
+                        )
+                        return 'mismatch'
+                    identity_confirmed = True
+
+        if identity_confirmed:
+            return 'match'
+
+        logger.info(
+            f'[科研-启动] 同期同时长存在 {len(candidates)} 个候选且无法确认项目身份: 目标={project}'
+        )
+        return 'unverified'
+
+    def _verify_research_detail(self, project):
+        return self._inspect_research_detail(project) == 'match'
 
     def research_project_start(self, project, add_queue=True, skip_first_screenshot=True):
         """
@@ -309,9 +432,12 @@ class RewardResearch(ResearchSelector, ResearchQueue, StorageHandler):
         click_timer = Timer(10)
         click_count = 0
         start_click_count = 0
+        verify_fail_count = 0
         mismatch_retried = False
+
         def _handle_detail_mismatch():
-            nonlocal index, mismatch_retried
+            nonlocal index, mismatch_retried, verify_fail_count
+            verify_fail_count = 0
             self.research_detail_quit()
             self.research_project_started = None
             if not mismatch_retried:
@@ -323,6 +449,15 @@ class RewardResearch(ResearchSelector, ResearchQueue, StorageHandler):
                     click_timer.clear()
                     return True
             return False
+
+        def _handle_unverified():
+            nonlocal verify_fail_count
+            verify_fail_count += 1
+            if verify_fail_count < 3:
+                logger.info(f'[科研-启动] 详情页项目信息暂未确认 ({verify_fail_count}/3)，重新截图核验')
+                return 'retry'
+            logger.warning(f'[科研-启动] 连续 {verify_fail_count} 次无法确认详情页项目，退出详情并重新识别列表')
+            return 'retry' if _handle_detail_mismatch() else 'abort'
 
         while 1:
             if skip_first_screenshot:
@@ -336,10 +471,17 @@ class RewardResearch(ResearchSelector, ResearchQueue, StorageHandler):
             if self.appear(RESEARCH_STOP, offset=(20, 20)):
                 # 仅在尚未点击 RESEARCH_START 时校对详情页：若已通过启动前校验并点击启动，
                 # 说明游戏已接受启动，不能因启动后瞬间 OCR 抖动把已启动项目当未启动丢弃
-                if not available and not self._verify_research_detail(project):
-                    if _handle_detail_mismatch():
-                        continue
-                    return None
+                if not available:
+                    status = self._inspect_research_detail(project)
+                    if status == 'mismatch':
+                        if _handle_detail_mismatch():
+                            continue
+                        return None
+                    if status == 'unverified':
+                        if _handle_unverified() == 'retry':
+                            continue
+                        return None
+                    verify_fail_count = 0
                 # RESEARCH_STOP 是半透明按钮，颜色会随背景变化
                 if available:
                     from module.statistics.resource_tracking import record_research_cost
@@ -381,6 +523,7 @@ class RewardResearch(ResearchSelector, ResearchQueue, StorageHandler):
                 self.ensure_research_stable()
                 click_count += 1
                 click_timer.reset()
+                verify_fail_count = 0
                 if self._is_in_research_detail():
                     self._research_project_offset = (index - 2) % 5
                 continue
@@ -392,10 +535,16 @@ class RewardResearch(ResearchSelector, ResearchQueue, StorageHandler):
                                  '可能是因为已有科研在运行但条件未满足，'
                                  '或科研已完成')
                     raise GameTooManyClickError
-                if not self._verify_research_detail(project):
+                status = self._inspect_research_detail(project)
+                if status == 'mismatch':
                     if _handle_detail_mismatch():
                         continue
                     return None
+                if status == 'unverified':
+                    if _handle_unverified() == 'retry':
+                        continue
+                    return None
+                verify_fail_count = 0
                 if self.appear_then_click(RESEARCH_START, offset=(5, 20), interval=10):
                     available = True
                     start_click_count += 1
