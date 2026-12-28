@@ -115,7 +115,8 @@ class IslandFishery(Island, WarehouseOCR, LoginHandler, IslandFishMeatExchange):
 
         # 产品配置
         # 顺序与游戏内渔场产品列表一致。鲶鱼、鲫鱼、鲤鱼、马鲛鱼、金枪鱼、三文鱼、红鲷鱼的识别图取自国际服截图
-        # （国服同名图为同一截图，供 button_extract 识别）；尚无岗位“生产中”图，工作中的岗位按未知产品处理。
+        # （国服同名图为同一截图，供 button_extract 识别）。岗位“生产中”图目前只有鲤鱼（POST_KOI_CARP），
+        # 其余鱼种尚无该图，工作中的岗位按未知产品处理。
         # 黑鲷鱼该账号未解锁、没有截图，暂不支持
         self.FISHERY_ITEMS = [
             {'cn_name': '贝壳', 'name': 'shell', 'template': TEMPLATE_SHELL, 'var_name': 'shell',
@@ -128,7 +129,7 @@ class IslandFishery(Island, WarehouseOCR, LoginHandler, IslandFishMeatExchange):
              'shop': SHOP_FRY_CATFISH, 'tab': 'freshwater', 'yield': 2, 'buy_max': 4},
             {'cn_name': '鲤鱼', 'name': 'koi_carp', 'template': TEMPLATE_KOI_CARP, 'var_name': 'koi_carp',
              'selection': SELECT_KOI_CARP, 'selection_check': SELECT_KOI_CARP_CHECK,
-             'post_action': None, 'category': 'fishery',
+             'post_action': POST_KOI_CARP, 'category': 'fishery',
              'shop': SHOP_FRY_KOI_CARP, 'tab': 'freshwater', 'yield': 4, 'buy_max': 4},
             {'cn_name': '鲫鱼', 'name': 'common_carp', 'template': TEMPLATE_COMMON_CARP, 'var_name': 'common_carp',
              'selection': SELECT_COMMON_CARP, 'selection_check': SELECT_COMMON_CARP_CHECK,
