@@ -517,6 +517,8 @@ class CampaignRun(CampaignEvent, ShopStatus):
                     'EventA', 'EventB', 'EventC', 'EventD')
                 if batch_count and eligible and not resume_map:
                     if self.campaign.get_event_pt_limit() > 0:
+                        if batch_count > 1:
+                            logger.info(f'[连续作战] 活动 PT 上限生效，本批次数 {batch_count} -> 1')
                         batch_count = 1
                     self.campaign._multiple_sorties_should_stop = self.config.task_switched
                     completed_count = self.campaign.run_multiple_sorties(batch_count)

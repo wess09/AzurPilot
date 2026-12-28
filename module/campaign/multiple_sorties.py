@@ -33,6 +33,10 @@ class MultipleSortiesOil(Digit):
 OCR_MULTIPLE_COUNT = Digit(MULTIPLE_SORTIES_COUNT_OCR, alphabet='0123456789')
 OCR_MULTIPLE_OIL = MultipleSortiesOil(MULTIPLE_SORTIES_OIL_OCR, alphabet='0123456789')
 
+# 连续作战设置面板超过这么久没有任何进展（没点按钮，也读不到有效次数/油耗）就放弃本批，
+# 避免 OCR 一直读 0 时卡在面板上无限空转。
+MULTIPLE_SORTIES_PREPARE_TIMEOUT = 30
+
 
 def multiple_sorties_count(config, remaining=0, total_remaining=0, one_time=False):
     """将一次原生批次限制在当前任务剩余次数内；0 表示沿用普通作战。"""
@@ -47,6 +51,8 @@ def multiple_sorties_count(config, remaining=0, total_remaining=0, one_time=Fals
             or getattr(config, 'StopCondition_GetNewShip', False)
             or getattr(config, 'StopCondition_ReachLevel', 0)
             or getattr(config, 'FleetTraining_Enable', False)):
+        if count > 1:
+            logger.info(f'[连续作战] 受停止条件限制，本批次数 {count} -> 1')
         count = min(count, 1)
     return count
 
@@ -84,6 +90,16 @@ class MultipleSorties:
         """
         if self._multiple_sorties_abort is not None:
             return self.appear_then_click(MULTIPLE_SORTIES_CLOSE, offset=(20, 20), interval=2)
+        if not self._multiple_sorties_wait.started():
+            self._multiple_sorties_wait.start()
+        if self._multiple_sorties_wait.reached():
+            self._multiple_sorties_abort = ScriptEnd('[连续作战] 设置面板长时间无法设置次数或油耗')
+            logger.warning(f'[连续作战] 设置面板 {MULTIPLE_SORTIES_PREPARE_TIMEOUT}s 没有进展，'
+                           f'关闭面板并放弃本批')
+            self.appear_then_click(MULTIPLE_SORTIES_CLOSE, offset=(20, 20), interval=2)
+            # 不等待面板关闭 / FLEET_PREPARATION 出现：关面板失败时那样会继续原地等，
+            # 直接把 ScriptEnd 抛给上层（CampaignRun 会接住并结束本次任务）。
+            raise self._multiple_sorties_abort
         phase = self._multiple_sorties_phase
         if phase == 'max':
             if self.appear_then_click(MULTIPLE_SORTIES_COUNT_MAX, offset=(20, 20), interval=2):
@@ -100,6 +116,8 @@ class MultipleSorties:
         if current != self._multiple_sorties_last_count:
             self._multiple_sorties_last_count = current
             self._multiple_sorties_stable.reset()
+            # 只有读到次数真正变化才算有进展；点了按钮但界面没反应不算，否则超时永远不触发。
+            self._multiple_sorties_wait.reset()
             return False
         if not self._multiple_sorties_stable.reached():
             return False
@@ -165,6 +183,7 @@ class MultipleSorties:
         self._multiple_sorties_target = count
         self._multiple_sorties_phase = 'max'
         self._multiple_sorties_abort = None
+        self._multiple_sorties_wait = Timer(MULTIPLE_SORTIES_PREPARE_TIMEOUT)
         self._multiple_sorties_stop_requested = False
         self._multiple_sorties_dock_interrupted = False
         self._multiple_sorties_interrupted = False
