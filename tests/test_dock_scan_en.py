@@ -93,7 +93,7 @@ class EnNameTest(unittest.TestCase):
         self.assertEqual(self.cn.language, 'cn')
         self.assertEqual(match(self.cn, '贝尔法斯特'), '贝尔法斯特')
         self.assertIsNone(match(self.cn, 'Belfast'))
-        self.assertEqual(FleetTechIdentity('jp').language, 'cn')
+        self.assertEqual(FleetTechIdentity('jp').language, 'jp')
 
 
 class EnFleetBadgeTest(unittest.TestCase):

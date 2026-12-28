@@ -86,8 +86,8 @@ class DockScan(Dock):
         from module.config.utils import filepath_config
         from module.ocr.al_ocr import AlOcr
 
-        if server.server not in ('cn', 'en'):
-            raise MindCalculatorScanError('共享船坞自动扫描当前仅支持国服与国际服')
+        if server.server not in ('cn', 'en', 'jp'):
+            raise MindCalculatorScanError('共享船坞自动扫描当前仅支持国服、国际服与日服')
         logger.hr('共享船坞扫描', level=0)
         overwrite = self.config.Dock_OverwriteScan
         min_level, max_level = (1, 125) if overwrite else (self.config.Dock_MinLevel, self.config.Dock_MaxLevel)
@@ -110,7 +110,9 @@ class DockScan(Dock):
         self._close_search()
         self.dock_reset()
         self.dock_sort_method_dsc_set(True)
-        levels = AlOcr(config=self.config, name='azur_lane', save_debug_images=False)
+        levels = AlOcr(config=self.config,
+                       name='azur_lane_jp' if server.server == 'jp' else 'azur_lane',
+                       save_debug_images=False)
         expected_count = self._read_capacity(levels)
         # 舰船立绘可能与空提示的平均颜色相近，必须核对提示文字。
         if self.appear(DOCK_EMPTY, offset=(20, 20)):
@@ -213,8 +215,11 @@ class DockScan(Dock):
         normal = special = None
         for _ in self.loop(timeout=20):
             if self.appear(DOCK_CAPACITY_NORMAL):
-                # 只读容量数字，左侧标签的笔画容易被当成额外数字。
-                counter = self.device.image[17:41, 494:590]
+                if server.server == 'jp':
+                    counter = self.device.image[14:42, 473:584]
+                else:
+                    # 只读容量数字，左侧标签的笔画容易被当成额外数字。
+                    counter = self.device.image[17:41, 494:590]
                 count, remaining, capacity = OCR_DOCK_AMOUNT.ocr([counter], direct_ocr=True, clamp=False)
                 if capacity > 0 and count >= 0 and count + remaining == capacity:
                     normal = count
@@ -224,8 +229,11 @@ class DockScan(Dock):
                 if self.appear_then_click(DOCK_CAPACITY_NORMAL, interval=2):
                     continue
             if self.appear(DOCK_CAPACITY_SPECIAL):
-                # 裁掉容量栏的边框和空白，避免把边框识别成额外数字。
-                digits = crop_to_text(gray_ocr_line(self.device.image[17:41, 500:562]), padding=8)
+                if server.server == 'jp':
+                    digits = crop_to_text(gray_ocr_line(self.device.image[14:46, 480:590]), padding=8)
+                else:
+                    # 裁掉容量栏的边框和空白，避免把边框识别成额外数字。
+                    digits = crop_to_text(gray_ocr_line(self.device.image[17:41, 500:562]), padding=8)
                 text = levels.ocr_for_single_lines([digits])[0].strip()
                 if text.isdecimal():
                     special = int(text)

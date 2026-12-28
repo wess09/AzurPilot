@@ -10,6 +10,7 @@ from module.base.utils import color_similarity_2d
 from module.device.scroll_band import ScrollBand
 from module.device.scroll_capture import ScrollCaptureInterrupted, capture_scroll
 from module.logger import logger
+import module.config.server as server
 from module.retire.assets import DOCK_CHECK
 from module.retire.dock import CARD_GRIDS, DOCK_SCROLL
 from module.runtime.mind_recognition import grid_rows
@@ -34,7 +35,9 @@ def at_bottom(image):
     # 长列表的滑块一个像素对应多张卡。等首列的最后一张卡完整离开视口底部再停拖。
     left, _, _, bottom = VIEWPORT
     footer = image[bottom - 84:bottom - 12:2, left + 18:left + 130:2]
-    return bool(footer.std(axis=(0, 1)).max() < 12)
+    # 日服技能页卡脚残留对比度约 11，阈值 12 会提前判到底；空底约 6，日服用 8，其他服保持 12。
+    threshold = 8 if server.server == 'jp' else 12
+    return bool(footer.std(axis=(0, 1)).max() < threshold)
 
 
 def dock_top(swipe, read_frame):
