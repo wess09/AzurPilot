@@ -44,8 +44,8 @@ from module.ocr.ocr import Ocr
 from module.os_handler.assets import (AUTO_SEARCH_REWARD, EXCHANGE_CHECK, RESET_FLEET_PREPARATION, RESET_TICKET_POPUP)
 from module.raid.assets import *
 from module.ui.assets import *
-from module.ui.page import Page, page_academy, page_campaign, page_event, page_main, page_main_white, page_sp, \
-    page_tactical
+from module.ui.page import Page, page_academy, page_campaign, page_event, page_event_list, page_main, \
+    page_main_white, page_sp, page_tactical
 from module.ui_white.assets import *
 
 
@@ -59,6 +59,11 @@ class UI(InfoHandler):
         ui_current (Page): 当前所在的页面。
     """
     ui_current: Page
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # 活动一览页「勾选 -> 返回」的点击节流计时器，按实例隔离
+        self._event_list_action_timer = Timer(3)
 
     def ui_page_appear(self, page, offset=(30, 30), interval=0):
         """检测指定页面是否出现在屏幕上。
@@ -358,10 +363,19 @@ class UI(InfoHandler):
                 if self.appear(check, offset=offset):
                     continue
 
+            # 日服白底活动一览页要先勾选「今日はこれ以上表示しない」再点「戻る」，
+            # 不能沿 page_event_list -> page_main 的导航链接直接返回而跳过勾选。
+            if self.handle_event_list_page():
+                nav_timeout.reset()
+                continue
+
             # 其他页面：按 A* 路径点击导航
             clicked = False
             for page in Page.iter_pages():
                 if page.parent is None or page.check_button is None:
+                    continue
+                if self.config.SERVER == 'jp' and page is page_event_list:
+                    # 日服白底活动一览页的勾选与返回由 handle_event_list_page() 负责
                     continue
                 if self.appear(page.check_button, offset=offset, interval=5, page_check=True):
                     logger.info(f'[UI] 页面切换: {page} -> {page.parent}')
@@ -557,6 +571,41 @@ class UI(InfoHandler):
 
     _opsi_reset_fleet_preparation_click = 0
 
+    def handle_event_list_page(self):
+        """处理日服新版白底活动一览页：勾选「今日はこれ以上表示しない」后点「戻る」退出。
+
+        Pages:
+            in: page_event_list
+            out: page_main
+
+        每帧读取一次页面状态，点击动作按 _event_list_action_timer 节流：
+        已勾选直接点「戻る」；未勾选只点复选框，等勾选生效后下一轮再点「戻る」。
+        两种状态都没识别到时不盲点，等下一轮再判断。
+
+        Returns:
+            bool: 是否点击了页面上的按钮。
+        """
+        if self.config.SERVER != 'jp':
+            return False
+        if not self.appear(EVENT_LIST_CHECK_WHITE, offset=(30, 30)):
+            self._event_list_action_timer.clear()
+            return False
+        if not self._event_list_action_timer.reached():
+            return False
+        if self.appear(EVENT_LIST_NO_REMINDER_CHECKED_WHITE, offset=(30, 30)):
+            logger.info(f'[UI-额外] {EVENT_LIST_CHECK_WHITE} -> {EVENT_LIST_BACK_WHITE}')
+            self.device.click(EVENT_LIST_BACK_WHITE)
+            self._event_list_action_timer.reset()
+            return True
+        if self.appear(EVENT_LIST_NO_REMINDER_WHITE, offset=(30, 30)):
+            logger.info(f'[UI-额外] 勾选活动一览 {EVENT_LIST_NO_REMINDER_WHITE}')
+            self.device.click(EVENT_LIST_NO_REMINDER_WHITE)
+            self._event_list_action_timer.reset()
+            return True
+        logger.info(f'[UI-额外] {EVENT_LIST_CHECK_WHITE} 未识别到勾选状态，稍后重试')
+        self._event_list_action_timer.reset()
+        return False
+
     def ui_page_main_popups(self, get_ship=True):
         """处理主界面和奖励页面出现的弹窗。
 
@@ -604,6 +653,8 @@ class UI(InfoHandler):
             if self.appear_then_click(GET_SHIP, offset=(20, 20), interval=5):
                 return True
         if self.appear_then_click(LOGIN_RETURN_SIGN, offset=(30, 30), interval=3):
+            return True
+        if self.handle_event_list_page():
             return True
         if self.appear(EVENT_LIST_CHECK, offset=(30, 30), interval=5):
             logger.info(f'[UI-额外] {EVENT_LIST_CHECK} -> {GOTO_MAIN}')
