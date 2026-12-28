@@ -624,6 +624,43 @@ class ResearchProject:
     def __eq__(self, other):
         return str(self) == str(other)
 
+    def _normalize_number(self, number, prefix=''):
+        number = number.replace('D', '0').replace('O', '0').replace('S', '5')
+        # E-316-MI -> E-315-MI
+        number = number.replace('316', '315')
+        # [TW] S5 D-349-MI -> S5 D-319-MI
+        if prefix == 'D' and number == '349' and self.raw_series == 5:
+            number = '319'
+        return number
+
+    def _normalize_suffix(self, suffix):
+        # S3 D-022-MI (S3-Drake-0.5) 因 Drake 的白色衣物被识别为 'D-022-ML'
+        suffix = suffix.replace('ML', 'MI').replace('MIL', 'MI').replace('M1', 'MI')
+        # S4 D-063-UL (S4-hakuryu-0.5) 被识别为 'D-063-0C'
+        # D-057-DC -> D-057-UL
+        suffix = suffix.replace('0C', 'UL').replace('UC', 'UL')
+        suffix = suffix.replace('DC5', 'UL').replace('DC3', 'UL').replace('DC', 'UL')
+        # D-075-UL1 -> D-075-UL
+        suffix = suffix.replace('UL1', 'UL').replace('ULI', 'UL').replace('UL5', 'UL')
+        # D-037-ULC -> D-037-UL
+        suffix = suffix.replace('ULC', 'UL')
+
+        if len(suffix) > 2:
+            if 'UL' in suffix:
+                suffix = 'UL'
+            elif 'MI' in suffix:
+                suffix = 'MI'
+            elif 'RF' in suffix:
+                suffix = 'RF'
+        elif len(suffix) == 1:
+            if suffix == 'U' or suffix == 'L':
+                suffix = 'UL'
+            elif suffix == 'M' or suffix == 'I':
+                suffix = 'MI'
+            elif suffix == 'R' or suffix == 'F':
+                suffix = 'RF'
+        return suffix
+
     def check_name(self, name):
         """
         修正 OCR 识别中的常见项目名称错误。
@@ -650,12 +687,7 @@ class ResearchProject:
         if len(parts) == 3:
             prefix, number, suffix = parts
 
-            number = number.replace('D', '0').replace('O', '0').replace('S', '5')
-            # E-316-MI -> E-315-MI
-            number = number.replace('316', '315')
-            # [TW] S5 D-349-MI -> S5 D-319-MI
-            if prefix == 'D' and number == '349' and self.raw_series == 5:
-                number = '319'
+            number = self._normalize_number(number, prefix=prefix)
 
             if prefix in ['I1', 'U', '0']:
                 prefix = 'D'
@@ -663,31 +695,7 @@ class ResearchProject:
             # LC-038-RF -> C-038-RF
             prefix = prefix.replace('LC', 'C')
 
-            # S3 D-022-MI (S3-Drake-0.5) 因 Drake 的白色衣物被识别为 'D-022-ML'
-            suffix = suffix.replace('ML', 'MI').replace('MIL', 'MI').replace('M1', 'MI')
-            # S4 D-063-UL (S4-hakuryu-0.5) 被识别为 'D-063-0C'
-            # D-057-DC -> D-057-UL
-            suffix = suffix.replace('0C', 'UL').replace('UC', 'UL')
-            suffix = suffix.replace('DC5', 'UL').replace('DC3', 'UL').replace('DC', 'UL')
-            # D-075-UL1 -> D-075-UL
-            suffix = suffix.replace('UL1', 'UL').replace('ULI', 'UL').replace('UL5', 'UL')
-            # D-037-ULC -> D-037-UL
-            suffix = suffix.replace('ULC', 'UL')
-
-            if len(suffix) > 2:
-                if 'UL' in suffix:
-                    suffix = 'UL'
-                elif 'MI' in suffix:
-                    suffix = 'MI'
-                elif 'RF' in suffix:
-                    suffix = 'RF'
-            elif len(suffix) == 1:
-                if suffix == 'U' or suffix == 'L':
-                    suffix = 'UL'
-                elif suffix == 'M' or suffix == 'I':
-                    suffix = 'MI'
-                elif suffix == 'R' or suffix == 'F':
-                    suffix = 'RF'
+            suffix = self._normalize_suffix(suffix)
 
             # TW 服务器 OCR 错误，将 B 转换为 D
             if prefix == 'B' and number in ResearchProject.D_PROJECT_NUMBERS:
@@ -705,8 +713,15 @@ class ResearchProject:
             return '-'.join([prefix, number, suffix])
         elif len(parts) == 2:
             # 尝试插入 '-'，处理类似 H339-MI 的结果
-            if name[0].isalpha() and name[1].isdigit():
+            if len(name) >= 2 and name[0].isalpha() and name[1].isdigit():
                 return self.check_name(f'{name[0]}-{name[1:]}')
+            # 丢前缀的两段名（如 -037-ULC -> 037-ULC），仍需清洗数字与后缀；
+            # 不在无期数上下文时猜测前缀，留给 get_data 按期数唯一匹配
+            number, suffix = parts
+            number = self._normalize_number(number)
+            if len(number) == 3 and number.isdigit():
+                suffix = self._normalize_suffix(suffix)
+                return f'{number}-{suffix}'
         return name
 
     def get_data(self, name, series):
@@ -729,13 +744,19 @@ class ResearchProject:
                 yield data
 
         if len(name) and name[0].isdigit():
-            for t in 'QGE':
-                name1 = f'{t}-{self.name}'
+            matches = []
+            for t in 'QGEDCH':
+                name1 = f'{t}-{name}'
                 logger.info(f'[科研-匹配] 测试最相似的候选 {name1}')
                 for data in LIST_RESEARCH_PROJECT:
                     if (data['series'] == series) and (data['name'] == name1):
-                        self.name = name1
-                        yield data
+                        matches.append(data)
+            if len(matches) == 1:
+                logger.info(f'[科研-匹配] 唯一匹配候选 {matches[0]["name"]}')
+                self.name = matches[0]['name']
+                yield matches[0]
+            elif len(matches) > 1:
+                logger.warning(f'[科研-匹配] 存在多个同名候选，放弃猜测: {[m["name"] for m in matches]}')
 
         if name.startswith('D'):
             # 字母 'C' 可能因项目卡片反光被识别为 'D'
@@ -746,17 +767,23 @@ class ResearchProject:
                     yield data
 
         # 仅当编号在当前科研系列中唯一时，忽略类型和后缀进行兜底匹配
-        number = name[2:5]
-        candidates = [
-            data for data in LIST_RESEARCH_PROJECT
-            if (data['series'] == series) and (data['name'][2:5] == number)
-        ]
-        if len(candidates) == 1:
-            yield candidates[0]
+        match = re.search(r'(?:^|-)(\d{3})(?:-|$)', name)
+        if match:
+            number = match.group(1)
+            candidates = [
+                data for data in LIST_RESEARCH_PROJECT
+                if (data['series'] == series) and (data['name'][2:5] == number)
+            ]
+            if len(candidates) == 1:
+                self.name = candidates[0]['name']
+                yield candidates[0]
 
-        for data in LIST_RESEARCH_PROJECT:
-            if (data['series'] == series) and (data['name'].rstrip('MIRFUL-') == name.rstrip('MIRFUL-')):
-                yield data
+        stripped_name = name.rstrip('MIRFUL-')
+        if stripped_name and '-' in stripped_name:
+            for data in LIST_RESEARCH_PROJECT:
+                if (data['series'] == series) and (data['name'].rstrip('MIRFUL-') == stripped_name):
+                    self.name = data['name']
+                    yield data
 
         return False
 

@@ -32,12 +32,14 @@ from module.research.assets import *
 from module.research.project import get_research_finished
 from module.research.rqueue import ResearchQueue
 from module.research.selector import RESEARCH_ENTRANCE, ResearchSelector
+from module.research.series import get_detail_series
 from module.storage.storage import StorageHandler
 from module.ui.assets import RESEARCH_CHECK
 from module.ui.page import page_research
 
 OCR_DURATION = Duration(RESEARCH_LAB_DURATION_REMAIN, letter=(255, 255, 255), threshold=64,
                         name='RESEARCH_LAB_DURATION_REMAIN')
+OCR_DETAIL_DURATION = Duration(DURATION_DETAIL, name='DURATION_DETAIL')
 
 
 class RewardResearch(ResearchSelector, ResearchQueue, StorageHandler):
@@ -228,6 +230,47 @@ class RewardResearch(ResearchSelector, ResearchQueue, StorageHandler):
 
         return False
 
+    def _is_in_research_detail(self):
+        return (
+            self.appear(DETAIL_NEXT, offset=(20, 20))
+            or self.appear(RESEARCH_START, offset=(20, 20))
+            or self.appear(RESEARCH_STOP, offset=(20, 20))
+            or self.appear(RESEARCH_UNAVAILABLE, offset=(20, 20))
+        )
+
+    def _verify_research_detail(self, project):
+        if isinstance(project, int):
+            return True
+
+        expected_series = getattr(project, 'raw_series', 0) or 0
+        if not expected_series:
+            series_str = str(getattr(project, 'series', ''))
+            if series_str.upper().startswith('S') and series_str[1:].isdigit():
+                expected_series = int(series_str[1:])
+
+        try:
+            expected_duration_sec = float(getattr(project, 'duration', 0)) * 3600
+        except (TypeError, ValueError):
+            expected_duration_sec = 0.0
+
+        detected_series = get_detail_series(self.device.image)
+        detected_duration_sec = OCR_DETAIL_DURATION.ocr(self.device.image).total_seconds()
+
+        series_mismatch = expected_series > 0 and detected_series > 0 and detected_series != expected_series
+        duration_mismatch = (
+            expected_duration_sec > 0
+            and detected_duration_sec > 0
+            and abs(detected_duration_sec - expected_duration_sec) > 60
+        )
+        if series_mismatch or duration_mismatch:
+            logger.warning(
+                f'[科研-启动] 详情页与目标项目不匹配: 目标={project} '
+                f'(S{expected_series}, {getattr(project, "duration", "")}h), '
+                f'实际=(S{detected_series}, {detected_duration_sec / 3600:g}h)，取消启动'
+            )
+            return False
+        return True
+
     def research_project_start(self, project, add_queue=True, skip_first_screenshot=True):
         """
         启动指定项目并将其加入科研队列。
@@ -261,6 +304,8 @@ class RewardResearch(ResearchSelector, ResearchQueue, StorageHandler):
         available = False
         click_timer = Timer(10)
         click_count = 0
+        start_click_count = 0
+        mismatch_retried = False
         while 1:
             if skip_first_screenshot:
                 skip_first_screenshot = False
@@ -269,27 +314,7 @@ class RewardResearch(ResearchSelector, ResearchQueue, StorageHandler):
 
             max_rgb = np.max(rgb2gray(self.image_crop(RESEARCH_UNAVAILABLE, copy=False)))
 
-            # 此处不使用 interval，RESEARCH_CHECK 已在 5 秒前出现过
-            if click_timer.reached() and self.is_in_research():
-                i = (index - self._research_project_offset) % 5
-                logger.info(f'[科研-启动] 项目偏移: {self._research_project_offset}, 项目 {index} 位于 {i}')
-                self.device.click(RESEARCH_ENTRANCE[i])
-                self.ensure_research_stable()
-                click_count += 1
-                click_timer.reset()
-                continue
-            if max_rgb > 235 and self.appear_then_click(RESEARCH_START, offset=(5, 20), interval=10):
-                available = True
-                continue
-            if self.handle_popup_confirm('RESEARCH_START'):
-                continue
-
-            # 结束条件
-            if click_count >= 3:
-                logger.error('[科研-启动] 尝试3次后仍无法启动科研项目，'
-                             '可能是因为已有科研在运行但条件未满足，'
-                             '或科研已完成')
-                raise GameTooManyClickError
+            # 结束条件优先检查，避免超限后误触发点击
             if self.appear(RESEARCH_STOP, offset=(20, 20)):
                 # RESEARCH_STOP 是半透明按钮，颜色会随背景变化
                 if available:
@@ -313,6 +338,53 @@ class RewardResearch(ResearchSelector, ResearchQueue, StorageHandler):
                 self.research_project_started = None
                 self._research_project_offset = (index - 2) % 5
                 return False
+
+            if self.handle_popup_confirm('RESEARCH_START'):
+                continue
+
+            in_detail = self._is_in_research_detail()
+
+            # 此处不使用 interval，RESEARCH_CHECK 已在 5 秒前出现过
+            if click_timer.reached() and self.is_in_research():
+                if click_count >= 3:
+                    logger.error('[科研-启动] 尝试3次后仍无法启动科研项目，'
+                                 '可能是因为已有科研在运行但条件未满足，'
+                                 '或科研已完成')
+                    raise GameTooManyClickError
+                if not in_detail:
+                    i = (index - self._research_project_offset) % 5
+                    logger.info(f'[科研-启动] 项目偏移: {self._research_project_offset}, 项目 {index} 位于 {i}')
+                    self.device.click(RESEARCH_ENTRANCE[i])
+                    self.ensure_research_stable()
+                    click_count += 1
+                    click_timer.reset()
+                    if self._is_in_research_detail():
+                        self._research_project_offset = (index - 2) % 5
+                    continue
+
+            if max_rgb > 235 and self.appear(RESEARCH_START, offset=(5, 20), interval=10, threshold=30):
+                if start_click_count >= 3:
+                    logger.error('[科研-启动] 尝试3次后仍无法启动科研项目，'
+                                 '可能是因为已有科研在运行但条件未满足，'
+                                 '或科研已完成')
+                    raise GameTooManyClickError
+                if not self._verify_research_detail(project):
+                    self.research_detail_quit()
+                    self.research_project_started = None
+                    if not mismatch_retried:
+                        mismatch_retried = True
+                        self.research_project_list_init(from_queue=True)
+                        if project in self.projects:
+                            index = self.projects.index(project)
+                            self.interval_clear([RESEARCH_START])
+                            click_timer.clear()
+                            continue
+                    return None
+                self.device.sleep(0.1)
+                self.device.click(RESEARCH_START)
+                available = True
+                start_click_count += 1
+                continue
 
     def research_project_start_with_requirements(self, project, add_queue=True):
         """

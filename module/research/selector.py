@@ -163,7 +163,7 @@ class ResearchSelector(ResearchUI):
             projects = research_detect(self.device.image)
 
             if timeout.reached():
-                logger.warning('[科研-检测] 尝试3次后仍无法OCR科研名称，假设正确')
+                logger.warning('[科研-检测] 尝试多次后仍无法OCR科研名称，假设正确')
                 break
 
             if sum([p.valid for p in projects]) < 5:
