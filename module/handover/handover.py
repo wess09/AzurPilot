@@ -45,6 +45,7 @@ from datetime import datetime, timedelta, timezone
 
 import cv2
 import numpy as np
+import requests
 
 from module.base import http
 
@@ -145,6 +146,14 @@ HANDOVER_MAINTAIN_API = MAINTENANCE_API_URL
 HANDOVER_MAINTAIN_TIMEZONE = re.compile(r'^UTC([+-])(\d{1,2})(?::?(\d{2}))?$')
 # 委托结束时间的初始值，表示脚本手上没有开过委托
 HANDOVER_COMMISSION_NONE = datetime(2020, 1, 1)
+
+
+class HandoverInputTimeout(Exception):
+    """设置作战次数时 ADB/HTTP 输入超时，本次设置未完成。
+
+    和「当日额度耗尽」区分开：输入超时只是这一次没设成，关掉面板后可以很快重试；
+    额度耗尽才需要等到次日刷新。
+    """
 
 
 class OperationHandover(CampaignRun):
@@ -319,7 +328,13 @@ class OperationHandover(CampaignRun):
                 self.handover_delay()
                 return
         elif consume_all:
-            book = self.handover_consume_all_book()
+            try:
+                book = self.handover_consume_all_book()
+            except HandoverInputTimeout:
+                # 输入超时按临时失败处理，关面板后 5 分钟重试
+                self.handover_close_panel()
+                self.config.task_delay(minute=5)
+                return
             if book < 0:
                 self.handover_close_panel()
                 self.handover_delay()
@@ -330,7 +345,15 @@ class OperationHandover(CampaignRun):
                 self.handover_delay()
                 return
         else:
-            if not self.handover_set_count(count):
+            try:
+                configured = self.handover_set_count(count)
+            except HandoverInputTimeout:
+                # 输入超时只是这次没设成，不是当日额度用完：关面板后 5 分钟重试，
+                # 不能像额度耗尽那样推到次日，否则一次临时超时就跳过当天剩余委托。
+                self.handover_close_panel()
+                self.config.task_delay(minute=5)
+                return
+            if not configured:
                 self.handover_close_panel()
                 self.handover_delay()
                 return
@@ -352,7 +375,11 @@ class OperationHandover(CampaignRun):
                 return
             if allowed < selected:
                 logger.info(f'[作战委托] 为 {sortie[0]} 留出时间，次数 {selected} -> {allowed}')
-                if not self.handover_input_count(allowed):
+                try:
+                    changed = self.handover_input_count(allowed)
+                except HandoverInputTimeout:
+                    changed = False
+                if not changed:
                     self.handover_close_panel()
                     self.config.task_delay(minute=5)
                     return
@@ -770,7 +797,10 @@ class OperationHandover(CampaignRun):
             count (int): 目标委托次数。
 
         Returns:
-            bool: 设置后回读与实际目标一致。
+            bool: 设置后回读与实际目标一致；当前可用次数为 0（当日额度耗尽）时返回 False。
+
+        Raises:
+            HandoverInputTimeout: ADB/HTTP 输入超时，本次设置未完成。
         """
         maximum = self.handover_count_max()
         if maximum <= 0:
@@ -939,6 +969,9 @@ class OperationHandover(CampaignRun):
 
         Returns:
             bool: 输入后读回的次数正确返回 True。
+
+        Raises:
+            HandoverInputTimeout: ADB/HTTP 输入超时，本次设置未完成。
         """
         self.device.screenshot()
         if not self.appear(HANDOVER_COUNT_INPUT):
@@ -950,9 +983,19 @@ class OperationHandover(CampaignRun):
 
         text = str(count)
         clear = ' '.join(['KEYCODE_DEL'] * (len(text) + 10))
-        self.device.adb_shell(f'input keyevent KEYCODE_MOVE_END {clear}', timeout=5)
-        self.device.adb_shell(f'input text {text}', timeout=5)
-        self.device.adb_shell('input keyevent KEYCODE_ENTER', timeout=1)
+        # 延迟导入：adbutils 依赖 module.device 初始化时注册的 pkg_resources 兼容层，
+        # 不能在 module.device 之前于模块顶层导入。
+        from adbutils.errors import AdbTimeout
+        try:
+            # 模拟器上 input keyevent 本身就要跑几秒，原来的 5/5/1 秒在雷电上必超时。
+            # 超时单独抛 HandoverInputTimeout，让调用方和「当日额度耗尽」区分开：
+            # 前者关面板后 5 分钟重试，后者才推迟到次日。
+            self.device.adb_shell(f'input keyevent KEYCODE_MOVE_END {clear}', timeout=20)
+            self.device.adb_shell(f'input text {text}', timeout=20)
+            self.device.adb_shell('input keyevent KEYCODE_ENTER', timeout=10)
+        except (AdbTimeout, requests.exceptions.Timeout) as e:
+            logger.warning(f'[作战委托] 设置作战次数超时（目标 {count}），本次设置失败')
+            raise HandoverInputTimeout(f'设置作战次数超时（目标 {count}）') from e
 
         # 等输入法收起来再核对，最多等 5 秒
         timeout = Timer(5).start()
@@ -976,6 +1019,9 @@ class OperationHandover(CampaignRun):
 
         Returns:
             int: 设置好的作战次数；没有可投入的委托书返回 0；界面操作失败返回 -1。
+
+        Raises:
+            HandoverInputTimeout: 设置作战次数时 ADB/HTTP 输入超时。
         """
         # 作战次数先拉满：使用委托书的上限受作战次数限制，次数太小委托书拉不满
         if self.handover_count_max() < 0:

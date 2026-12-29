@@ -155,7 +155,7 @@ flowchart TD
     N --> O{method?}
     O -- auth.login --> P[验证密码 置 authorized]
     O -- events.subscribe --> Q[原子替换订阅 清空缓存]
-    O -- 其他 --> R[Semaphore(8) + to_thread 走 dispatch]
+    O -- 其他 --> R["Semaphore(8) + to_thread 走 dispatch"]
     P & Q & R --> S[response/failure 入发送队列] --> K
     F -.-> T[producer 分频采样重主题<br/>overview 1s/instances 2s<br/>指纹未变不推送]
     F -.-> V[log_producer 监听日志到达通知<br/>历史批量初始化/新增逐条推送]

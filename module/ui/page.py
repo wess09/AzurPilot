@@ -287,8 +287,8 @@ page_battle_pass.link(button=GOTO_MAIN, destination=page_main)
 page_reward.link(button=REWARD_GOTO_BATTLE_PASS, destination=page_battle_pass)
 
 # 活动列表
-page_event_list = Page(EVENT_LIST_CHECK)
-page_event_list.link(button=GOTO_MAIN, destination=page_main)
+page_event_list = Page(EVENT_LIST_CHECK_WHITE if server.server == 'jp' else EVENT_LIST_CHECK)
+page_event_list.link(button=EVENT_LIST_BACK_WHITE if server.server == 'jp' else GOTO_MAIN, destination=page_main)
 page_main.link(button=MAIN_GOTO_EVENT_LIST, destination=page_event_list)
 page_main_white.link(button=MAIN_GOTO_EVENT_LIST_WHITE, destination=page_event_list)
 

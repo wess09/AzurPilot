@@ -85,7 +85,7 @@ export function ScanUpdate({instance, report, locked, onReport, onBusy}: {instan
   const reading = report?.pending_read
   const disabled = locked || connection !== 'ready' || !report
   const overwrite = options.overwrite_scan ?? report?.overwrite_scan ?? false
-  const taskBlock = !current || current.status === 'running' || current.status === 'updating' ? ui('mind.scanRunning') : current.region && !['cn', 'en'].includes(current.region) ? ui('mind.scanUnsupported') : ''
+  const taskBlock = !current || current.status === 'running' || current.status === 'updating' ? ui('mind.scanRunning') : current.region && !['cn', 'en', 'jp'].includes(current.region) ? ui('mind.scanUnsupported') : ''
   const startReason = taskBlock || (pending.length && !overwrite ? ui('analysis.pendingBlock') : '')
   async function action(work: () => Promise<void>) {
     if (disabled) return

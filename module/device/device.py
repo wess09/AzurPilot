@@ -25,6 +25,7 @@ from module.device.app_control import AppControl
 from module.device.control import Control, wait_control_interval
 from module.device.input import Input
 from module.device.platform import Platform
+from module.device.platform.emulator_base import EmulatorBase
 from module.device.screenshot import Screenshot
 from module.exception import (EmulatorNotRunningError, EmulatorOpBusy, GameLoggedInElsewhereError,
                               GameNotRunningError, GameStuckError, GameTooManyClickError, RequestHumanTakeover)
@@ -124,8 +125,18 @@ class Device(Screenshot, Control, AppControl, Input):
 
         if initialize_runtime:
             # 自动填充模拟器信息
-            if IS_WINDOWS and (self.config.EmulatorInfo_Emulator == 'auto' or self.modavd_instance):
-                _ = self.emulator_instance
+            if IS_WINDOWS:
+                if self.config.EmulatorInfo_Emulator == 'auto' or self.modavd_instance:
+                    _ = self.emulator_instance
+
+                emulator = self.config.EmulatorInfo_Emulator
+                if emulator in (
+                    *EmulatorBase.MuMuPlayerFamily, *EmulatorBase.LDPlayerFamily,
+                    *EmulatorBase.NoxPlayerFamily, *EmulatorBase.BlueStacksFamily,
+                    EmulatorBase.BlueStacks4HyperV, EmulatorBase.BlueStacks5HyperV, EmulatorBase.MEmuPlayer,
+                ):
+                    logger.info(f'[设备-模拟器] 当前使用 {emulator}，推荐试试免费开源的 ModAVD，'
+                                '支持无窗口运行：https://modavd.github.io/')
 
             # Mac 上提升运行中模拟器的优先级
             if IS_MACINTOSH:
