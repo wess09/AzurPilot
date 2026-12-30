@@ -26,6 +26,7 @@ from module.base.runtime_params import (
 from module.config.utils import read_run_param
 from module.base.timer import Timer
 from module.config.deep import deep_get
+from module.exception import RequestHumanTakeover
 from module.handler.assets import LOGIN_CHECK
 from module.logger import logger
 from module.ui.page import page_main, page_main_white
@@ -67,6 +68,12 @@ HUAWEI_FLOAT_SWIPE_END = (640, 8)
 HUAWEI_FLOAT_SWIPE_DURATION = 1.2
 # 带按住/拖拽 API 的控制方式下使用的滑动时长与松手前按住时长（秒）。
 HUAWEI_FLOAT_DRAG_DURATION = 0.6
+# 华为悬浮球需要能发送拖拽的控制方式；Hermit 没有拖拽实现，会在 _enabled 阶段跳过。
+HUAWEI_FLOAT_CONTROL_METHODS = (
+    'ADB', 'azurpilot_android', 'minitouch', 'uiautomator2', 'scrcpy', 'MaaTouch', 'nemu_ipc')
+# 单次 dumpsys 查询超时与整个华为处理流程的总时限（秒）。实测一次处理约 4.5 秒。
+HUAWEI_FLOAT_QUERY_TIMEOUT = 5
+HUAWEI_FLOAT_TOTAL_TIMEOUT = 20
 # 窗口框筛选：悬浮球窗口近似正方形（72x72）；同名窗口里还有一个 1280x186
 # 的整宽窗口（收起/展开状态，通常 shown=false），用宽高比和尺寸排除。
 HUAWEI_FLOAT_ASPECT_MIN = 0.35
@@ -81,6 +88,8 @@ _FLOAT_WINDOW_CONTENT = re.compile(
     r'\bcontent=\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]')
 _FLOAT_WINDOW_VISIBILITY = re.compile(r'\bmViewVisibility=0x([0-9a-fA-F]+)')
 _FLOAT_WINDOW_SHOWN = re.compile(r'\bSurface:\s*shown=(true|false)')
+_HUAWEI_DISPLAY_CURRENT = re.compile(r'\bcur=(\d+)x(\d+)')
+_HUAWEI_DISPLAY_INIT = re.compile(r'\binit=(\d+)x(\d+)')
 
 
 def _scale_area(area, width, height):
@@ -378,6 +387,11 @@ class ChannelFloatHandler(ModuleBase):
         server_name = str(deep_get(self.config.data, 'Alas.Emulator.ServerName', default=''))
         if package in (M4399_FLOAT_PACKAGE, HUAWEI_FLOAT_PACKAGE) \
                 and server_name.startswith('cn_channel-'):
+            if package == HUAWEI_FLOAT_PACKAGE:
+                method = getattr(self.config, 'Emulator_ControlMethod', '')
+                if method not in HUAWEI_FLOAT_CONTROL_METHODS:
+                    logger.info(f'[渠道悬浮球] 未启用：控制方式 {method} 不支持华为悬浮球拖拽')
+                    return False
             return True
         logger.info(f'[渠道悬浮球] 未启用：不支持的渠道服（server={server_name}, package={package}）')
         return False
@@ -387,44 +401,97 @@ class ChannelFloatHandler(ModuleBase):
         package = str(deep_get(self.config.data, 'Alas.Emulator.PackageName', default=''))
         return package == HUAWEI_FLOAT_PACKAGE
 
-    def _huawei_float_windows(self):
-        """读取当前可见的华为悬浮球窗口框（依赖 ADB 控制方式）。"""
-        output = self.device.adb_shell(['dumpsys', 'window', 'windows'], timeout=10)
+    def _huawei_display_size(self):
+        """读取当前显示尺寸（物理/覆盖分辨率），用于解析窗口坐标和发送 ADB 输入。
+
+        截图会被 AzurPilot 归一化为 1280x720，而 ``dumpsys`` 窗口坐标是显示像素；
+        因此不能直接拿截图尺寸去换算窗口。优先使用 ``dumpsys window displays``
+        的 ``cur=``，其不可用时退回 ``init=``，仍无法解析则退回截图尺寸并告警。
+
+        Returns:
+            tuple[int, int]: 当前显示宽度与高度（像素）。
+        """
+        height, width = self.device.image.shape[:2]
+        output = self.device.adb_shell(
+            ['dumpsys', 'window', 'displays'], timeout=HUAWEI_FLOAT_QUERY_TIMEOUT)
         if isinstance(output, bytes):
             output = output.decode('utf-8', errors='ignore')
-        height, width = self.device.image.shape[:2]
-        return parse_huawei_float_windows(output or '', width, height)
+        for pattern in (_HUAWEI_DISPLAY_CURRENT, _HUAWEI_DISPLAY_INIT):
+            match = pattern.search(output or '')
+            if match:
+                display_width, display_height = int(match.group(1)), int(match.group(2))
+                if display_width > 0 and display_height > 0:
+                    return display_width, display_height
+        logger.warning(
+            f'[渠道悬浮球] 无法解析显示尺寸，回退到截图尺寸 {width}x{height}')
+        return width, height
+
+    def _huawei_float_windows(self, width, height, timeout=HUAWEI_FLOAT_QUERY_TIMEOUT):
+        """读取当前可见的华为悬浮球窗口框。
+
+        Args:
+            width (int): 当前显示宽度（像素）。
+            height (int): 当前显示高度（像素）。
+            timeout (int | float): ADB 查询超时（秒）。
+
+        Returns:
+            list[tuple[int, int, int, int]]: 可见悬浮窗 (x0, y0, x1, y1) 列表。
+
+        Raises:
+            RuntimeError: ``dumpsys`` 输出为空或不含窗口段，不能当作“没有悬浮窗”。
+        """
+        output = self.device.adb_shell(
+            ['dumpsys', 'window', 'windows'], timeout=timeout)
+        if isinstance(output, bytes):
+            output = output.decode('utf-8', errors='ignore')
+        if not output or 'Window #' not in output:
+            raise RuntimeError('dumpsys window windows 输出不完整')
+        return parse_huawei_float_windows(output, width, height)
 
     def _drag_huawei_float(self, start, end, hold_seconds):
         """把华为悬浮球从当前停靠位置拖到屏幕上边沿中央。"""
         method = getattr(self.config, 'Emulator_ControlMethod', '')
         if method == 'ADB':
             # ADB 的 Device.drag 回退会在终点额外点击一次；顶部中央是游戏资源栏，
-            # 这里直接发 input swipe，避免多余点击。
-            self.device.swipe_adb(start, end, duration=HUAWEI_FLOAT_SWIPE_DURATION)
-        else:
+            # 这里直接发单次 input swipe，既避免多余点击，也绕开 swipe_adb 的 @retry：
+            # 传输中断时盲目重发可能在球已收起后对原位置再滑一次，影响底层游戏画面。
+            self.device.adb_shell([
+                'input', 'swipe', start[0], start[1], end[0], end[1],
+                int(HUAWEI_FLOAT_SWIPE_DURATION * 1000),
+            ])
+        elif method in HUAWEI_FLOAT_CONTROL_METHODS:
             self.device.drag(
                 start, end, point_random=(0, 0, 0, 0),
                 swipe_duration=HUAWEI_FLOAT_DRAG_DURATION,
                 hold_duration=hold_seconds, name='HUAWEI_FLOAT_DRAG')
+        else:
+            # Device.drag 没有 Hermit 等控制方式的实现；不要静默吞掉或误用其他后端。
+            raise RequestHumanTakeover(f'华为悬浮球处理不支持控制方式 {method} 的拖拽')
 
-    def _wait_huawei_float_hidden(self, timeout=4):
+    def _wait_huawei_float_hidden(self, width, height, timeout=4, deadline=None):
         """拖拽后等待华为悬浮球完全收起（不再有可见悬浮窗）。
 
         Args:
+            width (int): 当前显示宽度（像素）。
+            height (int): 当前显示高度（像素）。
             timeout (int | float): 等待超时（秒）。
+            deadline (float | None): 整体流程的 monotonic 截止时间。
 
         Returns:
-            bool: 已收起返回 True；超时或读取窗口失败返回 False。
+            bool: 已收起返回 True；超时或达到总时限返回 False。
         """
         timer = Timer(timeout).start()
         while 1:
-            self.device.sleep(0.5)
-            try:
-                frames = self._huawei_float_windows()
-            except Exception as e:
-                logger.warning(f'[渠道悬浮球] 读取华为悬浮球窗口失败: {e}')
+            if deadline is not None and time.monotonic() >= deadline:
                 return False
+            self.device.sleep(0.5)
+            query_timeout = HUAWEI_FLOAT_QUERY_TIMEOUT
+            if deadline is not None:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    return False
+                query_timeout = max(1, min(HUAWEI_FLOAT_QUERY_TIMEOUT, int(remaining)))
+            frames = self._huawei_float_windows(width, height, timeout=query_timeout)
             if not frames:
                 return True
             if timer.reached():
@@ -434,39 +501,59 @@ class ChannelFloatHandler(ModuleBase):
         """华为渠道服：在进入主界面后，读取悬浮球窗口坐标并拖到上边沿中央。
 
         只要还能查到可见的悬浮球窗口（含停在顶部但仍可见的情况）就继续
-        拖拽，直到窗口中不再有可见悬浮窗或达到重试上限。
+        拖拽，直到窗口中不再有可见悬浮窗、达到重试上限或总时限。
+        ADB 输入使用物理显示坐标；其他支持拖拽的控制方式会先把窗口坐标换算到
+        归一化后的 1280x720 图像坐标再调用 ``Device.drag``。设备读取/输入异常
+        照常上抛，交由调度器的恢复流程处理，不再吞掉。
 
         Returns:
             bool: 固定返回 True，表示本回合检查已消费。
         """
-        height, width = self.device.image.shape[:2]
+        image_height, image_width = self.device.image.shape[:2]
+        display_width, display_height = self._huawei_display_size()
+        method = getattr(self.config, 'Emulator_ControlMethod', '')
         max_attempts = int(read_run_param(
             self.config, 'UiWait_ChannelFloatMaxAttempts',
             CHANNEL_FLOAT_MAX_ATTEMPTS, 1, 20))
         hold_seconds = read_run_param(
             self.config, 'UiWait_ChannelFloatHoldDuration',
             CHANNEL_FLOAT_HOLD_DURATION, 0.05, 5)
+        deadline = time.monotonic() + HUAWEI_FLOAT_TOTAL_TIMEOUT
         for attempt in range(max_attempts):
-            try:
-                frames = self._huawei_float_windows()
-            except Exception as e:
-                logger.warning(f'[渠道悬浮球] 读取华为悬浮球窗口失败，跳过本会话: {e}')
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                logger.info('[渠道悬浮球] 华为悬浮球处理超过总时限，跳过本回合')
                 return True
+            query_timeout = max(1, min(HUAWEI_FLOAT_QUERY_TIMEOUT, int(remaining)))
+            frames = self._huawei_float_windows(
+                display_width, display_height, timeout=query_timeout)
             if not frames:
                 logger.info('[渠道悬浮球] 未发现华为悬浮球窗口')
                 return True
             frame = frames[0]
-            start = huawei_float_grab_point(frame, width, height)
-            end = (int(HUAWEI_FLOAT_SWIPE_END[0] * width / 1280),
-                   int(HUAWEI_FLOAT_SWIPE_END[1] * height / 720))
+            if method == 'ADB':
+                start = huawei_float_grab_point(frame, display_width, display_height)
+                end = (int(HUAWEI_FLOAT_SWIPE_END[0] * display_width / 1280),
+                       int(HUAWEI_FLOAT_SWIPE_END[1] * display_height / 720))
+            else:
+                frame_image = (
+                    int(round(frame[0] * image_width / display_width)),
+                    int(round(frame[1] * image_height / display_height)),
+                    int(round(frame[2] * image_width / display_width)),
+                    int(round(frame[3] * image_height / display_height)),
+                )
+                start = huawei_float_grab_point(frame_image, image_width, image_height)
+                end = (int(HUAWEI_FLOAT_SWIPE_END[0] * image_width / 1280),
+                       int(HUAWEI_FLOAT_SWIPE_END[1] * image_height / 720))
             logger.info(f'[渠道悬浮球] 第 {attempt + 1}/{max_attempts} 次：'
-                        f'华为悬浮球窗口 {frame}，拖拽 {start} -> {end}')
-            try:
-                self._drag_huawei_float(start, end, hold_seconds)
-            except Exception as e:
-                logger.warning(f'[渠道悬浮球] 华为悬浮球拖拽失败，跳过本会话: {e}')
-                return True
-            if self._wait_huawei_float_hidden():
+                        f'华为悬浮球窗口 {frame}（显示 {display_width}x{display_height}），'
+                        f'拖拽 {start} -> {end}')
+            self._drag_huawei_float(start, end, hold_seconds)
+            remaining = deadline - time.monotonic()
+            wait_timeout = max(0.5, min(4.0, remaining))
+            if self._wait_huawei_float_hidden(
+                    display_width, display_height,
+                    timeout=wait_timeout, deadline=deadline):
                 logger.info('[渠道悬浮球] 华为悬浮球已拖到上边沿中央并完全收起')
                 return True
         logger.info('[渠道悬浮球] 多次处理仍未收起，跳过本回合')
