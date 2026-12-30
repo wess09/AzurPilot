@@ -10,6 +10,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+from campaign.event_20261216_cn.campaign_base import CampaignBase as EventCampaignBase
 from module.map.map_operation import MapOperation
 
 
@@ -22,10 +23,11 @@ class DropRecorder:
 
 
 class RetirementEntranceRefreshTests(unittest.TestCase):
-    def make_runner(self, old_matches=False, with_hook=True):
+    def make_runner(self, old_matches=False, with_hook=True, old_tolerance=None):
         state = {'page': 'fleet_prep', 'refreshes': 0, 'clicks': [], 'shots': 0}
         old_button = SimpleNamespace(name='a3')
         new_button = SimpleNamespace(name='a3')
+        tolerance = old_tolerance if old_tolerance is not None else (10 if old_matches else None)
 
         def screenshot():
             state['shots'] += 1
@@ -40,12 +42,16 @@ class RetirementEntranceRefreshTests(unittest.TestCase):
             return button
 
         def appear(button, **kwargs):
-            return old_matches and button is old_button and state['page'] == 'event'
+            threshold = kwargs.get('threshold', 10)
+            return (button is old_button and state['page'] == 'event'
+                    and tolerance is not None and threshold >= tolerance)
 
         def appear_then_click(button, **kwargs):
             if state['page'] != 'event':
                 return False
-            matched = button is new_button or (old_matches and button is old_button)
+            threshold = kwargs.get('threshold', 30)
+            matched = button is new_button or (
+                button is old_button and tolerance is not None and threshold >= tolerance)
             if matched:
                 state['clicks'].append(button)
                 state['page'] = 'in_map'
@@ -100,6 +106,43 @@ class RetirementEntranceRefreshTests(unittest.TestCase):
         runner, state, old_button, _ = self.make_runner(old_matches=True, with_hook=False)
         self.assertTrue(MapOperation.enter_map(runner, old_button, mode='normal'))
         self.assertEqual(state['clicks'], [old_button])
+
+    def test_entrance_only_clickable_at_click_tolerance_needs_no_second_refresh(self):
+        # 模拟 wess09 的场景：退役后先过渡，随后旧入口需要容差 20 才能匹配。
+        # 点击默认容差 30，应先正常点击成功，不再触发第二次刷新。
+        runner, state, old_button, _ = self.make_runner(old_tolerance=20)
+        self.assertTrue(MapOperation.enter_map(runner, old_button, mode='normal'))
+        self.assertEqual(state['refreshes'], 1)
+        self.assertEqual(state['clicks'], [old_button])
+
+
+class EventRetirementHookTests(unittest.TestCase):
+    def test_usable_entrance_at_click_tolerance_is_not_reidentified(self):
+        old_button = SimpleNamespace(name='a3')
+        context = SimpleNamespace(
+            ui_page_appear=Mock(return_value=True),
+            appear=Mock(side_effect=lambda button, **kwargs: (
+                button is old_button and kwargs.get('threshold', 10) >= 20)),
+            _get_stage_name=Mock(side_effect=AssertionError('不应重新识别入口')),
+        )
+        refreshed = EventCampaignBase.refresh_entrance_after_retirement(context, old_button)
+        self.assertIs(refreshed, old_button)
+        context.appear.assert_called_once_with(old_button, threshold=30)
+
+    def test_reidentified_entrance_uses_click_tolerance(self):
+        old_button = SimpleNamespace(name='a3')
+        refreshed = SimpleNamespace(name='a3')
+        context = SimpleNamespace(
+            ui_page_appear=Mock(return_value=True),
+            appear=Mock(side_effect=lambda button, **kwargs: (
+                button is refreshed and kwargs.get('threshold', 10) >= 20)),
+            _get_stage_name=Mock(),
+            campaign_get_entrance=Mock(return_value=refreshed),
+            device=SimpleNamespace(image=None),
+        )
+        result = EventCampaignBase.refresh_entrance_after_retirement(context, old_button)
+        self.assertIs(result, refreshed)
+        context.appear.assert_any_call(refreshed, threshold=30)
 
 
 if __name__ == '__main__':

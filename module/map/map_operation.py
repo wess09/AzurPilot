@@ -470,10 +470,14 @@ class MapOperation(MultipleSorties, MysteryHandler, FleetPreparation, Retirement
 
                 # 进入战役
                 if campaign_timer.reached():
-                    if retirement_refresh and not self.appear(button):
+                    clicked = self.appear_then_click(button, threshold=30)
+                    if not clicked and retirement_refresh:
+                        # 退役返回时先按正常方式尝试点击；入口可能只在较宽的容差下
+                        # 可点击，直接刷新会被更严格的预检查误判并触发不必要的 OCR。
                         button = refresh_entrance(button)
                         self.stage_entrance = button
-                    if self.appear_then_click(button):
+                        clicked = self.appear_then_click(button, threshold=30)
+                    if clicked:
                         retirement_refresh = False
                         campaign_click += 1
                         campaign_timer.reset()
