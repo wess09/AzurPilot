@@ -58,7 +58,7 @@ module/handler/
 | strategy.py | `StrategyHandler` | 阵型/潜艇开关、潜艇与舰队移动、空袭 |
 | mystery.py | `MysteryHandler` | 道具/弹药/航母支援三种神秘事件 |
 | ambush.py | `AmbushHandler` | 伏击回避/迎击、空袭等待、步数不足 |
-| channel_float.py | `ChannelFloatHandler`、`channel_float_position()`、`hide_button()`、`parse_huawei_float_windows()` | 4399 悬浮球动态定位与消除（白区定位 + 底部绿块过滤、关闭后二次确认防模态卡死）；华为按 `com.huawei.hms.game.circle` 窗口坐标拖到上边沿中央，以不再有可见悬浮窗为成功（显示尺寸取 `dumpsys window displays` 的物理像素；Hermit 控制方式不支持） |
+| channel_float.py | `ChannelFloatHandler`、`channel_float_position()`、`hide_button()`、`parse_huawei_float_windows()` | 4399 悬浮球动态定位与消除（白区定位 + 底部绿块过滤、关闭后二次确认防模态卡死）；华为按 `com.huawei.hms.game.circle` 窗口坐标拖到上边沿中央，以不再有可见悬浮窗为成功（需要可用的 ADB shell；显示尺寸取 `dumpsys window displays` 的物理像素；Hermit 控制方式不支持） |
 | sensitive_info.py | `handle_sensitive_image/text/logs()` | 隐私遮罩与路径脱敏 |
 
 ## 4. 核心入口
@@ -289,7 +289,7 @@ device.screenshot()
 - 继承链最深约五层（`ModuleBase → InfoHandler → EnemySearchingHandler → AutoSearchHandler → FastForwardHandler`），且 `MysteryHandler` 多继承两条链；修改链上方法签名需检查 MRO 中被覆盖的实现（如 `handle_auto_search_continue`、`handle_auto_search_exit`）。
 - `handle_vote_popup()` 因投票弹窗下线恒返回 `False`，保留是为兼容调用方。
 - `EnemySearchingHandler.is_event_animation()` 与 `handle_auto_search_exit()` 是占位实现，依赖子类（大世界、AutoSearchHandler）覆盖。
-- 4399 悬浮球处理存在两条入口：`ChannelFloatHandler.run()`（alas 会话级，等待进主界面）与 `LoginHandler` 内嵌的轻量版（登录循环内拖拽），共享 channel_float.py 的定位函数；两处行为需保持同步。华为当前只在 `ChannelFloatHandler.run()` 的会话级处理：用 `dumpsys window displays` 的 `cur=` 取物理显示尺寸（截图会被归一化为 1280×720），再从 `dumpsys window windows` 解析 `com.huawei.hms.game.circle` 窗口坐标；ADB 用物理坐标直接单次 `input swipe`，其他支持拖拽的控制方式换算到 1280×720 图像坐标后调用 `Device.drag`；Hermit 没有拖拽实现，会在 `_enabled()` 阶段跳过。拖到上边沿中央后复查，直到不再有可见悬浮窗（顶部仍可见会继续处理而不是跳过）。`dumpsys` 读取无效或 ADB/拖拽异常会照常上抛给调度器恢复；整个华为处理流程有 20 秒总时限。不依赖画面识别。
+- 4399 悬浮球处理存在两条入口：`ChannelFloatHandler.run()`（alas 会话级，等待进主界面）与 `LoginHandler` 内嵌的轻量版（登录循环内拖拽），共享 channel_float.py 的定位函数；两处行为需保持同步。华为当前只在 `ChannelFloatHandler.run()` 的会话级处理（需要可用的 ADB shell）：用 `dumpsys window displays` 的 `cur=` 取物理显示尺寸（截图会被归一化为 1280×720），再从 `dumpsys window windows` 解析 `com.huawei.hms.game.circle` 窗口坐标（兼容 `mFrame=`/`frame=`/`content=` 字段）；ADB 用物理坐标直接单次 `input swipe`，其他支持拖拽的控制方式换算到 1280×720 图像坐标后调用 `Device.drag`（关闭默认终点抖动）；Hermit 没有拖拽实现，会在 `_enabled()` 阶段跳过。拖到上边沿中央后复查，直到不再有可见悬浮窗（顶部仍可见会继续处理而不是跳过）。`dumpsys` 读取无效或 ADB/拖拽异常会照常上抛给调度器恢复；整个华为处理流程有 20 秒总时限。不依赖画面识别。
 - 剧情选项三套检测依赖写死的画面区域与颜色，游戏改版时是首要失效点。
 
 ## 18. 示例

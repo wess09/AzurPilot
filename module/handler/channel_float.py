@@ -84,6 +84,8 @@ HUAWEI_FLOAT_MAX_HEIGHT_RATIO = 0.5
 _FLOAT_WINDOW_SPLIT = re.compile(r'(?=^\s*Window #\d+ Window\{)', re.MULTILINE)
 _FLOAT_WINDOW_FRAME = re.compile(
     r'\bmFrame=\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]')
+_FLOAT_WINDOW_FRAME_ALT = re.compile(
+    r'\bframe=\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]')
 _FLOAT_WINDOW_CONTENT = re.compile(
     r'\bcontent=\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]')
 _FLOAT_WINDOW_VISIBILITY = re.compile(r'\bmViewVisibility=0x([0-9a-fA-F]+)')
@@ -295,7 +297,8 @@ def parse_huawei_float_windows(output, width, height):
 
     实测悬浮球窗口名为 ``com.huawei.hms.game.circle``；同一进程还会有一个
     1280x186 的整宽窗口（收起/展开状态，通常 ``shown=false``），因此只保留
-    近似正方形、尺寸合理的可见窗口。
+    近似正方形、尺寸合理的可见窗口。部分 Android 版本使用 ``frame=`` 而非
+    ``mFrame=``，解析时两种字段都兼容。
 
     Args:
         output (str): ``dumpsys window windows`` 的原始输出。
@@ -314,7 +317,9 @@ def parse_huawei_float_windows(output, width, height):
             continue
         if not _huawei_window_visible(block):
             continue
-        match = _FLOAT_WINDOW_FRAME.search(block) or _FLOAT_WINDOW_CONTENT.search(block)
+        match = (_FLOAT_WINDOW_FRAME.search(block)
+                 or _FLOAT_WINDOW_FRAME_ALT.search(block)
+                 or _FLOAT_WINDOW_CONTENT.search(block))
         if match is None:
             continue
         x0, y0, x1, y1 = (int(value) for value in match.groups())
@@ -460,8 +465,11 @@ class ChannelFloatHandler(ModuleBase):
                 int(HUAWEI_FLOAT_SWIPE_DURATION * 1000),
             ])
         elif method in HUAWEI_FLOAT_CONTROL_METHODS:
+            # 终点贴近屏幕上边沿，关闭 Device.drag 的松手后抖动，避免 uiautomator2
+            # 等后端在 (640, 8) 生成负坐标。
             self.device.drag(
-                start, end, point_random=(0, 0, 0, 0),
+                start, end, shake=(0, 0), shake_random=(0, 0, 0, 0),
+                point_random=(0, 0, 0, 0),
                 swipe_duration=HUAWEI_FLOAT_DRAG_DURATION,
                 hold_duration=hold_seconds, name='HUAWEI_FLOAT_DRAG')
         else:

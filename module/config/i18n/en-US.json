@@ -516,7 +516,7 @@
     },
     "MoveChannelFloat": {
       "name": "Remove channel float window on startup",
-      "help": "Currently supports 4399 and Huawei channel servers.\n4399: move the floating ball between the level badge and the player name at the top-left of the main page; the current detection range is the left half of the top edge. The login flow drags and hides it automatically.\nHuawei: the floating window position is read automatically and dragged to the top-center edge to hide; no manual placement is required (requires ADB control).\nThis feature is still being improved; if the ball is not hidden successfully, please disable it for now.",
+      "help": "Currently supports 4399 and Huawei channel servers.\n4399: move the floating ball between the level badge and the player name at the top-left of the main page; the current detection range is the left half of the top edge. The login flow drags and hides it automatically.\nHuawei: the floating window position is read automatically and dragged to the top-center edge to hide; no manual placement is required (requires a working ADB shell and ADB or another drag-capable control method; Hermit is not supported).\nThis feature is still being improved; if the ball is not hidden successfully, please disable it for now.",
       "True": "Enabled",
       "False": "Disabled"
     }

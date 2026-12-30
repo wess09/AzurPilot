@@ -57,6 +57,12 @@ OTHER_WINDOW = """  Window #5 Window{f678058 u0 com.bilibili.blhx.huawei/com.man
   Surface: shown=true
 """
 
+FRAME_FIELD = """  Window #2 Window{frame0001 u0 com.huawei.hms.game.circle}:
+  mViewVisibility=0x0 mHaveFrame=true
+  frame=[600,10][672,82]
+  Surface: shown=true
+"""
+
 DISPLAY_1280 = '      init=1280x720 240dpi cur=1280x720 app=1280x720 rng=720x684-1280x1244\n'
 DISPLAY_1600 = '      init=1600x900 240dpi cur=1600x900 app=1600x900 rng=900x864-1600x1555\n'
 
@@ -141,6 +147,11 @@ class HuaweiFloatWindowTest(unittest.TestCase):
   Surface: shown=true
 """
         self.assertEqual(parse_huawei_float_windows(output, 1280, 720), [(600, 10, 672, 82)])
+
+    def test_frame_bounds_are_used_when_mframe_is_missing(self):
+        self.assertEqual(
+            parse_huawei_float_windows(HIDDEN_TOP + FRAME_FIELD, 1280, 720),
+            [(600, 10, 672, 82)])
 
     def test_grab_point_follows_docked_edge(self):
         cases = [
@@ -271,7 +282,8 @@ class HuaweiFloatWindowTest(unittest.TestCase):
         self.assertTrue(handler._run_huawei())
         self.assertEqual(adb.swipes, [])
         handler.device.drag.assert_called_once_with(
-            (18, 366), (640, 8), point_random=(0, 0, 0, 0),
+            (18, 366), (640, 8), shake=(0, 0), shake_random=(0, 0, 0, 0),
+            point_random=(0, 0, 0, 0),
             swipe_duration=0.6, hold_duration=0.2, name='HUAWEI_FLOAT_DRAG')
         handler.device.swipe_adb.assert_not_called()
 
