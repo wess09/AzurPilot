@@ -1,10 +1,17 @@
-"""渠道服（4399）启动悬浮球处理。
+"""渠道服启动悬浮球处理。
 
 4399 等渠道服客户端启动后，屏幕顶部会出现 SDK 悬浮球（半透明圆盘，
 直径约 70px，截图里几乎不可见），顶部带绿色「○○○」标志（三个小圆点）。
 悬浮球每次启动停靠位置不固定，通过绿标动态定位球中心后拖拽到屏幕
 中下触发「隐藏悬浮球」对话框，并点击「隐藏」按钮将其彻底关闭。
+
+华为渠道服（HMS 游戏中心）的悬浮球则是贴边显示的半透明半圆，位置同样
+不固定。实测它是游戏进程内的独立窗口 ``com.huawei.hms.game.circle``，
+因此直接通过 ``dumpsys window windows`` 读取窗口坐标，拖到屏幕上边沿
+中央使其收起；处理成功以窗口中不再有可见悬浮窗为准，不依赖低对比度
+画面识别。
 """
+import re
 import time
 
 import cv2
@@ -21,7 +28,7 @@ from module.base.timer import Timer
 from module.config.deep import deep_get
 from module.handler.assets import LOGIN_CHECK
 from module.logger import logger
-from module.ui.page import page_main_white
+from module.ui.page import page_main, page_main_white
 
 # 悬浮球识别区域（1280x720 逻辑坐标，运行时按实际分辨率缩放）。
 # SDK 悬浮球停靠在屏幕顶部一带，顶部带绿色「○○○」标志（三个小圆点横排）。
@@ -48,6 +55,32 @@ CHANNEL_FLOAT_HIDE_GREEN_THRESHOLD = 50
 # 「隐藏」绿字连通域的最大像素数（720p 归一）：按钮行绿字约 300px，
 # 对话框中部的选项绿框/插图绿块实测 2700+，由此分离
 CHANNEL_FLOAT_HIDE_AREA_LIMIT = 1500
+
+# ===== 华为渠道服（HMS 游戏中心）悬浮球 =====
+M4399_FLOAT_PACKAGE = 'com.bilibili.blhx.m4399'
+HUAWEI_FLOAT_PACKAGE = 'com.bilibili.blhx.huawei'
+# 实测窗口名与进程：package=com.bilibili.blhx.huawei，ty=APPLICATION，fmt=TRANSLUCENT
+HUAWEI_FLOAT_WINDOW = 'com.huawei.hms.game.circle'
+# 拖拽终点：屏幕上边沿中央（1280x720 逻辑坐标）。实测拖到 y≈8 后会贴边收起并隐藏。
+HUAWEI_FLOAT_SWIPE_END = (640, 8)
+# ADB 控制方式下 input swipe 的总时长（秒）。实测 1.2s 可以稳定收起。
+HUAWEI_FLOAT_SWIPE_DURATION = 1.2
+# 带按住/拖拽 API 的控制方式下使用的滑动时长与松手前按住时长（秒）。
+HUAWEI_FLOAT_DRAG_DURATION = 0.6
+# 窗口框筛选：悬浮球窗口近似正方形（72x72）；同名窗口里还有一个 1280x186
+# 的整宽窗口（收起/展开状态，通常 shown=false），用宽高比和尺寸排除。
+HUAWEI_FLOAT_ASPECT_MIN = 0.35
+HUAWEI_FLOAT_ASPECT_MAX = 2.5
+HUAWEI_FLOAT_MAX_WIDTH_RATIO = 0.5
+HUAWEI_FLOAT_MAX_HEIGHT_RATIO = 0.5
+
+_FLOAT_WINDOW_SPLIT = re.compile(r'(?=^\s*Window #\d+ Window\{)', re.MULTILINE)
+_FLOAT_WINDOW_FRAME = re.compile(
+    r'\bmFrame=\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]')
+_FLOAT_WINDOW_CONTENT = re.compile(
+    r'\bcontent=\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]')
+_FLOAT_WINDOW_VISIBILITY = re.compile(r'\bmViewVisibility=0x([0-9a-fA-F]+)')
+_FLOAT_WINDOW_SHOWN = re.compile(r'\bSurface:\s*shown=(true|false)')
 
 
 def _scale_area(area, width, height):
@@ -235,14 +268,104 @@ def hide_button(image):
     return button
 
 
+def _huawei_window_visible(block):
+    """判断单个 dumpsys 窗口块是否处于可见状态。"""
+    visibility = _FLOAT_WINDOW_VISIBILITY.search(block)
+    shown = _FLOAT_WINDOW_SHOWN.search(block)
+    if visibility is None and shown is None:
+        return False
+    if visibility is not None and int(visibility.group(1), 16) != 0:
+        return False
+    if shown is not None and shown.group(1) != 'true':
+        return False
+    return True
+
+
+def parse_huawei_float_windows(output, width, height):
+    """从 ``dumpsys window windows`` 输出中解析可见的华为悬浮球窗口。
+
+    实测悬浮球窗口名为 ``com.huawei.hms.game.circle``；同一进程还会有一个
+    1280x186 的整宽窗口（收起/展开状态，通常 ``shown=false``），因此只保留
+    近似正方形、尺寸合理的可见窗口。
+
+    Args:
+        output (str): ``dumpsys window windows`` 的原始输出。
+        width (int): 屏幕宽度（像素）。
+        height (int): 屏幕高度（像素）。
+
+    Returns:
+        list[tuple[int, int, int, int]]: 可见窗口的 (x0, y0, x1, y1) 列表，按面积从小到大。
+    """
+    if not output or width <= 0 or height <= 0:
+        return []
+    frames = []
+    for block in _FLOAT_WINDOW_SPLIT.split(output):
+        lines = block.splitlines()
+        if not lines or HUAWEI_FLOAT_WINDOW not in lines[0]:
+            continue
+        if not _huawei_window_visible(block):
+            continue
+        match = _FLOAT_WINDOW_FRAME.search(block) or _FLOAT_WINDOW_CONTENT.search(block)
+        if match is None:
+            continue
+        x0, y0, x1, y1 = (int(value) for value in match.groups())
+        w, h = x1 - x0, y1 - y0
+        if w <= 0 or h <= 0:
+            continue
+        if w > width * HUAWEI_FLOAT_MAX_WIDTH_RATIO or h > height * HUAWEI_FLOAT_MAX_HEIGHT_RATIO:
+            continue
+        aspect = w / h
+        if aspect < HUAWEI_FLOAT_ASPECT_MIN or aspect > HUAWEI_FLOAT_ASPECT_MAX:
+            continue
+        frames.append((x0, y0, x1, y1))
+    frames.sort(key=lambda frame: (frame[2] - frame[0]) * (frame[3] - frame[1]))
+    return frames
+
+
+def huawei_float_grab_point(frame, width, height):
+    """按悬浮球停靠的屏幕边，计算一个位于可见半圆内的拖拽起点。
+
+    悬浮球窗口的 frame 是 72x72 的整窗，实际半圆画在靠屏幕边的一侧：
+    左/右停靠时从贴边一侧向内缩约 1/4 窗口宽度；上/下停靠时窗口中心
+    位于可见半圆内，直接取中心（实测顶部可见时也能拖动收起）。
+
+    Args:
+        frame (tuple[int, int, int, int]): 窗口的 (x0, y0, x1, y1)。
+        width (int): 屏幕宽度（像素）。
+        height (int): 屏幕高度（像素）。
+
+    Returns:
+        tuple[int, int]: 拖拽起点。
+    """
+    x0, y0, x1, y1 = frame
+    w = max(1, x1 - x0)
+    h = max(1, y1 - y0)
+    cx = (x0 + x1) // 2
+    cy = (y0 + y1) // 2
+    edges = {'left': x0, 'right': width - x1, 'top': y0, 'bottom': height - y1}
+    side = min(edges, key=edges.get)
+    if edges[side] > max(w, h):
+        # 窗口不在屏幕边缘（例如动画过程中），直接抓窗口中心
+        return (min(max(cx, 0), width - 1), min(max(cy, 0), height - 1))
+    inset_x = max(4, w // 4)
+    if side == 'left':
+        point = (max(0, x0) + inset_x, cy)
+    elif side == 'right':
+        point = (min(width, x1) - inset_x, cy)
+    else:  # top / bottom
+        point = (cx, cy)
+    return (min(max(point[0], 0), width - 1), min(max(point[1], 0), height - 1))
+
+
 class ChannelFloatHandler(ModuleBase):
-    """检测并处理渠道服启动悬浮球。"""
+    """检测并处理渠道服启动悬浮球（4399 画面识别 / 华为窗口定位）。"""
 
     def _enabled(self) -> bool:
         """检查渠道服悬浮球处理是否启用。
 
-        仅当游戏为 4399 渠道服（包名 com.bilibili.blhx.m4399 且服务器为
-        cn_channel-*）时，开关 Restart.MoveChannelFloat 才生效；
+        仅当游戏为 4399 / 华为渠道服（包名 com.bilibili.blhx.m4399 或
+        com.bilibili.blhx.huawei，且服务器为 cn_channel-*）时，
+        开关 Restart.MoveChannelFloat 才生效；
         其他服务器即使开启开关也不会生效。
 
         Returns:
@@ -253,10 +376,101 @@ class ChannelFloatHandler(ModuleBase):
             return False
         package = str(deep_get(self.config.data, 'Alas.Emulator.PackageName', default=''))
         server_name = str(deep_get(self.config.data, 'Alas.Emulator.ServerName', default=''))
-        if package == 'com.bilibili.blhx.m4399' and server_name.startswith('cn_channel-'):
+        if package in (M4399_FLOAT_PACKAGE, HUAWEI_FLOAT_PACKAGE) \
+                and server_name.startswith('cn_channel-'):
             return True
-        logger.info(f'[渠道悬浮球] 未启用：非 4399 渠道服（server={server_name}, package={package}）')
+        logger.info(f'[渠道悬浮球] 未启用：不支持的渠道服（server={server_name}, package={package}）')
         return False
+
+    def _is_huawei(self) -> bool:
+        """当前是否为华为渠道服（HMS 游戏中心悬浮球）。"""
+        package = str(deep_get(self.config.data, 'Alas.Emulator.PackageName', default=''))
+        return package == HUAWEI_FLOAT_PACKAGE
+
+    def _huawei_float_windows(self):
+        """读取当前可见的华为悬浮球窗口框（依赖 ADB 控制方式）。"""
+        output = self.device.adb_shell(['dumpsys', 'window', 'windows'], timeout=10)
+        if isinstance(output, bytes):
+            output = output.decode('utf-8', errors='ignore')
+        height, width = self.device.image.shape[:2]
+        return parse_huawei_float_windows(output or '', width, height)
+
+    def _drag_huawei_float(self, start, end, hold_seconds):
+        """把华为悬浮球从当前停靠位置拖到屏幕上边沿中央。"""
+        method = getattr(self.config, 'Emulator_ControlMethod', '')
+        if method == 'ADB':
+            # ADB 的 Device.drag 回退会在终点额外点击一次；顶部中央是游戏资源栏，
+            # 这里直接发 input swipe，避免多余点击。
+            self.device.swipe_adb(start, end, duration=HUAWEI_FLOAT_SWIPE_DURATION)
+        else:
+            self.device.drag(
+                start, end, point_random=(0, 0, 0, 0),
+                swipe_duration=HUAWEI_FLOAT_DRAG_DURATION,
+                hold_duration=hold_seconds, name='HUAWEI_FLOAT_DRAG')
+
+    def _wait_huawei_float_hidden(self, timeout=4):
+        """拖拽后等待华为悬浮球完全收起（不再有可见悬浮窗）。
+
+        Args:
+            timeout (int | float): 等待超时（秒）。
+
+        Returns:
+            bool: 已收起返回 True；超时或读取窗口失败返回 False。
+        """
+        timer = Timer(timeout).start()
+        while 1:
+            self.device.sleep(0.5)
+            try:
+                frames = self._huawei_float_windows()
+            except Exception as e:
+                logger.warning(f'[渠道悬浮球] 读取华为悬浮球窗口失败: {e}')
+                return False
+            if not frames:
+                return True
+            if timer.reached():
+                return False
+
+    def _run_huawei(self) -> bool:
+        """华为渠道服：在进入主界面后，读取悬浮球窗口坐标并拖到上边沿中央。
+
+        只要还能查到可见的悬浮球窗口（含停在顶部但仍可见的情况）就继续
+        拖拽，直到窗口中不再有可见悬浮窗或达到重试上限。
+
+        Returns:
+            bool: 固定返回 True，表示本回合检查已消费。
+        """
+        height, width = self.device.image.shape[:2]
+        max_attempts = int(read_run_param(
+            self.config, 'UiWait_ChannelFloatMaxAttempts',
+            CHANNEL_FLOAT_MAX_ATTEMPTS, 1, 20))
+        hold_seconds = read_run_param(
+            self.config, 'UiWait_ChannelFloatHoldDuration',
+            CHANNEL_FLOAT_HOLD_DURATION, 0.05, 5)
+        for attempt in range(max_attempts):
+            try:
+                frames = self._huawei_float_windows()
+            except Exception as e:
+                logger.warning(f'[渠道悬浮球] 读取华为悬浮球窗口失败，跳过本会话: {e}')
+                return True
+            if not frames:
+                logger.info('[渠道悬浮球] 未发现华为悬浮球窗口')
+                return True
+            frame = frames[0]
+            start = huawei_float_grab_point(frame, width, height)
+            end = (int(HUAWEI_FLOAT_SWIPE_END[0] * width / 1280),
+                   int(HUAWEI_FLOAT_SWIPE_END[1] * height / 720))
+            logger.info(f'[渠道悬浮球] 第 {attempt + 1}/{max_attempts} 次：'
+                        f'华为悬浮球窗口 {frame}，拖拽 {start} -> {end}')
+            try:
+                self._drag_huawei_float(start, end, hold_seconds)
+            except Exception as e:
+                logger.warning(f'[渠道悬浮球] 华为悬浮球拖拽失败，跳过本会话: {e}')
+                return True
+            if self._wait_huawei_float_hidden():
+                logger.info('[渠道悬浮球] 华为悬浮球已拖到上边沿中央并完全收起')
+                return True
+        logger.info('[渠道悬浮球] 多次处理仍未收起，跳过本回合')
+        return True
 
     def handle_channel_float(self, ball_pos) -> bool:
         """拖拽悬浮球到屏幕中下，等待「隐藏」对话框弹出后点击「隐藏」并验证关闭。
@@ -387,9 +601,9 @@ class ChannelFloatHandler(ModuleBase):
     def run(self) -> bool:
         """任务前的悬浮球检查入口（每个会话仅调用一次）。
 
-        通过绿色标志检测悬浮球；识别到时自动拖拽并点击「隐藏」确认，
-        最多尝试 CHANNEL_FLOAT_MAX_ATTEMPTS 次；未识别到悬浮球时不产生
-        任何输入操作。
+        4399：通过绿色标志检测悬浮球；识别到时自动拖拽并点击「隐藏」确认。
+        华为：读取 ``com.huawei.hms.game.circle`` 窗口坐标，拖到上边沿中央。
+        未识别到悬浮球时不产生任何输入操作。
 
         Returns:
             bool: True 表示本回合检查已消费（无悬浮球或已处理）。
@@ -406,7 +620,8 @@ class ChannelFloatHandler(ModuleBase):
         wait_timer = Timer(60).start()
         while 1:
             self.device.screenshot()
-            if self.appear(page_main_white.check_button, offset=(30, 30)):
+            if self.appear(page_main_white.check_button, offset=(30, 30)) \
+                    or self.appear(page_main.check_button, offset=(30, 30)):
                 break
             if self.appear(LOGIN_CHECK, offset=(30, 30), interval=2):
                 logger.info('[渠道悬浮球] 点击进入主界面（LOGIN_CHECK）')
@@ -415,6 +630,8 @@ class ChannelFloatHandler(ModuleBase):
             if wait_timer.reached():
                 logger.info('[渠道悬浮球] 等待主界面超时，跳过本会话')
                 return True
+        if self._is_huawei():
+            return self._run_huawei()
         logger.attr('检测区域', CHANNEL_FLOAT_AREA)
         max_attempts = int(read_run_param(
             self.config, 'UiWait_ChannelFloatMaxAttempts',
