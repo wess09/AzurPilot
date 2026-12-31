@@ -320,6 +320,9 @@ class MapOperation(MultipleSorties, MysteryHandler, FleetPreparation, Retirement
         map_click = 0
         fleet_click = 0
         checked_in_map = False
+        # 退役返回后需要重新定位入口；单次刷新可能落在过渡画面上，后续循环继续重试
+        refresh_entrance = getattr(self, "refresh_entrance_after_retirement", None)
+        retirement_refresh = False
         self.stage_entrance = button
         self.map_clear_percentage_prev = -1
         self.map_clear_percentage_timer.reset()
@@ -431,10 +434,10 @@ class MapOperation(MultipleSorties, MysteryHandler, FleetPreparation, Retirement
                 # 退役
                 if self.handle_retirement():
                     # The dock can return to a different campaign mode (and button colour).
-                    refresh = getattr(self, "refresh_entrance_after_retirement", None)
-                    if refresh is not None:
-                        button = refresh(button)
+                    if refresh_entrance is not None:
+                        button = refresh_entrance(button)
                         self.stage_entrance = button
+                        retirement_refresh = True
                     continue
 
                 # 使用数据密钥
@@ -466,10 +469,19 @@ class MapOperation(MultipleSorties, MysteryHandler, FleetPreparation, Retirement
                     continue
 
                 # 进入战役
-                if campaign_timer.reached() and self.appear_then_click(button):
-                    campaign_click += 1
-                    campaign_timer.reset()
-                    continue
+                if campaign_timer.reached():
+                    clicked = self.appear_then_click(button, threshold=30)
+                    if not clicked and retirement_refresh:
+                        # 退役返回时先按正常方式尝试点击；入口可能只在较宽的容差下
+                        # 可点击，直接刷新会被更严格的预检查误判并触发不必要的 OCR。
+                        button = refresh_entrance(button)
+                        self.stage_entrance = button
+                        clicked = self.appear_then_click(button, threshold=30)
+                    if clicked:
+                        retirement_refresh = False
+                        campaign_click += 1
+                        campaign_timer.reset()
+                        continue
 
                 # 结束判断
                 if self.map_is_auto_search:
