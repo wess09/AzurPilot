@@ -442,6 +442,24 @@ class SmartExploreMixin:
         self._set_smart_scheduling_state_value('ActionPointPurchase', dict(state, phase='done'))
         return True
 
+    def _run_smart_explore_zone(self, zone):
+        """已安全或未解锁的海域不会触发清理，也无需等待侦察冷却。"""
+        wait_for_scan = False
+
+        def clear():
+            nonlocal wait_for_scan
+            wait_for_scan = self._run_with_opsi_task_context('OpsiExplore', self._clear_smart_explore_zone)
+
+        outcome = explore_normal_zone_with_port_retry(self, zone, clear)
+        return outcome, wait_for_scan
+
+    def _finish_smart_explore_step(self, state, wait_for_scan):
+        # 调度器即使没有其他待执行任务也必须退出，先保存路线或重打队列。
+        self._save_smart_explore_state(dict(state, attempts=0, return_to_port=True))
+        if wait_for_scan:
+            self.config.task_delay(minute=27, task='OpsiScheduling')
+            self.config.task_stop()
+
     def _run_smart_explore_node(self, state, round_index):
         """每次清理一个普通海域或访问一个解锁港口，成功确认或延迟跳过后保存断点。
 
@@ -459,6 +477,7 @@ class SmartExploreMixin:
         self._close_scheduling_action_point()
         self.handle_first_auto_search(run=False)
         deferred = _get_round_deferred_groups(state)
+        wait_for_scan = False
         with self.config.temporary(OS_ACTION_POINT_PRESERVE=0):
             if zone < 11:
                 try:
@@ -468,14 +487,11 @@ class SmartExploreMixin:
                 except OSExploreError as exc:
                     raise GameStuckError(f'智能开荒港口 {zone} 未解锁，保留路线断点') from exc
             else:
-                outcome = explore_normal_zone_with_port_retry(
-                    self, zone,
-                    lambda: self._run_with_opsi_task_context('OpsiExplore', self._clear_smart_explore_zone),
-                )
+                outcome, wait_for_scan = self._run_smart_explore_zone(zone)
                 if outcome in ('locked', 'uncleared') and zone not in deferred[round_index]:
                     deferred[round_index].append(zone)
         state['next'][round_index] += 1
-        self._save_smart_explore_state(dict(state, deferred=deferred, attempts=0, return_to_port=True))
+        self._finish_smart_explore_step(dict(state, deferred=deferred), wait_for_scan)
 
     def _start_and_run_smart_explore_retry(self, state, stage):
         """初始化单轮或三轮收尾重打队列并立即执行首步。"""
@@ -507,13 +523,10 @@ class SmartExploreMixin:
         self._close_scheduling_action_point()
         self.handle_first_auto_search(run=False)
         with self.config.temporary(OS_ACTION_POINT_PRESERVE=0):
-            outcome = explore_normal_zone_with_port_retry(
-                self, zone,
-                lambda: self._run_with_opsi_task_context('OpsiExplore', self._clear_smart_explore_zone),
-            )
+            outcome, wait_for_scan = self._run_smart_explore_zone(zone)
         next_retry, leftover = step_explore_retry_queue(retry, zone, outcome)
         if next_retry is not None:
-            self._save_smart_explore_state(dict(state, retry=next_retry, attempts=0, return_to_port=True))
+            self._finish_smart_explore_step(dict(state, retry=next_retry), wait_for_scan)
             return
         stage = retry.get('stage')
         if stage == 'final':
@@ -523,8 +536,7 @@ class SmartExploreMixin:
                     skipped.append(item)
             if leftover:
                 logger.warning(f'[大世界-智能开荒] 最终重打结束，以下普通海域仍无法完成或未解锁，本月跳过: {leftover}')
-            self._save_smart_explore_state(
-                dict(state, retry=None, skipped=skipped, attempts=0, return_to_port=True))
+            state = dict(state, retry=None, skipped=skipped)
         else:
             final_deferred = _valid_zone_list(state.get('final_deferred'))
             for item in leftover or []:
@@ -533,8 +545,8 @@ class SmartExploreMixin:
             if leftover:
                 logger.warning(
                     f'[大世界-智能开荒] 第 {stage + 1} 轮重打结束，海域 {leftover} 仍未完成，留待三轮结束后最终重打')
-            self._save_smart_explore_state(
-                dict(state, retry=None, final_deferred=final_deferred, attempts=0, return_to_port=True))
+            state = dict(state, retry=None, final_deferred=final_deferred)
+        self._finish_smart_explore_step(state, wait_for_scan)
 
     def _clear_smart_explore_zone(self):
         """复用月度开荒的样本、扫描、清敌、全图事件扫描及战后恢复。"""
@@ -543,11 +555,9 @@ class SmartExploreMixin:
         self.fleet_set(self.config.OpsiFleet_Fleet)
         self.os_order_execute(recon_scan=not self.config.OpsiExplore_SpecialRadar,
                               submarine_call=self.config.OpsiFleet_Submarine)
-        # 智能开荒独立读取自己的开关，不沿用已关闭的每月开荒任务设置。
-        if not self.config.OpsiExplore_SpecialRadar and not self._config_enabled(SMART_EXPLORE_CONFIG + 'ForceRun'):
-            self.config.task_delay(minute=27, task='OpsiScheduling')
         self.run_auto_search(question=False, rescan='full')
         self.handle_after_auto_search()
+        return not self.config.OpsiExplore_SpecialRadar and not self._config_enabled(SMART_EXPLORE_CONFIG + 'ForceRun')
 
     def _run_smart_explore_cleanup(self):
         """所有普通海域完成后复用独立补扫断点，完成后回归正常补币。"""

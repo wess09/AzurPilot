@@ -183,21 +183,28 @@ class SmartExploreTests(unittest.TestCase):
 
     def test_smart_force_run_controls_interval_independently_from_monthly_setting(self):
         config = self.runner.config
-        config.OpsiExplore_SpecialRadar = False
         config.OpsiExplore_ForceRun = True
         config.OpsiFleet_Fleet = 1
         config.OpsiFleet_Submarine = False
-        for method in ('tuning_sample_use', 'fleet_set', 'os_order_execute', 'run_auto_search', 'handle_after_auto_search'):
+        for method in ('tuning_sample_use', 'fleet_set', 'os_order_execute', 'run_auto_search', 'handle_after_auto_search',
+                       'os_map_goto_globe', 'globe_update', 'globe_focus_to', 'ensure_no_zone_pinned'):
             setattr(self.runner, method, Mock())
-        for force in (False, True):
-            with self.subTest(force=force):
+        self.runner.zone_has_safe = Mock(return_value=True)
+        for force, radar in ((False, False), (True, False), (False, True)):
+            with self.subTest(force=force, radar=radar):
+                state = self.state(first=False)
+                state['next'][0] = 1
+                config.OpsiExplore_SpecialRadar = radar
                 config.cross_set(SMART_EXPLORE_CONFIG + 'ForceRun', force)
                 config.task_delay.reset_mock()
-                self.runner._clear_smart_explore_zone()
-                if force:
+                if force or radar:
+                    OpsiScheduling._run_smart_explore_node(self.runner, state, 0)
                     config.task_delay.assert_not_called()
                 else:
+                    with self.assertRaises(TaskEnd):
+                        OpsiScheduling._run_smart_explore_node(self.runner, state, 0)
                     config.task_delay.assert_called_once_with(minute=27, task='OpsiScheduling')
+                self.assertEqual(self.runner._get_smart_explore_state()['next'][0], 2)
                 self.runner.run_auto_search.assert_called_with(question=False, rescan='full')
 
     def test_1360_boundary_and_purchase_switch(self):
@@ -568,8 +575,8 @@ class SmartExploreTests(unittest.TestCase):
     def test_unfinished_zone_retries_via_nearest_port_and_succeeds_or_defers(self):
         self.runner.name_to_zone = lambda zone: zone
         self.runner.zone_nearest_azur_port = Mock(return_value=3)
-        for method in ('_clear_smart_explore_zone', 'os_map_goto_globe', 'globe_update',
-                       'globe_focus_to', 'ensure_no_zone_pinned'):
+        self.runner._clear_smart_explore_zone = Mock(return_value=False)
+        for method in ('os_map_goto_globe', 'globe_update', 'globe_focus_to', 'ensure_no_zone_pinned'):
             setattr(self.runner, method, Mock())
 
         # 情况 1：首次自律后未安全，前往最近港口重进再自律后成功解锁安全海域
