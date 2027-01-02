@@ -176,7 +176,9 @@ class InfoHandler(ModuleBase):
         """
         if offset is None:
             offset = self._popup_offset
-        if self.appear(POPUP_CONFIRM, offset=offset) \
+        # 刚点击过「确认」（弹窗尚在关闭动画中）时跳过取消，
+        # 避免将同一个弹窗的取消按钮误判为红脸弹窗（如 16 章潜艇支援弹窗）
+        if self.appear(POPUP_CONFIRM, offset=offset, interval=interval) \
                 and self.appear(POPUP_CANCEL, offset=offset, interval=interval):
             POPUP_CANCEL.name = POPUP_CANCEL.name + '_' + name
             self.device.click(POPUP_CANCEL)
