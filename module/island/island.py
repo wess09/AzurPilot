@@ -916,25 +916,22 @@ class Island(SelectCharacter):
                 or self.appear(POST_GET, offset=(50, 0))
         )
 
-    def dismiss_item_get_banner(self, click_timer, offset=30, get_offset=None):
+    def dismiss_item_get_banner(self, click_timer, offset=30):
         """关闭「アイテム入手」获得物品横幅，并限制连续点击频率。
 
-        横幅可由 ISLAND_ITEM_GET（日服图）或 ISLAND_GET（国服旧图）命中，两者都表示
+        横幅由各服务器自己的 ISLAND_GET 模板命中，表示
         获得物品弹窗正在遮挡画面。
 
         Args:
             click_timer (Timer): 关闭点击的节流计时器。未启动的 Timer 首次 reached() 即返回 True，
                 调用方只需在点击后 reset()，就得到「首次立即点、之后每 limit 秒最多一次」的效果。
-            offset (int): ISLAND_ITEM_GET 的模板匹配偏移量。
-            get_offset (int | None): ISLAND_GET 的模板匹配偏移量，默认与 offset 相同。
+            offset (int): ISLAND_GET 的模板匹配偏移量。
 
         Returns:
             bool: 横幅当前是否可见。命中时应由调用方立即 continue，避免在弹窗遮挡的
                 画面上做返回或页面判定。
         """
-        if get_offset is None:
-            get_offset = offset
-        if not (self.appear(ISLAND_ITEM_GET, offset=offset) or self.appear(ISLAND_GET, offset=get_offset)):
+        if not self.appear(ISLAND_GET, offset=offset):
             return False
         if click_timer.reached():
             self.device.click(ISLAND_POST_SAFE_AREA)
@@ -1370,7 +1367,7 @@ class Island(SelectCharacter):
         for image in self.loop(timeout=90, skip_first=False):
             # 上一个岗位收取后，「获得物品」弹窗（如矿山的额外掉落）可能晚一点才弹出，
             # 盖住岗位列表；不关掉它，目标岗位一直识别不到，等到卡死超时
-            if self.dismiss_item_get_banner(banner_click_timer, offset=30, get_offset=1):
+            if self.dismiss_item_get_banner(banner_click_timer, offset=1):
                 retry_swipe_timer.reset()
                 continue
             post_appear = self.appear(post, offset=300)
